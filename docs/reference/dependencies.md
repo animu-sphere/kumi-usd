@@ -1,20 +1,29 @@
 # Dependencies
 
-No dependency has been adopted in a build yet. The versions below are starting points for [M0](../roadmap/current.md), which must confirm that they work together.
+The versions marked *in the build* are used together by the current build. The others are starting points for [M0](../roadmap/current.md). [Build and run](../guides/build.md) describes the setup.
 
-| Dependency | Role | Starting point |
+| Dependency | Role | Version |
 | --- | --- | --- |
-| C++ and CMake | Language and build | C++20. CMake minimum to be decided; Merlin requires 3.24 |
-| [Kumihimo](https://github.com/animu-sphere/kumihimo) | UI runtime and Vulkan UI renderer | 0.11.0 |
-| [OpenUSD](https://github.com/PixarAnimationStudios/OpenUSD) | Stage, composition, Hydra, plugins | 26.05 or 26.08, the versions Merlin validates |
-| [Hydra Merlin](https://github.com/animu-sphere/hydra-merlin) | First renderer for the native paths | 0.18.3. Optional at run time |
-| Vulkan | Graphics API of the first host | See below |
+| C++ and CMake | Language and build | In the build: C++20, CMake 3.25 or newer, MSVC toolset v143 |
+| [Kumihimo](https://github.com/animu-sphere/kumihimo) | UI runtime and Vulkan UI renderer | In the build: 0.11.0, built from source at the [pinned revision](#reference-revisions) |
+| [OpenUSD](https://github.com/PixarAnimationStudios/OpenUSD) | Stage, composition, Hydra, plugins | In the build: 26.08, from the [SDK package below](#openusd-sdk). Merlin validates 26.05 and 26.08 |
+| [Hydra Merlin](https://github.com/animu-sphere/hydra-merlin) | First renderer for the native paths | Starting point: 0.18.3. Optional at run time |
+| Vulkan | Graphics API of the first host | In the build: SDK 1.4.350.0. HgiVulkan creates a Vulkan 1.3 instance |
+
+## OpenUSD SDK
+
+KumiUSD needs an OpenUSD built with Vulkan, that is, one with `hgiVulkan`. [`tools/setup-openusd.ps1`](../../tools/setup-openusd.ps1) fetches this one, by digest:
+
+- OpenStrata runtime `cy2026`, profile `lookdev`, OpenUSD 26.08, Windows x64, MSVC v143, Python 3.13.14
+- artifact `sha256:03c5a8edcf9f362bebf9d84afd53f4e8e84b24edfa333ad375b0871a1feae463`
+
+It is the package Merlin's GPU capability workflow uses. It was chosen because it also contains usdview, which the M0 comparison needs. OpenStrata packages built for OpenGL only lack `hgiVulkan`, and the build rejects them.
 
 ## Points to reconcile
 
 - **Vulkan version.** Merlin requires Vulkan 1.4 on its own device, but uses a Vulkan 1.3 device borrowed from Hgi through its bridge. Kumihimo needs a device with Vulkan 1.1 or newer, and the 1.3 SDK or newer to build.
-- **Shader compiler.** Kumihimo pins `slangc` 2026.8, and Merlin uses 2026.8.x.
-- **ABI.** OpenUSD, its plugins and KumiUSD must agree on compiler, runtime library, build configuration and dependencies. Merlin's OpenUSD SDK packages contain Release libraries only, so a Debug KumiUSD needs another arrangement.
+- **Shader compiler.** Kumihimo pins `slangc` 2026.8, and Merlin uses 2026.8.x. Vulkan SDK 1.4.350.0 contains 2026.8, which the build uses.
+- **ABI.** OpenUSD, its plugins and KumiUSD must agree on compiler, runtime library, build configuration and dependencies. The OpenUSD SDK contains Release libraries only, so the build rejects Debug. Only Release has been built; RelWithDebInfo is accepted but untried. Merlin has not been built or loaded in this combination yet.
 
 ## Reference revisions
 
@@ -25,7 +34,7 @@ The documentation describes upstream projects as read at these revisions. Implem
 | Kumihimo | `add3ffe8f46b06a983b1451595a55ebba5d9d81b` | [Architecture](https://github.com/animu-sphere/kumihimo/blob/add3ffe8f46b06a983b1451595a55ebba5d9d81b/docs/architecture/overview.md), [rendering](https://github.com/animu-sphere/kumihimo/blob/add3ffe8f46b06a983b1451595a55ebba5d9d81b/docs/architecture/rendering.md), [external texture guide](https://github.com/animu-sphere/kumihimo/blob/add3ffe8f46b06a983b1451595a55ebba5d9d81b/docs/guides/external-texture.md), [Hierarchy / Inspector](https://github.com/animu-sphere/kumihimo/blob/add3ffe8f46b06a983b1451595a55ebba5d9d81b/docs/guides/inspector-hierarchy.md), [support matrix](https://github.com/animu-sphere/kumihimo/blob/add3ffe8f46b06a983b1451595a55ebba5d9d81b/docs/reference/support-matrix.md) |
 | Hydra Merlin | `485317b80bc17845a81ad406edf831e4c30b830d` | [Hgi host presentation](https://github.com/animu-sphere/hydra-merlin/blob/485317b80bc17845a81ad406edf831e4c30b830d/docs/design/hgi-host-presentation.md), [support matrix](https://github.com/animu-sphere/hydra-merlin/blob/485317b80bc17845a81ad406edf831e4c30b830d/docs/reference/support-matrix.md) |
 | USD 3DGS plugins | `6af864a1e9d05b41744d6b23b2661271eb8e2e83` | [README](https://github.com/animu-sphere/usd-3dgs-plugins/blob/6af864a1e9d05b41744d6b23b2661271eb8e2e83/README.md) |
-| OpenUSD | `v26.05` | [`hgiVulkan`](https://github.com/PixarAnimationStudios/OpenUSD/tree/v26.05/pxr/imaging/hgiVulkan), [`usdviewq`](https://github.com/PixarAnimationStudios/OpenUSD/tree/v26.05/pxr/usdImaging/usdviewq) |
+| OpenUSD | `v26.05`; `hgiVulkan` also at `v26.08` | [`hgiVulkan`](https://github.com/PixarAnimationStudios/OpenUSD/tree/v26.05/pxr/imaging/hgiVulkan), [`usdviewq`](https://github.com/PixarAnimationStudios/OpenUSD/tree/v26.05/pxr/usdImaging/usdviewq) |
 
 When a pin moves, recheck the statements that rely on it.
 

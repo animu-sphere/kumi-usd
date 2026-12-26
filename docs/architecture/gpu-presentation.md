@@ -1,6 +1,6 @@
 # GPU presentation
 
-**Status:** intended design. KumiUSD implements none of it yet. Statements about upstream projects were read at the revisions pinned in [dependencies](../reference/dependencies.md#reference-revisions).
+**Status:** intended design, except for the section marked as implemented. No renderer is connected yet. Statements about upstream projects were read at the revisions pinned in [dependencies](../reference/dependencies.md#reference-revisions).
 
 ## Core invariants
 
@@ -41,7 +41,8 @@ Merlin rejects direct sharing with Hgi on its validated OpenUSD 26.05 and 26.08 
 These upstream facts shape the design:
 
 - Kumihimo's Vulkan renderer borrows the host's device and requires images from that same device, in `SHADER_READ_ONLY_OPTIMAL` ([boundary](https://github.com/animu-sphere/kumihimo/blob/add3ffe8f46b06a983b1451595a55ebba5d9d81b/docs/architecture/rendering.md#implemented-vulkan-primitive-boundary)). Importing memory or semaphores is left to the host.
-- OpenUSD's `HgiVulkan` creates its own Vulkan instance and device (checked in the 26.05 source). Merlin's Hgi bridge borrows that device.
+- OpenUSD's `HgiVulkan` creates its own Vulkan instance and device, and does not accept one from the host. It enables the surface and swapchain extensions where available and creates one queue, from a graphics family that can present (checked in the 26.05 and 26.08 sources). Merlin's Hgi bridge borrows that device.
+- Merlin's native `Renderer` also accepts a borrowed device, through `BorrowedVulkanContext`, and lends its images through `AcquireAovImage` and `ReleaseAovImage`. KumiUSD has not tried either.
 - An image made through standard Hydra on Vulkan is therefore on Hgi's device. Kumihimo can sample it directly only if it uses that device too.
 - Native handles cannot be shared between two logical devices, even on the same physical GPU.
 
@@ -49,11 +50,30 @@ This makes device ownership the first question for the [presentation spike](../r
 
 | Option | Benefit | Risk to check |
 | --- | --- | --- |
-| Kumihimo borrows the device created by HgiVulkan | One device for standard Hydra, Merlin's bridge and the UI | Relies on HgiVulkan-specific headers; the device may lack the queues or extensions needed to present |
-| KumiUSD creates the device; Merlin and Kumihimo use it | Clear ownership; suits native direct sharing | Does not cover standard Hydra through HgiVulkan; needs a Merlin API that accepts a host device |
+| Kumihimo borrows the device created by HgiVulkan | One device for standard Hydra, Merlin's bridge and the UI | Relies on HgiVulkan-specific headers. KumiUSD and Hgi share one queue, so all submissions must come from one thread. Presentation [works](#implemented-external-texture-in-a-window); use alongside Hydra's own submissions is untested |
+| KumiUSD creates the device; Merlin and Kumihimo use it | Clear ownership; suits native direct sharing | Does not cover standard Hydra through HgiVulkan |
 | Separate devices with external memory and semaphores | Keeps components independent | Most complex; only if the need is demonstrated |
 
 Avoid depending on private Hgi implementation details. If an option needs them, record that as a cost in the decision.
+
+## Implemented: external texture in a window
+
+This is the part of the design that exists. It uses the first option above, to test it: OpenUSD creates `HgiVulkan`, and Kumihimo, the swapchain and the producer borrow its device. A test pattern drawn on the GPU stands in for the renderer.
+
+| Part | Code |
+| --- | --- |
+| Creates the Hgi through OpenUSD's plugin registry and lends its device | [`adapters/rendering/hgi_vulkan`](../../adapters/rendering/hgi_vulkan/device.hpp) |
+| Swapchain, frame slots, glyph upload, composition, capture | [`Presenter`](../../hosts/win32/presenter.hpp) |
+| Window and pointer and focus input | [`Window`](../../hosts/win32/window.hpp) |
+| Stand-in producer, with one image per frame slot | [`TestPattern`](../../apps/kumi-usd/test_pattern.hpp) |
+
+- Two frames are in flight. A slot, and the producer image that belongs to it, is reused only after the slot's fence signals, which covers every consumer of that image.
+- The producer records before the UI pass in the same submission batch, and leaves its image in `SHADER_READ_ONLY_OPTIMAL`. A render pass dependency makes it visible to the UI's fragment shader.
+- Ordinary frames wait for the slot's fence and the swapchain only. **Recreating the swapchain waits for the device to become idle.**
+- Nothing is read back, except when a capture is requested.
+- The window draws only when something changed, and nothing while minimized.
+
+The test `native.external_texture_window` runs with synchronization validation. It compares captured pixels with the pattern after steady frames, three resizes and a restore from minimized, and checks that ordinary frames cause no readback.
 
 ## Transfer paths
 

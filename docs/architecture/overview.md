@@ -1,6 +1,6 @@
 # Architecture overview
 
-**Status:** intended design. Nothing on this page is implemented yet.
+**Status:** intended design. Only a first part of the graphics host exists: [one window that shows an external texture](gpu-presentation.md#implemented-external-texture-in-a-window).
 
 ## Core invariants
 
@@ -21,7 +21,7 @@
 | Hydra renderers (Merlin, Toon, Lotus, Storm and others) | Rendering, and the render products and diagnostics they support |
 | USD plugins | Reading external formats; extensions such as schemas and resolvers |
 | OpenStrata | Candidate for building and distributing SDK and runtime environments |
-| Graphics host (part of KumiUSD) | Window, OS input, GPU device and queues, frame scheduling, presentation to the screen |
+| Graphics host (part of KumiUSD) | Window, OS input, use of the GPU device and queues, frame scheduling, presentation to the screen |
 
 ```text
 KumiUSD application

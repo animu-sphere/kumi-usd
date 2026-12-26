@@ -1,0 +1,32 @@
+# Out-of-source build and install trees.
+/build*/
+/out/
+/install/
+/dist/
+
+# Local CMake settings and exported compile commands.
+/CMakeUserPresets.json
+/compile_commands.json
+
+# OpenStrata: the isolated SDK store and generated state. They record this workstation, not the project.
+/.ost/
+/.strata/
+/strata.lock
+/strata.*.lock
+
+# Editor, compiler-index and OS metadata.
+/.vs/
+/.vscode/
+/.idea/
+/.cache/
+*.user
+*.suo
+.DS_Store
+Thumbs.db
+
+# Python bytecode.
+__pycache__/
+*.py[cod]
+
+# Captures and traces written by local runs.
+/captures/
