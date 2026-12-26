@@ -1,0 +1,31 @@
+# Kumihimo desktop requirements
+
+KumiUSD is a real workload for Kumihimo as a desktop UI runtime. This page lists the areas it exercises. They are **areas to verify**, not a list of known defects.
+
+The last column was read from Kumihimo's [support matrix](https://github.com/animu-sphere/kumihimo/blob/add3ffe8f46b06a983b1451595a55ebba5d9d81b/docs/reference/support-matrix.md) at version 0.11.0, the [pinned revision](../reference/dependencies.md#reference-revisions). KumiUSD has not tested any of it.
+
+| Area | Workload in KumiUSD | Upstream state |
+| --- | --- | --- |
+| Windows and docking | DPI, resize, multiple windows, restoring a workspace | Docking works within one window. No floating windows, saved layouts, or closing and reopening of panels |
+| Large data | Prim tree and property lists: virtualization, lazy expansion, stable selection | Virtual rows are implemented for list, tree and table widgets |
+| GPU integration | External textures, synchronization, frames in flight, several viewports | External textures are implemented. No Win32 Vulkan host viewport and no external semaphores or cross-API import |
+| Input | Capture shared between UI and camera, focus, IME, clipboard, file dialogs | IME and clipboard are checked with injected services, not real sessions. The host supplies file dialogs |
+| Updates | USD notices, incremental updates, asynchronous loading, cancellation, no re-entrancy | To be assessed |
+| Observation | UI semantics, layout, focus, actions, performance, verification of external images | Semantics, snapshots and replay are implemented. Replay and snapshots omit external textures |
+| Operations | Saved settings, accessibility, diagnostics, agent operation | Agent API, JSON-RPC and MCP are implemented. No native accessibility adapters |
+
+## Reporting upstream
+
+An upstream issue records:
+
+1. the real workflow that needs it;
+2. expected and actual behavior;
+3. a minimal reproduction;
+4. the environment and commits;
+5. observations and measurements;
+6. any workaround;
+7. acceptance criteria.
+
+After the upstream fix, verify it with a KumiUSD scenario or regression test. A temporary workaround in KumiUSD links the issue and states when it can be removed.
+
+Link issues from the table above as they are filed.

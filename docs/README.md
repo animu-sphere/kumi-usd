@@ -1,0 +1,68 @@
+# Documentation
+
+New here? Read the [vision](product/vision.md), then the [architecture overview](architecture/overview.md), then [current work](roadmap/current.md).
+
+## Canonical owners
+
+Each fact has one owning page. Other pages link to it.
+
+| Owner | Owns | Does not own |
+| --- | --- | --- |
+| [README](../README.md) | Product entry point | Capability lists, plans |
+| [AGENTS](../AGENTS.md) | Rules for coding agents | Technical contracts |
+| [CONTRIBUTING](../CONTRIBUTING.md) | How to contribute and what review expects | Architecture |
+| [Product](product/vision.md) | Purpose, priorities, principles, non-goals | Implementation status |
+| [Architecture](architecture/overview.md) | Responsibilities, boundaries, contracts | Task lists, measurements |
+| [Requirements](requirements/usdview-parity.md) | What users and KumiUSD need, and why | How it is implemented |
+| [Performance](performance/methodology.md) | How to measure, workloads, results | Design of the measured paths |
+| [Reference](reference/support-matrix.md) | Support status, dependency versions, licensing | Future plans |
+| [Integrations](integrations/openusd-plugins.md) | How plugins and renderers connect | Shared contracts |
+| [Roadmap](roadmap/current.md) | Unfinished work, exit criteria, open decisions | Completed work |
+
+Add `guides/`, `proposals/` and `releases/` when they have a first page: a guide when there is something to build or run, a proposal when a design needs comparison before adoption, and a release page at the first release.
+
+## Status of the architecture pages
+
+All architecture pages currently describe **intended design**. When part of a design is implemented and tested, mark that section as implemented, link its code and tests, and update the [support matrix](reference/support-matrix.md) in the same change.
+
+## Update the owner
+
+| Change | Update |
+| --- | --- |
+| Boundary, contract or lifetime rule | The architecture page |
+| usdview workflow added or changed | [usdview parity](requirements/usdview-parity.md) |
+| Kumihimo gap found, reported or fixed | [Kumihimo desktop requirements](requirements/kumihimo-desktop.md) |
+| Implemented or validated scope | [Support matrix](reference/support-matrix.md) |
+| Dependency or pinned revision | [Dependencies](reference/dependencies.md) |
+| Measurement taken | [Baselines](performance/baselines.md) |
+| Milestone work finished or selected | [Current](roadmap/current.md) or [backlog](roadmap/backlog.md) |
+
+## All pages
+
+### Product
+
+[Vision](product/vision.md) · [Principles](product/principles.md) · [Non-goals](product/non-goals.md)
+
+### Architecture
+
+[Overview](architecture/overview.md) · [Stage session](architecture/stage-session.md) · [Commands](architecture/commands.md) · [GPU presentation](architecture/gpu-presentation.md) · [Inspection](architecture/inspection.md) · [Automation](architecture/automation.md)
+
+### Requirements
+
+[usdview parity](requirements/usdview-parity.md) · [Kumihimo desktop](requirements/kumihimo-desktop.md)
+
+### Performance
+
+[Methodology](performance/methodology.md) · [Workloads](performance/workloads.md) · [Baselines](performance/baselines.md)
+
+### Reference
+
+[Support matrix](reference/support-matrix.md) · [Dependencies](reference/dependencies.md)
+
+### Integrations
+
+[OpenUSD plugins and renderers](integrations/openusd-plugins.md)
+
+### Roadmap
+
+[Current](roadmap/current.md) · [Backlog](roadmap/backlog.md)

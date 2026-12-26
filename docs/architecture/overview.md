@@ -1,0 +1,94 @@
+# Architecture overview
+
+**Status:** intended design. Nothing on this page is implemented yet.
+
+## Core invariants
+
+- The application owns its state. UI, agents and tests change it only through [commands](commands.md).
+- The USD scene tree is never the UI tree. The application projects the data a view needs into a view model.
+- USD and workbench code does not depend on Kumihimo or OS types.
+- Standard Hydra always works as a path. Native paths are optional and [selected by capability](gpu-presentation.md#transfer-paths).
+- Every GPU resource has one owner and is not destroyed or reused while a frame in flight uses it.
+
+## Responsibilities
+
+| Component | Responsibility |
+| --- | --- |
+| KumiUSD | Stage sessions, selection, commands, workspace, viewport, observation, host integration |
+| Kumihimo | UI runtime, layout, input, UI drawing, semantics, UI inspection and replay |
+| OpenUSD | Stage, layers, composition, schemas, plugin registration, asset resolution |
+| Hydra | Delivering the scene to renderers; the renderer extension contract |
+| Hydra renderers (Merlin, Toon, Lotus, Storm and others) | Rendering, and the render products and diagnostics they support |
+| USD plugins | Reading external formats; extensions such as schemas and resolvers |
+| OpenStrata | Candidate for building and distributing SDK and runtime environments |
+| Graphics host (part of KumiUSD) | Window, OS input, GPU device and queues, frame scheduling, presentation to the screen |
+
+```text
+KumiUSD application
+  ├─ Workbench / Commands / Inspection / Automation
+  ├─ Kumihimo UI ───────────────┐
+  ├─ USD stage / plugins        │
+  └─ Hydra / renderer           │
+        └─ render products ─────┤
+                                │
+                       GPU presentation
+                                │
+                           OS / window
+```
+
+Who creates the GPU device is an [open decision](../roadmap/current.md#decisions-to-make).
+
+## Dependency direction
+
+```text
+UI (Kumihimo panels, view models) → Workbench → USD / viewport
+```
+
+- `usd` and `workbench` build and run without Kumihimo, a window or a GPU, so most behavior can be tested headlessly.
+- Backend-specific presentation code (Vulkan handles, barriers, renderer bridges) stays in `hosts/` and `adapters/`.
+- `apps/kumi-usd` is the composition root. CMake selects the implementations it links.
+- Ordinary OpenUSD plugins are discovered at run time and do not get their own build options.
+
+## Frame sequence
+
+1. Normalize OS input and route it to the UI or the viewport.
+2. Apply commands, and settle changes to the stage, camera and time.
+3. Read the requested size and visibility of each external texture from the Kumihimo layout.
+4. Render the required AOVs and obtain the matching GPU products.
+5. Establish completion and resource state, then bind the image as an external texture.
+6. Composite UI and scene, and present to the swapchain.
+7. Retire resources as consumer completion is observed, and publish observations tagged with the frame ID.
+
+Picking, screenshots and images for agents are produced on demand, asynchronously and for the needed region where possible. Observation must not add a full-frame readback to ordinary frames.
+
+## Repository layout
+
+This is the layout to grow into. Create a directory when it has working content.
+
+```text
+kumi-usd/
+├── apps/kumi-usd/      # composition root and entry point
+├── libs/
+│   ├── usd/            # stage, layers, composition, notices
+│   ├── hydra/          # renderer discovery, Hydra session
+│   ├── presentation/   # transfer modes, resource lifetime
+│   ├── viewport/       # camera, picking, overlays
+│   ├── workbench/      # documents, commands, selection, timeline
+│   ├── inspection/     # domain observations, diagnostics
+│   ├── automation/     # structured operations, command trace
+│   └── ui/             # Kumihimo panels, view models
+├── hosts/              # win32, headless; macos and linux later, once validated
+├── adapters/
+│   ├── rendering/      # optional native renderer bridges
+│   ├── agent/          # optional RPC, MCP and similar
+│   └── openstrata/     # only if environment configuration is not enough
+├── resources/          # icons, themes, localization
+├── tests/              # unit, integration, compatibility, scenarios, native, replay, fixtures
+├── benchmarks/         # presentation, rendering, stage_loading, interaction, usdview_comparison
+├── tools/  cmake/  packaging/  docs/
+└── .github/workflows/
+```
+
+The first implementation centers on `apps/kumi-usd`, `libs/usd`, `libs/workbench`, `libs/ui`, `libs/presentation`, `hosts/win32`, `tests`, `benchmarks` and `cmake`. Split out `hydra` and `viewport` once their responsibilities are clear. There is no generic `core` library until a need for one is shown.
+
+The initial toolchain is C++20 and CMake, with the namespace `kumiusd`, on Windows x64 with Vulkan. This is provisional; see [dependencies](../reference/dependencies.md).
