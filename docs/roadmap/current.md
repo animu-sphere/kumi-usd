@@ -8,7 +8,7 @@ The design is in [GPU presentation](../architecture/gpu-presentation.md). Later 
 
 The build, the SDKs, and a [USD scene in a window](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window), which standard Hydra renders with Storm or [Merlin](../integrations/openusd-plugins.md#hydra-merlin) on the shared `HgiVulkan` device, are done. So is presenting through GPU copy, with the path and the waits [reported in the application](../architecture/gpu-presentation.md#what-the-status-bar-reports).
 
-1. Compare with usdview, following the [methodology](../performance/methodology.md).
+The [comparison with usdview](../performance/baselines.md#2026-12-27-usdview-and-kumiusd) is recorded too. What remains is to make the [decisions below](#decisions-to-make).
 
 The standard Hydra path is kept throughout. M0 uses GPU copy on the device that HgiVulkan creates, and [does not adopt direct sharing](../architecture/gpu-presentation.md#decision-no-direct-sharing-in-m0). Resize [keeps waiting](../architecture/gpu-presentation.md#decision-resize-keeps-waiting-for-an-idle-device) for the device to become idle.
 

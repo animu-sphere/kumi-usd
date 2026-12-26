@@ -63,8 +63,10 @@ public:
         std::uint64_t capture_readbacks = 0; // Full-frame readbacks, which only a capture makes.
     };
 
-    // `shaders` holds Kumihimo's primitive.*.spv artifacts. The rasterizer outlives the presenter.
-    Presenter(const VulkanDevice&, HWND, const std::filesystem::path& shaders, kumihimo::GlyphRasterizer&);
+    // `shaders` holds Kumihimo's primitive.*.spv artifacts. The rasterizer outlives the presenter. Without `vsync`,
+    // frames are presented at once and may tear, to measure throughput; throws when the surface does not allow it.
+    Presenter(const VulkanDevice&, HWND, const std::filesystem::path& shaders, kumihimo::GlyphRasterizer&,
+              bool vsync = true);
     ~Presenter(); // Waits for the device to become idle.
     Presenter(const Presenter&) = delete;
     Presenter& operator=(const Presenter&) = delete;
@@ -121,6 +123,7 @@ private:
     kumihimo::GlyphCache glyph_cache_;
     VkSurfaceKHR surface_ = VK_NULL_HANDLE;
     VkSurfaceFormatKHR format_{};
+    VkPresentModeKHR present_mode_ = VK_PRESENT_MODE_FIFO_KHR;
     VkRenderPass pass_ = VK_NULL_HANDLE;
     VkSampler glyph_sampler_ = VK_NULL_HANDLE;
     VkCommandPool pool_ = VK_NULL_HANDLE;

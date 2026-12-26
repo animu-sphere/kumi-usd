@@ -1,6 +1,6 @@
 # Performance workloads
 
-These are the workload categories to cover. Specific scenes, versions and camera paths have not been selected; each needs a license that allows its use, a fixed source and a checksum.
+These are the workload categories to cover. The first [baseline](baselines.md) covers animation and camera motion with two synthetic scenes. Scenes for the others have not been selected; each needs a license that allows its use, a fixed source and a checksum.
 
 | Workload | Exercises |
 | --- | --- |

@@ -12,7 +12,10 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -88,6 +91,10 @@ struct Options {
     pxr::SdfPath camera; // Empty for a free camera that frames the stage.
     pxr::TfToken renderer = hydra::storm();
     bool smoke = false;
+    // A benchmark run writes its raw samples to this file and its last image beside it, as .ppm.
+    std::filesystem::path benchmark;
+    int viewport_width = 1280, viewport_height = 720, frames = 300;
+    bool vsync = true;
 };
 
 std::filesystem::path executable_directory() {
@@ -103,7 +110,7 @@ public:
           device{hgi.instance(), hgi.physical_device(), hgi.device(), hgi.graphics_queue(),
                  hgi.graphics_queue_family()},
           renderer(options.renderer.GetString()), viewport(hgi, device, stage, options.camera, options.renderer),
-          presenter(device, window.handle(), executable_directory() / "shaders", fonts) {
+          presenter(device, window.handle(), executable_directory() / "shaders", fonts, options.vsync) {
         kumihimo::set_font_roles(theme, take(kumihimo::default_fonts::register_default_fonts(fonts)));
         runtime.emplace(
             ui::RuntimeOptions{.viewport = {1280, 720}, .text = &fonts, .theme = &theme}); // Resized by frame().
@@ -453,10 +460,101 @@ void smoke(Options options) {
     std::cout << "Smoke test passed: " << frames << " frames, no unexpected validation errors\n";
 }
 
+// ---- Benchmark ---------------------------------------------------------------------------------------------------
+
+// Draws the stage's integer time codes in turn, as benchmarks/usdview_comparison/usdview_benchmark.py does in usdview.
+void benchmark(const Options& options) {
+    constexpr int warmup = 60;
+    Application app(options);
+    // The window's bars take an unknown height, so find the window's size from the viewport's.
+    VkExtent2D window{std::uint32_t(options.viewport_width), std::uint32_t(options.viewport_height)};
+    const auto matches = [&] {
+        return int(app.request.extent.width) == options.viewport_width &&
+               int(app.request.extent.height) == options.viewport_height;
+    };
+    for (int i = 0; i < 4 && !matches(); ++i) {
+        resize(app, window);
+        if (!app.frame()) throw std::runtime_error("The window is not visible");
+        window.width += options.viewport_width - int(app.request.extent.width);
+        window.height += options.viewport_height - int(app.request.extent.height);
+    }
+    if (!matches()) throw std::runtime_error("The viewport cannot get the requested size on this desktop");
+
+    std::ofstream file(options.benchmark);
+    file << std::setprecision(6);
+    const auto write = [&](const char* name, const std::vector<double>& samples) {
+        file << ",\n\"" << name << "\": [";
+        for (std::size_t i = 0; i < samples.size(); ++i) file << (i ? "," : "") << samples[i];
+        file << "]";
+    };
+    std::vector<double> interval, hydra, fence, swapchain, idle, span, copy, ui;
+    const auto start = app.stage->GetStartTimeCode();
+    const int codes = std::max(1, int(app.stage->GetEndTimeCode() - start));
+    std::optional<RendererTransfers> before;
+    auto last = std::chrono::steady_clock::now();
+    for (int i = 0; i < warmup + options.frames; ++i) {
+        if (i == warmup) before = RendererTransfers::read(app.viewport.statistics());
+        app.time = start + i % codes;
+        app.window.poll(false);
+        if (!app.frame()) throw std::runtime_error("The window is not visible");
+        const auto now = std::chrono::steady_clock::now();
+        const double elapsed = std::chrono::duration<double, std::milli>(now - last).count();
+        last = now;
+        if (i < warmup) continue;
+        interval.push_back(elapsed);
+        hydra.push_back(app.viewport.cpu_render());
+        if (const auto& timings = app.presenter.completed()) {
+            fence.push_back(timings->cpu_fence_wait);
+            swapchain.push_back(timings->cpu_swapchain_wait);
+            idle.push_back(timings->cpu_idle_wait);
+            if (timings->gpu_producer) span.push_back(*timings->gpu_producer);
+            if (timings->gpu_copy) copy.push_back(*timings->gpu_copy);
+            if (timings->gpu_ui) ui.push_back(*timings->gpu_ui);
+        }
+    }
+    const auto after = RendererTransfers::read(app.viewport.statistics());
+    file << "{\n\"host\": \"KumiUSD\",\n\"viewport\": [" << app.request.extent.width << "," << app.request.extent.height
+         << "],\n\"vsync\": " << (options.vsync ? "true" : "false") << ",\n\"warmup\": " << warmup;
+    if (before && after)
+        file << ",\n\"mode\": \"" << after->mode << "\",\n\"gpu_copies\": " << after->copies - before->copies
+             << ",\n\"gpu_copy_bytes\": " << after->copied_bytes - before->copied_bytes
+             << ",\n\"cpu_uploads\": " << after->cpu[0] - before->cpu[0]
+             << ",\n\"cpu_downloads\": " << after->cpu[1] - before->cpu[1]
+             << ",\n\"cpu_readbacks\": " << after->cpu[2] - before->cpu[2];
+    write("frame_ms", interval);
+    write("render_call_ms", hydra);
+    write("cpu_fence_wait_ms", fence);
+    write("cpu_swapchain_wait_ms", swapchain);
+    write("cpu_idle_wait_ms", idle);
+    write("gpu_scene_span_ms", span);
+    write("gpu_copy_ms", copy);
+    write("gpu_ui_ms", ui);
+    file << "\n}\n";
+
+    // The image at the first time code, for a comparison with the other host's.
+    app.time = start;
+    for (int i = 0; i < 30; ++i) app.frame();
+    win32::Capture capture;
+    app.frame(&capture);
+    auto image = options.benchmark;
+    std::ofstream pixels(image.replace_extension(".ppm"), std::ios::binary);
+    pixels << "P6\n" << options.viewport_width << " " << options.viewport_height << "\n255\n";
+    const auto left = std::size_t(std::lround(app.request.content.origin.x * app.window.scale()));
+    const auto top = std::size_t(std::lround(app.request.content.origin.y * app.window.scale()));
+    for (int y = 0; y < options.viewport_height; ++y)
+        for (int x = 0; x < options.viewport_width; ++x)
+            pixels.write(
+                reinterpret_cast<const char*>(&capture.pixels[((top + y) * capture.extent.width + left + x) * 4]), 3);
+    report_errors(app.hgi);
+    if (!file || !pixels) throw std::runtime_error("Cannot write the benchmark's results");
+}
+
 Options parse(const std::vector<std::string>& arguments) {
     const std::runtime_error usage(
         "Usage: kumi-usd [--camera <prim path>] [--renderer <plugin ID>] <stage>\n"
-        "       kumi-usd --smoke [--renderer <plugin ID>] <tests/fixtures/flat_shapes.usda>");
+        "       kumi-usd --smoke [--renderer <plugin ID>] <tests/fixtures/flat_shapes.usda>\n"
+        "       kumi-usd --benchmark <output.json> [--viewport <width>x<height>] [--frames <count>] [--no-vsync]\n"
+        "                [--camera <prim path>] [--renderer <plugin ID>] <stage>");
     Options options;
     for (std::size_t i = 0; i < arguments.size(); ++i) {
         const auto& argument = arguments[i];
@@ -467,6 +565,19 @@ Options parse(const std::vector<std::string>& arguments) {
             options.camera = pxr::SdfPath(arguments[++i]);
         } else if (argument == "--renderer" && !last) {
             options.renderer = pxr::TfToken(arguments[++i]);
+        } else if (argument == "--benchmark" && !last) {
+            options.benchmark = std::filesystem::path(std::u8string(arguments[i + 1].begin(), arguments[i + 1].end()));
+            ++i;
+        } else if (argument == "--viewport" && !last &&
+                   sscanf_s(arguments[i + 1].c_str(), "%dx%d", &options.viewport_width, &options.viewport_height) ==
+                       2 &&
+                   options.viewport_width > 0 && options.viewport_height > 0) {
+            ++i;
+        } else if (argument == "--frames" && !last && sscanf_s(arguments[i + 1].c_str(), "%d", &options.frames) &&
+                   options.frames > 0) {
+            ++i;
+        } else if (argument == "--no-vsync") {
+            options.vsync = false;
         } else if (last && !argument.starts_with("--")) {
             options.stage = argument;
         } else {
@@ -487,6 +598,8 @@ int wmain(int argc, wchar_t** argv) {
         const auto options = parse(arguments);
         if (options.smoke)
             smoke(options);
+        else if (!options.benchmark.empty())
+            benchmark(options);
         else
             Application(options).run();
     } catch (const std::exception& error) {
