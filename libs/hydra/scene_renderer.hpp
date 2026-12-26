@@ -1,6 +1,7 @@
 #pragma once
 
 #pragma warning(push, 0)
+#include <pxr/base/tf/token.h>
 #include <pxr/imaging/hgi/texture.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/stage.h>
@@ -14,16 +15,21 @@ PXR_NAMESPACE_CLOSE_SCOPE
 
 namespace kumiusd::hydra {
 
-// Renders a stage through standard Hydra with Storm, on a Hgi the caller owns. Knows no graphics API: the result is
-// Hydra's own color output, on that Hgi's device.
+// Storm's plugin ID, the default renderer.
+const pxr::TfToken& storm();
+
+// Renders a stage through standard Hydra, with any renderer plugin OpenUSD finds, on a Hgi the caller owns. Knows no
+// graphics API: the result is Hydra's own color output, on that Hgi's device.
 class SceneRenderer {
 public:
     // Linear color where the scene covers nothing.
     static constexpr std::array<float, 4> background{0.05f, 0.05f, 0.06f, 1};
 
     // Views the stage through the camera at `camera`, or, when the path is empty, through a free camera that frames
-    // the whole stage. Throws when the camera does not exist or Storm is not available. The Hgi outlives this object.
-    SceneRenderer(pxr::Hgi&, pxr::UsdStageRefPtr, const pxr::SdfPath& camera = {});
+    // the whole stage. `renderer` is a plugin ID. Throws when the camera does not exist or the renderer is not
+    // available; no other renderer takes its place. The Hgi outlives this object.
+    SceneRenderer(pxr::Hgi&, pxr::UsdStageRefPtr, const pxr::SdfPath& camera = {},
+                  const pxr::TfToken& renderer = storm());
     ~SceneRenderer();
     SceneRenderer(const SceneRenderer&) = delete;
     SceneRenderer& operator=(const SceneRenderer&) = delete;

@@ -9,7 +9,7 @@ This page is the answer to "what works now?". Plans are in the [roadmap](../road
 | Unvalidated | Intended or possible. Not implemented or tried; no claim is made |
 | Out of scope | Not planned |
 
-KumiUSD opens a USD stage from the command line and shows it, rendered by Storm, inside a Kumihimo UI. It can play the stage's time range. There is no camera control, prim tree or other way to inspect the stage yet.
+KumiUSD opens a USD stage from the command line and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play the stage's time range. There is no camera control, prim tree or other way to inspect the stage yet.
 
 ## Platforms
 
@@ -21,7 +21,7 @@ KumiUSD opens a USD stage from the command line and shows it, rendered by Storm,
 
 ## Window with a USD scene
 
-[What is implemented](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window) was exercised by the test `native.storm_scene_window` on 2026-12-26:
+[What is implemented](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window) was exercised by the tests `native.storm_scene_window` and `native.merlin_scene_window` on 2026-12-26:
 
 | | |
 | --- | --- |
@@ -29,10 +29,10 @@ KumiUSD opens a USD stage from the command line and shows it, rendered by Storm,
 | OS | Windows 11 Pro 10.0.26300 |
 | Build | Release, MSVC 19.40 (v143), with the [pinned dependencies](dependencies.md) |
 | Validation layers | 1.3.290 and 1.4.350, with synchronization validation; no errors except [one known in HgiVulkan](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window) |
-| Scene | A [fixture](../../tests/fixtures/flat_shapes.usda) with three flat emissive meshes, one animated |
+| Scene | A [fixture](../../tests/fixtures/flat_shapes.usda) with three flat emissive meshes, one animated. For Merlin, the [same with MaterialX materials](../../tests/fixtures/flat_shapes_materialx.usda) |
 | Display scale | 100% |
 
-A lit scene with Z up was also viewed by eye, not compared with a reference.
+A lit scene with Z up was also viewed by eye with Storm, not compared with a reference. Merlin was tried only on the fixture: no lit surfaces, Gaussian splats or depth and ID outputs.
 
 Not exercised: production or large scenes, textures, transparency, the stage's own lights, other GPUs, other display scales, moving between monitors, several windows, HDR, device loss, IME and text input. Resizing was driven by the test, not by dragging the window's edge.
 
@@ -40,14 +40,14 @@ Not exercised: production or large scenes, textures, transparency, the stage's o
 
 | Path | Status |
 | --- | --- |
-| Standard Hydra | Validated with Storm for color, in the configuration above. Its image reaches the UI by a copy on the GPU |
+| Standard Hydra | Validated with Storm and Merlin for color, in the configuration above. Its image reaches the UI by a copy on the GPU |
 | CPU fallback | Unvalidated |
-| Native GPU copy | Unvalidated |
+| Native GPU copy | Unvalidated. Merlin's own bridge copies on the GPU behind standard Hydra: its log named `gpu-copy` for all 77 frames of one test run. KumiUSD [cannot check this itself](https://github.com/animu-sphere/hydra-merlin/issues/224) yet |
 | Direct shared resource | Unvalidated. Not supported until its [conditions](../architecture/gpu-presentation.md#transfer-paths) are verified |
 | External interop | Unvalidated |
 
 ## Renderers and plugins
 
-Storm is Validated in the configuration above. All others are Unvalidated. The candidates, and what must be checked before claiming support, are in [OpenUSD plugins and renderers](../integrations/openusd-plugins.md).
+Storm and [Hydra Merlin](../integrations/openusd-plugins.md#hydra-merlin) 0.18.3 are Validated in the configuration above, within its limits. All others are Unvalidated. The candidates, and what must be checked before claiming support, are in [OpenUSD plugins and renderers](../integrations/openusd-plugins.md).
 
 usdview workflows are tracked in [usdview parity](../requirements/usdview-parity.md).

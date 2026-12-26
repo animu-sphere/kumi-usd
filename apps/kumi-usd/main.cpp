@@ -1,4 +1,4 @@
-// Composition root. M0: a USD stage that Hydra's Storm renders, shown through a Kumihimo external texture in a Win32
+// Composition root. M0: a USD stage that a Hydra renderer draws, shown through a Kumihimo external texture in a Win32
 // window, all on the Vulkan device that OpenUSD's Hgi created.
 #include "viewport.hpp"
 #include <hgi_vulkan/device.hpp>
@@ -76,6 +76,8 @@ std::string utf8(const wchar_t* text) {
 struct Options {
     std::string stage;
     pxr::SdfPath camera; // Empty for a free camera that frames the stage.
+    pxr::TfToken renderer = hydra::storm();
+    bool smoke = false;
 };
 
 std::filesystem::path executable_directory() {
@@ -90,7 +92,7 @@ public:
         : stage(open_stage(hgi, options.stage)), window(L"KumiUSD", 1280, 720),
           device{hgi.instance(), hgi.physical_device(), hgi.device(), hgi.graphics_queue(),
                  hgi.graphics_queue_family()},
-          viewport(hgi, device, stage, options.camera),
+          viewport(hgi, device, stage, options.camera, options.renderer),
           presenter(device, window.handle(), executable_directory() / "shaders", fonts) {
         kumihimo::set_font_roles(theme, take(kumihimo::default_fonts::register_default_fonts(fonts)));
         runtime.emplace(
@@ -287,8 +289,9 @@ void resize(Application& app, VkExtent2D size) {
 }
 
 // The free camera frames the fixture: its large ground is in the middle, and nothing is at the upper corners.
-void check_free_camera(const std::string& stage) {
-    Application app({stage, {}});
+void check_free_camera(Options options) {
+    options.camera = {};
+    Application app(options);
     app.window.poll(false);
     win32::Capture capture;
     expect(app.frame(&capture), "the free camera's view presents");
@@ -297,13 +300,14 @@ void check_free_camera(const std::string& stage) {
     expect_no_errors(app, "with the free camera");
 }
 
-void smoke(const std::string& stage) {
+void smoke(Options options) {
+    options.camera = pxr::SdfPath("/Camera");
     std::uint64_t frames = 0;
     {
-        Application app({stage, pxr::SdfPath("/Camera")});
+        Application app(options);
         VkPhysicalDeviceProperties properties;
         vkGetPhysicalDeviceProperties(app.device.physical_device, &properties);
-        std::cout << "Device: " << properties.deviceName << ", from HgiVulkan\n";
+        std::cout << "Device: " << properties.deviceName << ", from HgiVulkan\nRenderer: " << options.renderer << '\n';
         expect_no_errors(app, "during startup");
         expect_validation(app);
 
@@ -323,6 +327,9 @@ void smoke(const std::string& stage) {
                "unchanged text uploads no glyphs");
         check_frame(app, {1280, 720});
         expect_no_errors(app, "in steady frames");
+        // A still scene converges, so that an idle window can sleep.
+        for (int i = 0; i < 30 && app.changed; ++i) app.frame();
+        expect(!app.changed, "a still scene converges");
 
         for (const VkExtent2D size : {VkExtent2D{800, 600}, {801, 457}, {1500, 900}}) {
             resize(app, size);
@@ -342,8 +349,32 @@ void smoke(const std::string& stage) {
         app.frame();
         frames = app.presenter.counters().frames;
     }
-    check_free_camera(stage);
+    check_free_camera(options);
     std::cout << "Smoke test passed: " << frames << " frames, no unexpected validation errors\n";
+}
+
+Options parse(const std::vector<std::string>& arguments) {
+    const std::runtime_error usage(
+        "Usage: kumi-usd [--camera <prim path>] [--renderer <plugin ID>] <stage>\n"
+        "       kumi-usd --smoke [--renderer <plugin ID>] <tests/fixtures/flat_shapes.usda>");
+    Options options;
+    for (std::size_t i = 0; i < arguments.size(); ++i) {
+        const auto& argument = arguments[i];
+        const bool last = i + 1 == arguments.size();
+        if (argument == "--smoke") {
+            options.smoke = true;
+        } else if (argument == "--camera" && !last && pxr::SdfPath::IsValidPathString(arguments[i + 1])) {
+            options.camera = pxr::SdfPath(arguments[++i]);
+        } else if (argument == "--renderer" && !last) {
+            options.renderer = pxr::TfToken(arguments[++i]);
+        } else if (last && !argument.starts_with("--")) {
+            options.stage = argument;
+        } else {
+            throw usage;
+        }
+    }
+    if (options.stage.empty() || (options.smoke && !options.camera.IsEmpty())) throw usage;
+    return options;
 }
 
 } // namespace
@@ -353,17 +384,11 @@ int wmain(int argc, wchar_t** argv) {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         std::vector<std::string> arguments;
         for (int i = 1; i < argc; ++i) arguments.push_back(utf8(argv[i]));
-        if (arguments.size() == 2 && arguments[0] == "--smoke") {
-            smoke(arguments[1]);
-        } else if (arguments.size() == 1 && !arguments[0].starts_with("--")) {
-            Application({arguments[0], {}}).run();
-        } else if (arguments.size() == 3 && arguments[0] == "--camera" &&
-                   pxr::SdfPath::IsValidPathString(arguments[1])) {
-            Application({arguments[2], pxr::SdfPath(arguments[1])}).run();
-        } else {
-            throw std::runtime_error("Usage: kumi-usd [--camera <prim path>] <stage>\n"
-                                     "       kumi-usd --smoke <tests/fixtures/flat_shapes.usda>");
-        }
+        const auto options = parse(arguments);
+        if (options.smoke)
+            smoke(options);
+        else
+            Application(options).run();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

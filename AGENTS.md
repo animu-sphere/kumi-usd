@@ -19,4 +19,5 @@
 ## Git workflow
 
 - Do not commit or push directly to `main` unless the user explicitly asks.
+- When a problem belongs to another animu-sphere project, such as Kumihimo or Merlin, file an issue in its repository as [CONTRIBUTING](CONTRIBUTING.md#problems-that-belong-upstream) describes.
 - Update the owning document in the same pull request as the change it describes.

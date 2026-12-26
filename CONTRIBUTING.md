@@ -17,4 +17,10 @@ KumiUSD is at an early stage. [Build and run](docs/guides/build.md) covers setup
 
 ## Problems that belong upstream
 
-Missing general UI or host features go to Kumihimo, with the contents listed in [reporting upstream](docs/requirements/kumihimo-desktop.md#reporting-upstream). USD-specific behavior stays here.
+Many dependencies are [animu-sphere](https://github.com/animu-sphere) projects. When KumiUSD finds a problem that belongs in one of them, file an issue in that project's repository instead of only working around it here:
+
+- missing general UI or host features go to Kumihimo;
+- renderer behavior goes to the renderer, such as Hydra Merlin;
+- file format, schema and resolver behavior goes to the plugin.
+
+Check for an existing issue first, confirm the problem at the pinned revision, and include the contents listed in [reporting upstream](docs/requirements/kumihimo-desktop.md#reporting-upstream). These repositories are public, so leave out private names and local paths. Behavior specific to KumiUSD stays here.
