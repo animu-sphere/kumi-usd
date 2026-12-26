@@ -109,7 +109,7 @@ Reconsider this if a baseline shows that the copies matter. The cost of Merlin's
 
 Direct sharing works in principle, but no public interface offers it for a USD scene, and what it would save is small. M0 keeps GPU copy.
 
-**It works at the level of Vulkan.** In an experiment that is not part of the repository, Merlin 0.18.4's native `Renderer` drew one triangle on HgiVulkan's device, and Kumihimo sampled the leased color image without any copy. Every pixel compared matched Merlin's own readback, within one 8-bit step, over 183 frames at three window sizes, with synchronization validation and no errors. Leaving out the layout barrier did raise errors. The conditions were met as follows:
+**It works at the level of Vulkan.** In an experiment that is not part of the repository, Merlin 0.18.4's native `Renderer` drew one triangle on HgiVulkan's device, and Kumihimo sampled the leased color image without any copy. It ran for 183 frames at three window sizes, with synchronization validation and no errors. One frame at each size was compared with Merlin's own readback, and every pixel matched within one 8-bit step. Leaving out the layout barrier did raise errors. The conditions were met as follows:
 
 | Condition | Finding |
 | --- | --- |
