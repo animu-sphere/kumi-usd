@@ -30,7 +30,7 @@ SampledImage::~SampledImage() { device_.hgi().DestroyTexture(&texture_); }
 
 VkImageView SampledImage::view() const { return vulkan(texture_).GetImageView(); }
 
-void SampledImage::copy_from(const HgiTextureHandle& handle) {
+void SampledImage::copy_from(const HgiTextureHandle& handle, VkQueryPool timestamps, std::uint32_t first) {
     auto& source = vulkan(handle);
     auto& target = vulkan(texture_);
     if (source.GetDescriptor().dimensions != target.GetDescriptor().dimensions)
@@ -38,6 +38,12 @@ void SampledImage::copy_from(const HgiTextureHandle& handle) {
     // Recorded in Hgi's own command buffer, so Hgi keeps the source alive until the copy has completed.
     auto* queue = static_cast<HgiVulkan&>(device_.hgi()).GetPrimaryDevice()->GetCommandQueue();
     auto* commands = queue->AcquireCommandBuffer();
+    const auto write_timestamp = [&](std::uint32_t query) {
+        if (timestamps)
+            vkCmdWriteTimestamp(commands->GetVulkanCommandBuffer(), VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, timestamps,
+                                query);
+    };
+    write_timestamp(first);
     // LayoutBarrier also updates the layout that Hgi tracks. Hydra gets its texture back as it left it.
     const auto drawn = source.GetImageLayout();
     source.LayoutBarrier(commands, drawn, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_MEMORY_WRITE_BIT,
@@ -60,6 +66,7 @@ void SampledImage::copy_from(const HgiTextureHandle& handle) {
     target.LayoutBarrier(commands, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                          VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
                          VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+    write_timestamp(first + 1);
     queue->SubmitToQueue(commands);
     // Hgi only queues submissions. They must reach the device's queue before the borrower's own.
     queue->Flush(HgiSubmitWaitTypeNoWait);

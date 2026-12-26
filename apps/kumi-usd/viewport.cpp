@@ -1,4 +1,5 @@
 #include "viewport.hpp"
+#include <chrono>
 #include <stdexcept>
 
 namespace kumiusd {
@@ -26,7 +27,12 @@ kumihimo::ImageHandle Viewport::render(win32::Presenter& presenter, const win32:
         if (!presenter.renderer().bind_image(handle, image->view(), sampler_).empty())
             throw std::runtime_error("The viewport's image was not accepted");
     }
-    image->copy_from(scene_.render(int(extent.width), int(extent.height), time));
+    const auto started = std::chrono::steady_clock::now();
+    const auto color = scene_.render(int(extent.width), int(extent.height), time);
+    cpu_render_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+    image->copy_from(color, frame.copy.pool, frame.copy.first);
+    ++copies_.count;
+    copies_.bytes += image->bytes();
     return handle;
 }
 

@@ -33,8 +33,28 @@ public:
     // Image handles from here on are free for external textures; the glyph atlas uses those below.
     static constexpr std::uint32_t first_free_image = 1 + 16 * frames_in_flight;
 
+    // Two GPU timestamps, which a producer may write around the copy it makes for the UI. The pool is null when the
+    // queue has no timestamps.
+    struct CopyTimestamps {
+        VkQueryPool pool = VK_NULL_HANDLE;
+        std::uint32_t first = 0;
+    };
     struct Frame {
         std::uint32_t slot = 0;
+        CopyTimestamps copy;
+    };
+    // Where a completed frame spent its time, in milliseconds. CPU and GPU times overlap, so they do not add up. A GPU
+    // time is empty when it was not measured.
+    struct Timings {
+        double cpu_fence_wait = 0;     // Until the GPU finished the last frame that used the slot.
+        double cpu_swapchain_wait = 0; // To acquire a swapchain image, and in the call that presents it.
+        double cpu_idle_wait = 0;      // For the whole device, which only recreating the swapchain does.
+        // From begin() until all work submitted before end() is done, such as rendering. It is a span, not a load: it
+        // includes the time in which the GPU waited for the CPU to submit that work.
+        std::optional<double> gpu_producer;
+        std::optional<double> gpu_copy;           // The part of it between the producer's CopyTimestamps.
+        std::optional<double> gpu_swapchain_wait; // Until the swapchain image was free to draw into.
+        std::optional<double> gpu_ui;             // Compositing, including a capture's readback.
     };
     struct Counters {
         std::uint64_t frames = 0;            // Presented.
@@ -57,6 +77,9 @@ public:
 
     VkExtent2D extent() const { return extent_; }
     const Counters& counters() const { return counters_; }
+    // The frame that begin() found completed: frames_in_flight frames before the one it started. Empty if there was
+    // none.
+    const std::optional<Timings>& completed() const { return completed_; }
     // For binding external images. Binding a handle that an unfinished frame uses is rejected.
     kumihimo::VulkanRenderer& renderer() { return *renderer_; }
 
@@ -67,10 +90,12 @@ private:
         kumihimo::ImageHandle handle;
     };
     struct Slot {
-        VkCommandBuffer before = VK_NULL_HANDLE, main = VK_NULL_HANDLE;
+        VkCommandBuffer start = VK_NULL_HANDLE, before = VK_NULL_HANDLE, main = VK_NULL_HANDLE;
         VkSemaphore acquired = VK_NULL_HANDLE;
         VkFence fence = VK_NULL_HANDLE;
+        VkQueryPool timestamps = VK_NULL_HANDLE;
         std::uint64_t frame = 0;                      // The last frame it submitted.
+        std::optional<Timings> timings;               // Of that frame, until begin() completes and reports it.
         std::vector<kumihimo::GlyphAtlasPage> glyphs; // What `pages` holds.
         std::vector<GlyphPage> pages;
     };
@@ -82,6 +107,8 @@ private:
     };
 
     void destroy();
+    void create_timestamps();
+    void read_timestamps(Slot&, Timings&) const;
     void create_render_pass();
     bool create_swapchain(); // False when the window has no area.
     void destroy_targets();
@@ -104,7 +131,11 @@ private:
     std::unique_ptr<kumihimo::VulkanRenderer> renderer_;
     std::uint32_t slot_ = 0, target_ = 0;
     std::uint64_t last_frame_ = 0;
-    bool stale_ = true; // The swapchain must be recreated.
+    bool stale_ = true;       // The swapchain must be recreated.
+    double timestamp_ms_ = 0; // Milliseconds per tick.
+    std::uint64_t timestamp_mask_ = 0;
+    Timings current_; // Of the frame between begin() and end().
+    std::optional<Timings> completed_;
     Counters counters_;
 };
 

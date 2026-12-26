@@ -1,16 +1,35 @@
 #include <win32/presenter.hpp>
 #include <vulkan/vulkan_win32.h>
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace kumiusd::win32 {
 
 namespace {
 constexpr std::uint32_t glyph_pages = 16;
+
+// The timestamps of a frame, in the order the GPU writes them.
+enum Timestamp : std::uint32_t { started, copy_begin, copy_end, produced, acquired, composited, timestamp_count };
+
+// Adds the time until it is destroyed.
+class Stopwatch {
+public:
+    explicit Stopwatch(double& total) : total_(total) {}
+    ~Stopwatch() { total_ += std::chrono::duration<double, std::milli>(Clock::now() - start_).count(); }
+    Stopwatch(const Stopwatch&) = delete;
+    Stopwatch& operator=(const Stopwatch&) = delete;
+
+private:
+    using Clock = std::chrono::steady_clock;
+    double& total_;
+    Clock::time_point start_ = Clock::now();
+};
 
 void require(const std::vector<kumihimo::Diagnostic>& diagnostics, const char* what) {
     if (diagnostics.empty()) return;
@@ -83,6 +102,7 @@ Presenter::Presenter(const VulkanDevice& device, HWND window, const std::filesys
             commands.commandPool = pool_;
             commands.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
             commands.commandBufferCount = 1;
+            require(vkAllocateCommandBuffers(device_.device, &commands, &slot.start), "allocate commands");
             require(vkAllocateCommandBuffers(device_.device, &commands, &slot.before), "allocate commands");
             require(vkAllocateCommandBuffers(device_.device, &commands, &slot.main), "allocate commands");
             const VkSemaphoreCreateInfo semaphore{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
@@ -91,6 +111,8 @@ Presenter::Presenter(const VulkanDevice& device, HWND window, const std::filesys
             fence.flags = VK_FENCE_CREATE_SIGNALED_BIT;
             require(vkCreateFence(device_.device, &fence, nullptr, &slot.fence), "create a fence");
         }
+
+        create_timestamps();
 
         const auto vertex = read_shader(shaders / "primitive.vertex.spv");
         const auto fragment = read_shader(shaders / "primitive.fragment.spv");
@@ -122,6 +144,7 @@ void Presenter::destroy() {
         clear_glyphs(slot);
         vkDestroySemaphore(device_.device, slot.acquired, nullptr);
         vkDestroyFence(device_.device, slot.fence, nullptr);
+        vkDestroyQueryPool(device_.device, slot.timestamps, nullptr);
     }
     destroy_targets();
     vkDestroySwapchainKHR(device_.device, swapchain_, nullptr);
@@ -129,6 +152,45 @@ void Presenter::destroy() {
     vkDestroySampler(device_.device, glyph_sampler_, nullptr);
     vkDestroyRenderPass(device_.device, pass_, nullptr);
     vkDestroySurfaceKHR(device_.instance, surface_, nullptr);
+}
+
+void Presenter::create_timestamps() {
+    std::uint32_t count = 0;
+    vkGetPhysicalDeviceQueueFamilyProperties(device_.physical_device, &count, nullptr);
+    std::vector<VkQueueFamilyProperties> families(count);
+    vkGetPhysicalDeviceQueueFamilyProperties(device_.physical_device, &count, families.data());
+    const auto bits = families.at(device_.queue_family).timestampValidBits;
+    if (!bits) return;
+    timestamp_mask_ = bits == 64 ? ~std::uint64_t(0) : (std::uint64_t(1) << bits) - 1;
+    VkPhysicalDeviceProperties properties;
+    vkGetPhysicalDeviceProperties(device_.physical_device, &properties);
+    timestamp_ms_ = double(properties.limits.timestampPeriod) / 1e6;
+    VkQueryPoolCreateInfo info{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+    info.queryType = VK_QUERY_TYPE_TIMESTAMP;
+    info.queryCount = timestamp_count;
+    for (auto& slot : slots_)
+        require(vkCreateQueryPool(device_.device, &info, nullptr, &slot.timestamps), "create timestamps");
+}
+
+void Presenter::read_timestamps(Slot& slot, Timings& timings) const {
+    if (!slot.timestamps) return;
+    struct Query {
+        std::uint64_t ticks, available;
+    };
+    std::array<Query, timestamp_count> queries{};
+    // The frame has completed, so what is not available was never written.
+    const auto result =
+        vkGetQueryPoolResults(device_.device, slot.timestamps, 0, timestamp_count, sizeof(queries), queries.data(),
+                              sizeof(Query), VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT);
+    if (result != VK_NOT_READY) require(result, "read timestamps");
+    const auto between = [&](Timestamp from, Timestamp to) -> std::optional<double> {
+        if (!queries[from].available || !queries[to].available) return std::nullopt;
+        return double((queries[to].ticks - queries[from].ticks) & timestamp_mask_) * timestamp_ms_;
+    };
+    timings.gpu_producer = between(started, produced);
+    timings.gpu_copy = between(copy_begin, copy_end);
+    timings.gpu_swapchain_wait = between(produced, acquired);
+    timings.gpu_ui = between(acquired, composited);
 }
 
 void Presenter::create_render_pass() {
@@ -178,7 +240,10 @@ bool Presenter::create_swapchain() {
     // Win32 always reports the client area here.
     if (!capabilities.currentExtent.width || !capabilities.currentExtent.height) return false;
     // No fence reports when presentation stopped using the old images and their semaphores.
-    require(vkDeviceWaitIdle(device_.device), "wait for the device");
+    {
+        const Stopwatch waiting(current_.cpu_idle_wait);
+        require(vkDeviceWaitIdle(device_.device), "wait for the device");
+    }
     renderer_->retire(last_frame_);
     destroy_targets();
     VkSwapchainCreateInfoKHR info{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
@@ -239,28 +304,53 @@ std::optional<Presenter::Frame> Presenter::begin() {
     if (std::uint32_t(client.right) != extent_.width || std::uint32_t(client.bottom) != extent_.height) stale_ = true;
 
     auto& slot = slots_[slot_];
-    require(vkWaitForFences(device_.device, 1, &slot.fence, VK_TRUE, UINT64_MAX), "wait for a frame");
+    current_ = {};
+    {
+        const Stopwatch waiting(current_.cpu_fence_wait);
+        require(vkWaitForFences(device_.device, 1, &slot.fence, VK_TRUE, UINT64_MAX), "wait for a frame");
+    }
+    completed_ = std::exchange(slot.timings, std::nullopt);
+    if (completed_) read_timestamps(slot, *completed_);
     // Frames complete in submission order on the one queue, so everything up to this slot's frame is done.
     renderer_->retire(slot.frame);
     for (;;) {
         if (stale_ && !create_swapchain()) return std::nullopt;
-        const auto acquired =
-            vkAcquireNextImageKHR(device_.device, swapchain_, UINT64_MAX, slot.acquired, VK_NULL_HANDLE, &target_);
-        if (acquired == VK_ERROR_OUT_OF_DATE_KHR) {
+        VkResult result;
+        {
+            const Stopwatch waiting(current_.cpu_swapchain_wait);
+            result =
+                vkAcquireNextImageKHR(device_.device, swapchain_, UINT64_MAX, slot.acquired, VK_NULL_HANDLE, &target_);
+        }
+        if (result == VK_ERROR_OUT_OF_DATE_KHR) {
             stale_ = true;
             continue;
         }
-        if (acquired == VK_SUBOPTIMAL_KHR)
+        if (result == VK_SUBOPTIMAL_KHR)
             stale_ = true; // Usable for this frame; replaced before the next.
         else
-            require(acquired, "acquire a swapchain image");
+            require(result, "acquire a swapchain image");
         break;
     }
     VkCommandBufferBeginInfo info{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     require(vkBeginCommandBuffer(slot.before, &info), "begin commands");
     require(vkBeginCommandBuffer(slot.main, &info), "begin commands");
-    return Frame{slot_};
+    if (slot.timestamps) {
+        // Submitted now, to come before the producer's work. The slot's fence covers it too, as it signals after
+        // everything submitted earlier.
+        require(vkBeginCommandBuffer(slot.start, &info), "begin commands");
+        vkCmdResetQueryPool(slot.start, slot.timestamps, 0, timestamp_count);
+        vkCmdWriteTimestamp(slot.start, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, slot.timestamps, started);
+        require(vkEndCommandBuffer(slot.start), "end commands");
+        VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+        submit.commandBufferCount = 1;
+        submit.pCommandBuffers = &slot.start;
+        require(vkQueueSubmit(device_.queue, 1, &submit, VK_NULL_HANDLE), "submit a timestamp");
+        vkCmdWriteTimestamp(slot.before, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, slot.timestamps, produced);
+        // At the stage that waits for the swapchain image.
+        vkCmdWriteTimestamp(slot.main, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, slot.timestamps, acquired);
+    }
+    return Frame{slot_, {slot.timestamps, copy_begin}};
 }
 
 void Presenter::clear_glyphs(Slot& slot) {
@@ -347,6 +437,8 @@ void Presenter::end(const kumihimo::UiDrawList& draw_list, kumihimo::Size logica
         readback = create_buffer(device_, bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
         record_readback(slot.main, target.image, readback.buffer);
     }
+    if (slot.timestamps)
+        vkCmdWriteTimestamp(slot.main, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, slot.timestamps, composited);
     require(vkEndCommandBuffer(slot.before), "end commands");
     require(vkEndCommandBuffer(slot.main), "end commands");
 
@@ -368,7 +460,12 @@ void Presenter::end(const kumihimo::UiDrawList& draw_list, kumihimo::Size logica
     present.pWaitSemaphores = &target.rendered;
     present.pSwapchains = &swapchain_;
     present.pImageIndices = &target_;
-    const auto presented = vkQueuePresentKHR(device_.queue, &present);
+    VkResult presented;
+    {
+        const Stopwatch waiting(current_.cpu_swapchain_wait);
+        presented = vkQueuePresentKHR(device_.queue, &present);
+    }
+    slot.timings = current_;
     if (presented == VK_ERROR_OUT_OF_DATE_KHR || presented == VK_SUBOPTIMAL_KHR)
         stale_ = true;
     else

@@ -21,6 +21,14 @@ public:
     // Call between the presenter's begin() and end(). Returns the handle that the slot's image is bound to.
     kumihimo::ImageHandle render(win32::Presenter&, const win32::Presenter::Frame&, VkExtent2D, pxr::UsdTimeCode);
 
+    // KumiUSD's own copies, on the GPU, from Hydra's color output to the UI's image. Cumulative.
+    struct Copies {
+        std::uint64_t count = 0, bytes = 0;
+    };
+    const Copies& copies() const { return copies_; }
+    // CPU time of the last render through Hydra, in milliseconds, including any wait inside the renderer.
+    double cpu_render() const { return cpu_render_; }
+
     bool converged() const { return scene_.converged(); }
     pxr::VtDictionary statistics() const { return scene_.statistics(); }
 
@@ -29,6 +37,8 @@ private:
     win32::VulkanDevice device_;
     hydra::SceneRenderer scene_;
     VkSampler sampler_ = VK_NULL_HANDLE;
+    Copies copies_;
+    double cpu_render_ = 0;
     std::array<std::optional<hgi_vulkan::SampledImage>, win32::Presenter::frames_in_flight> images_;
 };
 

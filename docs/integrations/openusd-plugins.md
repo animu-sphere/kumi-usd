@@ -27,6 +27,8 @@ Found while integrating 0.18.3, and fixed in 0.18.4, which KumiUSD now needs:
 | Transfer mode and counters could not be read through standard Hydra | [#224](https://github.com/animu-sphere/hydra-merlin/issues/224) |
 | A still scene never converged when GPU copy was used | [#225](https://github.com/animu-sphere/hydra-merlin/issues/225) |
 
+Open: Merlin's wait for its own rendering, and its GPU time, cannot be read through standard Hydra ([#228](https://github.com/animu-sphere/hydra-merlin/issues/228)). KumiUSD reports them only as part of the whole Hydra call.
+
 When a material has both a universal and a MaterialX surface, Merlin uses the universal one.
 
 ## Candidates

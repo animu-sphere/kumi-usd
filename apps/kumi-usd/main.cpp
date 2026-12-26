@@ -1,5 +1,6 @@
 // Composition root. M0: a USD stage that a Hydra renderer draws, shown through a Kumihimo external texture in a Win32
 // window, all on the Vulkan device that OpenUSD's Hgi created.
+#include "frame_report.hpp"
 #include "viewport.hpp"
 #include <hgi_vulkan/device.hpp>
 #include <win32/presenter.hpp>
@@ -34,7 +35,10 @@ template<class T> T take(kumihimo::Result<T> result) {
     return std::move(*result.value);
 }
 
-ui::Element Workbench(ui::Binding<bool> animate, ui::Value<std::string> caption) {
+// What the status bar shows: the presentation path, CPU times and GPU times.
+using Status = std::array<kumihimo::Signal<std::string>, 3>;
+
+ui::Element Workbench(ui::Binding<bool> animate, ui::Value<std::string> caption, const Status& status) {
     const kumihimo::Color text{0.85f, 0.87f, 0.9f, 1};
     return ui::Column(
         {ui::Row({ui::Text("KumiUSD", {.id = "title", .style = {.color = text}}),
@@ -48,7 +52,13 @@ ui::Element Workbench(ui::Binding<bool> animate, ui::Value<std::string> caption)
                                                                .color = kumihimo::Color{1, 1, 1, 1},
                                                                .stack_horizontal = kumihimo::Align::start,
                                                                .stack_vertical = kumihimo::Align::start}})},
-                                 {.node = {.id = "viewport", .style = {.grow = 1.f}}})},
+                                 {.node = {.id = "viewport", .style = {.grow = 1.f}}}),
+         ui::Column({ui::Text(status[0], {.id = "status-path", .style = {.color = text}}),
+                     ui::Text(status[1], {.id = "status-cpu", .style = {.color = text}}),
+                     ui::Text(status[2], {.id = "status-gpu", .style = {.color = text}})})
+             .id("status")
+             .padding(8)
+             .gap(4)},
         {.id = "workbench", .style = {.background = kumihimo::Color{window_shade, window_shade, window_shade, 1}}});
 }
 
@@ -92,14 +102,17 @@ public:
         : stage(open_stage(hgi, options.stage)), window(L"KumiUSD", 1280, 720),
           device{hgi.instance(), hgi.physical_device(), hgi.device(), hgi.graphics_queue(),
                  hgi.graphics_queue_family()},
-          viewport(hgi, device, stage, options.camera, options.renderer),
+          renderer(options.renderer.GetString()), viewport(hgi, device, stage, options.camera, options.renderer),
           presenter(device, window.handle(), executable_directory() / "shaders", fonts) {
         kumihimo::set_font_roles(theme, take(kumihimo::default_fonts::register_default_fonts(fonts)));
         runtime.emplace(
             ui::RuntimeOptions{.viewport = {1280, 720}, .text = &fonts, .theme = &theme}); // Resized by frame().
         animate = runtime->state("animate", true);
         caption = runtime->state("caption", std::string());
-        take(runtime->mount(Workbench(ui::bind(*animate), *caption)));
+        status.emplace(Status{runtime->state("status-path", std::string("Path: not measured yet")),
+                              runtime->state("status-cpu", std::string("CPU ms: not measured yet")),
+                              runtime->state("status-gpu", std::string("GPU ms: not measured yet"))});
+        take(runtime->mount(Workbench(ui::bind(*animate), *caption, *status)));
         time = stage->GetStartTimeCode();
         window.redraw = [this] { frame(); };
     }
@@ -119,6 +132,10 @@ public:
     bool frame(win32::Capture* capture = nullptr) {
         const auto started = presenter.begin();
         if (!started) return false;
+        // The render time belongs to the same frame as the timings: the last one in this slot.
+        auto& cpu_render = cpu_renders[started->slot];
+        if (presenter.completed() && cpu_render) report.add(*presenter.completed(), *cpu_render);
+        cpu_render.reset();
         const auto scale = window.scale();
         const auto extent = presenter.extent();
         const kumihimo::Size logical{float(extent.width) / scale, float(extent.height) / scale};
@@ -131,10 +148,23 @@ public:
             const auto image = viewport.render(presenter, *started, {request.extent.width, request.extent.height},
                                                pxr::UsdTimeCode(time));
             take(runtime->bind_external_textures({{"viewport", image, request.extent}}));
+            cpu_render = viewport.cpu_render();
         }
         presenter.end(runtime->frame(), logical, scale, capture);
         changed = request.visible && !viewport.converged();
         return true;
+    }
+
+    // Shows the medians of the frames since the last call. The next frame presents them.
+    void show_report() {
+        const auto times = report.describe();
+        const auto path = describe_path(renderer, RendererTransfers::read(viewport.statistics()));
+        take(runtime->update([&](ui::Change& change) {
+            change.set((*status)[0], path);
+            change.set((*status)[1], times[0]);
+            change.set((*status)[2], times[1]);
+        }));
+        report.clear();
     }
 
     // Moves the time forward, repeating the stage's range.
@@ -144,7 +174,7 @@ public:
     }
 
     void run() {
-        auto last = std::chrono::steady_clock::now();
+        auto last = std::chrono::steady_clock::now(), reported = last;
         while (!window.closed()) {
             const bool moving =
                 animate->read() && !window.minimized() && stage->GetEndTimeCode() > stage->GetStartTimeCode();
@@ -154,6 +184,12 @@ public:
             if (moving) advance(std::chrono::duration<double>(now - last).count());
             last = now;
             changed |= window.take_exposed();
+            // Seldom, because new text is a glyph upload, and only with a frame that is drawn anyway, so that the
+            // report does not keep an idle window awake.
+            if ((moving || changed) && report.frames() && now - reported >= std::chrono::milliseconds(500)) {
+                show_report();
+                reported = now;
+            }
             if ((moving || changed) && !window.closed() && !frame()) changed = false; // Shown again by WM_SIZE.
             report_errors(hgi);
         }
@@ -165,12 +201,16 @@ public:
     win32::Window window;
     win32::VulkanDevice device;
     kumihimo::BuiltinFontShaper fonts;
+    std::string renderer; // Its plugin ID.
     Viewport viewport;
     win32::Presenter presenter;
     kumihimo::Theme theme;
     std::optional<ui::Runtime> runtime;
     std::optional<kumihimo::Signal<bool>> animate;
     std::optional<kumihimo::Signal<std::string>> caption;
+    std::optional<Status> status;
+    FrameReport report; // Of the frames since the status was last shown.
+    std::array<std::optional<double>, win32::Presenter::frames_in_flight> cpu_renders; // Of each slot's last frame.
     kumihimo::ExternalTextureRequest request; // The viewport's, as last presented.
     double time = 0;                          // In the stage's time codes.
     bool changed = true;
@@ -280,32 +320,15 @@ void check_frame(Application& app, VkExtent2D size) {
     expect(corner[0] > 0 && corner[0] == corner[1] && corner[1] == corner[2], "the UI's background surrounds the view");
 }
 
-// Merlin's cumulative transfer counters, from its Hydra render statistics.
-struct MerlinTransfers {
-    explicit MerlinTransfers(const pxr::VtDictionary& statistics) {
-        const auto read = [&](const char* key, auto& value) {
-            const auto found = statistics.find(key);
-            expect(found != statistics.end() && found->second.IsHolding<std::decay_t<decltype(value)>>(),
-                   std::string("Merlin does not report ") + key);
-            value = found->second.UncheckedGet<std::decay_t<decltype(value)>>();
-        };
-        read("hgi_transfer_mode", mode);
-        read("hgi_fallback_reason", fallback);
-        read("hgi_gpu_copy_count", copies);
-        read("hgi_gpu_copy_bytes", copied_bytes);
-        read("hgi_cpu_upload_count", cpu[0]);
-        read("hgi_cpu_download_count", cpu[1]);
-        read("cpu_readback_aov_count", cpu[2]);
-    }
-
-    std::string mode, fallback;
-    std::uint64_t copies = 0, copied_bytes = 0;
-    std::array<std::uint64_t, 3> cpu{}; // Uploads, downloads and readbacks.
-};
+RendererTransfers merlin_transfers(const Application& app) {
+    const auto transfers = RendererTransfers::read(app.viewport.statistics());
+    expect(transfers.has_value(), "Merlin reports its transfers");
+    return *transfers;
+}
 
 // Merlin's images reached Hydra by copies on the GPU alone.
-MerlinTransfers check_merlin_transfers(const Application& app) {
-    const MerlinTransfers transfers(app.viewport.statistics());
+RendererTransfers check_merlin_transfers(const Application& app) {
+    const auto transfers = merlin_transfers(app);
     expect(transfers.mode == "gpu-copy" && transfers.fallback == "none",
            "Merlin copies on the GPU, not by " + transfers.mode + " because of " + transfers.fallback);
     expect(transfers.cpu == std::array<std::uint64_t, 3>{}, "Merlin moves no image through the CPU");
@@ -314,7 +337,7 @@ MerlinTransfers check_merlin_transfers(const Application& app) {
 
 // Every frame copied each output once. OpenUSD asks renderers other than Storm for depth and IDs besides color, of which
 // Merlin provides depth, prim ID and instance ID. Each has 4 bytes per pixel.
-void check_merlin_copies(const Application& app, const MerlinTransfers& before, std::uint64_t frames) {
+void check_merlin_copies(const Application& app, const RendererTransfers& before, std::uint64_t frames) {
     const auto after = check_merlin_transfers(app);
     const auto copies = after.copies - before.copies, bytes = after.copied_bytes - before.copied_bytes;
     const auto& extent = app.request.extent;
@@ -322,6 +345,33 @@ void check_merlin_copies(const Application& app, const MerlinTransfers& before, 
               << extent.width << " x " << extent.height << "; no CPU transfers\n";
     expect(copies == frames * 4 && bytes == copies * extent.width * extent.height * 4,
            "Merlin copies each output once in every frame");
+}
+
+// Reports 60 ordinary frames, and checks that their GPU times were measured and are consistent.
+void check_report(Application& app) {
+    app.report.clear();
+    const auto before = app.presenter.counters();
+    const auto copies = app.viewport.copies();
+    for (int i = 0; i < 60; ++i) {
+        app.advance(1.0 / 60);
+        app.window.poll(false);
+        expect(app.frame(), "a measured frame presents");
+        const auto& timings = app.presenter.completed();
+        expect(timings && timings->gpu_producer && timings->gpu_copy && timings->gpu_swapchain_wait && timings->gpu_ui,
+               "every completed frame has its GPU times");
+        expect(*timings->gpu_copy > 0 && *timings->gpu_copy <= *timings->gpu_producer && *timings->gpu_ui > 0,
+               "the copy is part of the producer's GPU time");
+        expect(timings->cpu_idle_wait == 0, "ordinary frames do not wait for the device to become idle");
+    }
+    const auto& extent = app.request.extent;
+    const auto count = app.viewport.copies().count - copies.count;
+    expect(count == 60 && app.viewport.copies().bytes - copies.bytes == count * extent.width * extent.height * 4,
+           "KumiUSD copies color once in every frame");
+    expect(app.presenter.counters().swapchains == before.swapchains, "ordinary frames keep the swapchain");
+    expect(app.report.frames() == 60, "the report covers every frame");
+    app.show_report();
+    for (const auto& line : *app.status) std::cout << line.read() << '\n';
+    expect(app.report.frames() == 0, "a report starts anew");
 }
 
 void resize(Application& app, VkExtent2D size) {
@@ -359,8 +409,8 @@ void smoke(Options options) {
         check_frame(app, {1280, 720});
         // Overlapping frames, with the object moving, and no readback.
         const bool merlin = options.renderer == "HdMerlinRendererPlugin";
-        std::optional<MerlinTransfers> transfers;
-        if (merlin) transfers.emplace(app.viewport.statistics());
+        std::optional<RendererTransfers> transfers;
+        if (merlin) transfers = merlin_transfers(app);
         const auto before = app.presenter.counters();
         for (int i = 0; i < 60; ++i) {
             app.advance(1.0 / 60);
@@ -373,6 +423,7 @@ void smoke(Options options) {
         expect(after.glyph_uploads <= before.glyph_uploads + win32::Presenter::frames_in_flight,
                "unchanged text uploads no glyphs");
         if (merlin) check_merlin_copies(app, *transfers, 60);
+        check_report(app);
         check_frame(app, {1280, 720});
         expect_no_errors(app, "in steady frames");
         // A still scene converges, so that an idle window can sleep.
