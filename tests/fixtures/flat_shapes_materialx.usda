@@ -1,0 +1,49 @@
+#usda 1.0
+(
+    doc = """flat_shapes.usda with the same colors as MaterialX Standard Surface emission, for renderers that do not
+    read UsdPreviewSurface's emissiveColor. The expected pixels are the same."""
+    subLayers = [@./flat_shapes.usda@]
+    defaultPrim = "World"
+    startTimeCode = 0
+    endTimeCode = 48
+    timeCodesPerSecond = 24
+    upAxis = "Y"
+)
+
+over "World"
+{
+    over "Materials"
+    {
+        over "Green"
+        {
+            token outputs:surface.connect = None
+            token outputs:mtlx:surface.connect = </World/Materials/Green/StandardSurface.outputs:out>
+
+            def Shader "StandardSurface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                float inputs:base = 0
+                float inputs:emission = 1
+                color3f inputs:emission_color = (0.05, 0.4, 0.1)
+                float inputs:specular = 0
+                token outputs:out
+            }
+        }
+
+        over "Orange"
+        {
+            token outputs:surface.connect = None
+            token outputs:mtlx:surface.connect = </World/Materials/Orange/StandardSurface.outputs:out>
+
+            def Shader "StandardSurface"
+            {
+                uniform token info:id = "ND_standard_surface_surfaceshader"
+                float inputs:base = 0
+                float inputs:emission = 1
+                color3f inputs:emission_color = (1, 0.3, 0.02)
+                float inputs:specular = 0
+                token outputs:out
+            }
+        }
+    }
+}

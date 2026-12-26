@@ -1,6 +1,6 @@
 # GPU presentation
 
-**Status:** intended design, except for the section marked as implemented. Storm is the only renderer connected. Statements about upstream projects were read at the revisions pinned in [dependencies](../reference/dependencies.md#reference-revisions).
+**Status:** intended design, except for the section marked as implemented. Storm and Merlin are connected, both through standard Hydra. Statements about upstream projects were read at the revisions pinned in [dependencies](../reference/dependencies.md#reference-revisions).
 
 ## Core invariants
 
@@ -50,7 +50,7 @@ This makes device ownership the first question for the [presentation spike](../r
 
 | Option | Benefit | Risk to check |
 | --- | --- | --- |
-| Kumihimo borrows the device created by HgiVulkan | One device for standard Hydra, Merlin's bridge and the UI | Relies on HgiVulkan-specific headers. KumiUSD and Hgi share one queue, so all submissions must come from one thread. It [works with Storm](#implemented-a-usd-scene-in-a-window); Merlin is untested |
+| Kumihimo borrows the device created by HgiVulkan | One device for standard Hydra, Merlin's bridge and the UI | Relies on HgiVulkan-specific headers. KumiUSD and Hgi share one queue, so all submissions must come from one thread. It [works with Storm and Merlin](#implemented-a-usd-scene-in-a-window) |
 | KumiUSD creates the device; Merlin and Kumihimo use it | Clear ownership; suits native direct sharing | Does not cover standard Hydra through HgiVulkan |
 | Separate devices with external memory and semaphores | Keeps components independent | Most complex; only if the need is demonstrated |
 
@@ -58,12 +58,12 @@ Avoid depending on private Hgi implementation details. If an option needs them, 
 
 ## Implemented: a USD scene in a window
 
-This is the part of the design that exists. It uses the first option above, to test it: OpenUSD creates `HgiVulkan`, Storm renders with it through standard Hydra, and Kumihimo and the swapchain borrow its device.
+This is the part of the design that exists. It uses the first option above, to test it: OpenUSD creates `HgiVulkan`, Storm or Merlin renders with it through standard Hydra, and Kumihimo and the swapchain borrow its device.
 
 | Part | Code |
 | --- | --- |
 | Creates the Hgi through OpenUSD's plugin registry, lends its device and collects OpenUSD's errors | [`Device`](../../adapters/rendering/hgi_vulkan/device.hpp) |
-| Renders a stage with Storm through `UsdImagingGLEngine`, from a scene camera or a free camera that frames the stage | [`SceneRenderer`](../../libs/hydra/scene_renderer.hpp) |
+| Renders a stage with the chosen renderer plugin through `UsdImagingGLEngine`, from a scene camera or a free camera that frames the stage | [`SceneRenderer`](../../libs/hydra/scene_renderer.hpp) |
 | Copies Hydra's color output on the GPU into an image the UI may sample | [`SampledImage`](../../adapters/rendering/hgi_vulkan/sampled_image.hpp) |
 | Joins these, with one image per frame slot | [`Viewport`](../../apps/kumi-usd/viewport.hpp) |
 | Swapchain, frame slots, glyph upload, composition, capture | [`Presenter`](../../hosts/win32/presenter.hpp) |
@@ -74,11 +74,12 @@ This is the part of the design that exists. It uses the first option above, to t
 - The copy also turns the image upright, because HgiVulkan [renders upside down on purpose](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hgiVulkan/graphicsCmds.cpp), and stores linear color as 8-bit sRGB. Hydra's own color correction is off. The image is opaque to the UI.
 - Hgi queues its submissions. The copy flushes them, so rendering and the copy reach the shared queue before the UI pass of the same frame. All submissions come from the main thread.
 - Two frames are in flight. A slot, and the viewport image that belongs to it, is reused only after the slot's fence signals, which covers every consumer of that image.
-- Ordinary frames wait for the slot's fence and the swapchain only. **Recreating the swapchain waits for the device to become idle.**
-- KumiUSD reads nothing back and uploads no image, except when a capture is requested. Bytes copied and the selected path are not reported yet.
+- Ordinary frames of KumiUSD itself wait for the slot's fence and the swapchain only. Merlin also waits on the CPU for its own rendering to complete in each frame. **Recreating the swapchain waits for the device to become idle.**
+- KumiUSD reads nothing back and uploads no image, except when a capture is requested. Bytes copied and the selected path are not reported yet; Merlin [does not expose them to a Hydra host](https://github.com/animu-sphere/hydra-merlin/issues/224).
+- With Merlin, color is copied twice on the GPU: by Merlin into a texture of the Hgi, then by KumiUSD into the slot's image.
 - The window draws only when something changed, the stage's time advances or the renderer has not converged, and nothing while minimized. Each drawn frame renders the scene again, even if only the UI changed.
 
-The test `native.storm_scene_window` runs with synchronization validation on a [fixture](../../tests/fixtures/flat_shapes.usda) whose pixels can be calculated. It compares captured pixels with the expected colors after animated frames, three resizes and a restore from minimized, checks the free camera, and checks that ordinary frames cause no capture readback.
+The tests `native.storm_scene_window` and `native.merlin_scene_window` run with synchronization validation on a [fixture](../../tests/fixtures/flat_shapes.usda) whose pixels can be calculated. They compare captured pixels with the expected colors after animated frames, three resizes and a restore from minimized, check the free camera and that a still scene converges, and check that ordinary frames cause no capture readback.
 
 **Costs found so far**
 

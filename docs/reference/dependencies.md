@@ -7,7 +7,7 @@ The versions marked *in the build* are used together by the current build. The o
 | C++ and CMake | Language and build | In the build: C++20, CMake 3.25 or newer, MSVC toolset v143 |
 | [Kumihimo](https://github.com/animu-sphere/kumihimo) | UI runtime and Vulkan UI renderer | In the build: 0.11.0, built from source at the [pinned revision](#reference-revisions) |
 | [OpenUSD](https://github.com/PixarAnimationStudios/OpenUSD) | Stage, composition, Hydra, plugins | In the build: 26.08, from the [SDK package below](#openusd-sdk). Merlin validates 26.05 and 26.08 |
-| [Hydra Merlin](https://github.com/animu-sphere/hydra-merlin) | First renderer for the native paths | Starting point: 0.18.3. Optional at run time |
+| [Hydra Merlin](https://github.com/animu-sphere/hydra-merlin) | First renderer for the native paths | Loaded at run time, optional: 0.18.3, built by [`tools/setup-merlin.ps1`](../../tools/setup-merlin.ps1) at the [pinned revision](#reference-revisions) |
 | Vulkan | Graphics API of the first host | In the build: SDK 1.4.350.0. HgiVulkan creates a Vulkan 1.3 instance |
 | OpenGL | Named by the link interface of OpenUSD's `usdImagingGL` | From the Windows SDK. KumiUSD does not render with it |
 
@@ -24,7 +24,7 @@ It is the package Merlin's GPU capability workflow uses. It was chosen because i
 
 - **Vulkan version.** Merlin requires Vulkan 1.4 on its own device, but uses a Vulkan 1.3 device borrowed from Hgi through its bridge. Kumihimo needs a device with Vulkan 1.1 or newer, and the 1.3 SDK or newer to build.
 - **Shader compiler.** Kumihimo pins `slangc` 2026.8, and Merlin uses 2026.8.x. Vulkan SDK 1.4.350.0 contains 2026.8, which the build uses.
-- **ABI.** OpenUSD, its plugins and KumiUSD must agree on compiler, runtime library, build configuration and dependencies. The OpenUSD SDK contains Release libraries only, so the build rejects Debug. Only Release has been built; RelWithDebInfo is accepted but untried. Merlin has not been built or loaded in this combination yet.
+- **ABI.** OpenUSD, its plugins and KumiUSD must agree on compiler, runtime library, build configuration and dependencies. The OpenUSD SDK contains Release libraries only, so the build rejects Debug. Only Release has been built; RelWithDebInfo is accepted but untried. Merlin, built with the same toolset against the same SDK, loads and renders in this combination.
 
 ## Reference revisions
 

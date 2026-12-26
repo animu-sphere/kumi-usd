@@ -12,7 +12,8 @@ namespace kumiusd {
 // GPU, and binds that image to the UI's renderer.
 class Viewport {
 public:
-    Viewport(hgi_vulkan::Device&, const win32::VulkanDevice&, pxr::UsdStageRefPtr, const pxr::SdfPath& camera);
+    Viewport(hgi_vulkan::Device&, const win32::VulkanDevice&, pxr::UsdStageRefPtr, const pxr::SdfPath& camera,
+             const pxr::TfToken& renderer);
     ~Viewport(); // After the presenter, whose destructor waits for the last consumer.
     Viewport(const Viewport&) = delete;
     Viewport& operator=(const Viewport&) = delete;

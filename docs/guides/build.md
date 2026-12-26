@@ -24,12 +24,24 @@ cmake --build --preset windows-release --target run
 The `run` target opens a test fixture. To open another stage, configure with `-DKUMIUSD_RUN_STAGE=<path>`, or start the program yourself:
 
 ```text
-kumi-usd [--camera <prim path>] <stage>
+kumi-usd [--camera <prim path>] [--renderer <plugin ID>] <stage>
 ```
 
-Without `--camera`, a free camera frames the whole stage. The `run` target sets up the environment. To start `kumi-usd.exe` another way, first add the SDK's `bin` and `lib` directories and the Python directory to `PATH`, and set `HGI_ENABLE_VULKAN=1` ([why](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window)).
+Without `--camera`, a free camera frames the whole stage. The default renderer is Storm, `HdStormRendererPlugin`. The `run` target sets up the environment. To start `kumi-usd.exe` another way, first add the SDK's `bin` and `lib` directories and the Python directory to `PATH`, and set `HGI_ENABLE_VULKAN=1` ([why](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window)).
 
 To build against a local Kumihimo checkout, configure with `-DFETCHCONTENT_SOURCE_DIR_KUMIHIMO=<path>`.
+
+## Merlin
+
+[Hydra Merlin](../integrations/openusd-plugins.md#hydra-merlin) is optional. From the same developer prompt, after fetching OpenUSD:
+
+```powershell
+tools/setup-merlin.ps1                         # Builds the pinned Merlin into install/hydra-merlin.
+cmake --preset windows-release -DKUMIUSD_RUN_RENDERER=HdMerlinRendererPlugin
+cmake --build --preset windows-release --target run
+```
+
+To start `kumi-usd.exe` another way, also add `install/hydra-merlin/lib/usd/hdMerlin/resources` to `PXR_PLUGINPATH_NAME`, and pass `--renderer HdMerlinRendererPlugin`.
 
 ## Tests
 
@@ -37,7 +49,7 @@ To build against a local Kumihimo checkout, configure with `-DFETCHCONTENT_SOURC
 ctest --preset windows-release
 ```
 
-`native.storm_scene_window` opens a window, so it needs a desktop session, a Vulkan 1.3 device and the Khronos validation layer. It fails, rather than skips, when validation is not active.
+`native.storm_scene_window` and `native.merlin_scene_window` open a window, so they need a desktop session, a Vulkan 1.3 device and the Khronos validation layer. They fail, rather than skip, when validation is not active. The Merlin test is listed as disabled if Merlin was not installed when CMake configured.
 
 ## Format
 

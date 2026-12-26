@@ -32,15 +32,10 @@ namespace {
 
 constexpr double free_camera_degrees = 60; // As in usdview.
 
-const TfToken& storm() {
-    static const TfToken name("HdStormRendererPlugin");
-    return name;
-}
-
-UsdImagingGLEngine::Parameters engine_parameters(Hgi& hgi) {
+UsdImagingGLEngine::Parameters engine_parameters(Hgi& hgi, const TfToken& renderer) {
     UsdImagingGLEngine::Parameters parameters;
     parameters.driver = {HgiTokens->renderDriver, VtValue(&hgi)};
-    parameters.rendererPluginId = storm();
+    parameters.rendererPluginId = renderer;
     return parameters;
 }
 
@@ -59,11 +54,22 @@ Bounds stage_bounds(const UsdStageRefPtr& stage) {
     return {range.GetMidpoint(), radius};
 }
 
+std::string available_renderers() {
+    std::string result;
+    for (const auto& id : UsdImagingGLEngine::GetRendererPlugins()) result += "\n  " + id.GetString();
+    return result;
+}
+
 } // namespace
 
+const TfToken& storm() {
+    static const TfToken name("HdStormRendererPlugin");
+    return name;
+}
+
 struct SceneRenderer::Impl {
-    Impl(Hgi& hgi, UsdStageRefPtr opened, const SdfPath& path)
-        : stage(std::move(opened)), camera(path), engine(engine_parameters(hgi)) {}
+    Impl(Hgi& hgi, UsdStageRefPtr opened, const SdfPath& path, const TfToken& renderer)
+        : stage(std::move(opened)), camera(path), engine(engine_parameters(hgi, renderer)) {}
 
     // The view's frustum for the camera at this time.
     GfFrustum frustum(double aspect, UsdTimeCode time) const {
@@ -87,13 +93,21 @@ struct SceneRenderer::Impl {
     UsdImagingGLEngine engine;
 };
 
-SceneRenderer::SceneRenderer(Hgi& hgi, UsdStageRefPtr stage, const SdfPath& camera) {
+SceneRenderer::SceneRenderer(Hgi& hgi, UsdStageRefPtr stage, const SdfPath& camera, const TfToken& renderer) {
     if (!camera.IsEmpty() && !UsdGeomCamera(stage->GetPrimAtPath(camera)))
         throw std::runtime_error("The stage has no camera at " + camera.GetString());
-    impl_ = std::make_unique<Impl>(hgi, std::move(stage), camera);
+    const auto plugins = UsdImagingGLEngine::GetRendererPlugins();
+    if (std::find(plugins.begin(), plugins.end(), renderer) == plugins.end())
+        throw std::runtime_error("OpenUSD found no renderer " + renderer.GetString() +
+                                 ". It found:" + available_renderers());
+    impl_ = std::make_unique<Impl>(hgi, std::move(stage), camera, renderer);
     auto& engine = impl_->engine;
-    if (engine.GetCurrentRendererId() != storm() || !engine.SetRendererAov(HdAovTokens->color))
-        throw std::runtime_error("OpenUSD's Storm renderer is not available");
+    if (engine.GetCurrentRendererId() != renderer || !engine.SetRendererAov(HdAovTokens->color))
+        throw std::runtime_error("The renderer " + renderer.GetString() + " did not start");
+    // Merlin compresses highlights unless told otherwise. render() promises linear color, as Storm gives.
+    const TfToken tone_mapping("merlin:toneMapping");
+    for (const auto& setting : engine.GetRendererSettingsList())
+        if (setting.key == tone_mapping) engine.SetRendererSetting(tone_mapping, VtValue(std::string("none")));
     engine.SetEnablePresentation(false); // The caller presents; Hydra would copy into an OpenGL framebuffer.
     if (camera.IsEmpty()) {
         impl_->bounds = stage_bounds(impl_->stage);

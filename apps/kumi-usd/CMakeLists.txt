@@ -14,19 +14,31 @@ foreach(directory IN LISTS KUMIUSD_RUNTIME_PATH)
 endforeach()
 set(fixture "${PROJECT_SOURCE_DIR}/tests/fixtures/flat_shapes.usda")
 set(KUMIUSD_RUN_STAGE "${fixture}" CACHE FILEPATH "The stage that the run target opens")
+# Merlin is optional: OpenUSD finds the plugin at run time if tools/setup-merlin.ps1 has installed it.
+set(merlin_plugin "${PROJECT_SOURCE_DIR}/install/hydra-merlin/lib/usd/hdMerlin/resources")
+list(APPEND runtime_path "PXR_PLUGINPATH_NAME=path_list_append:${merlin_plugin}")
+set(KUMIUSD_RUN_RENDERER HdStormRendererPlugin CACHE STRING "The Hydra renderer that the run target uses")
 set(run_arguments ${runtime_path})
 list(TRANSFORM run_arguments PREPEND "--modify;")
 add_custom_target(run COMMAND ${CMAKE_COMMAND} -E env ${run_arguments} HGI_ENABLE_VULKAN=1
-        $<TARGET_FILE:kumi-usd> "${KUMIUSD_RUN_STAGE}"
+        $<TARGET_FILE:kumi-usd> --renderer ${KUMIUSD_RUN_RENDERER} "${KUMIUSD_RUN_STAGE}"
     USES_TERMINAL COMMAND_EXPAND_LISTS VERBATIM)
 
 if(BUILD_TESTING)
-    # Needs a desktop session, a Vulkan 1.3 device and the Khronos validation layer.
+    # These need a desktop session, a Vulkan 1.3 device and the Khronos validation layer.
     add_test(NAME native.storm_scene_window COMMAND kumi-usd --smoke "${fixture}")
-    set_tests_properties(native.storm_scene_window PROPERTIES
+    # Merlin ignores UsdPreviewSurface's emissiveColor, so it gets the same colors as MaterialX. Use the same fixture
+    # when https://github.com/animu-sphere/hydra-merlin/issues/223 is fixed.
+    add_test(NAME native.merlin_scene_window COMMAND kumi-usd --smoke --renderer HdMerlinRendererPlugin
+        "${PROJECT_SOURCE_DIR}/tests/fixtures/flat_shapes_materialx.usda")
+    set_tests_properties(native.storm_scene_window native.merlin_scene_window PROPERTIES
         ENVIRONMENT "HGIVULKAN_DEBUG=1;HGI_ENABLE_VULKAN=1"
         ENVIRONMENT_MODIFICATION "${runtime_path}"
         FAIL_REGULAR_EXPRESSION "OpenUSD error;VULKAN_ERROR;Coding Error" # Also catches errors raised while shutting down.
         LABELS native
         TIMEOUT 120)
+    # CTest lists it as disabled when Merlin was absent at configure time.
+    if(NOT EXISTS "${merlin_plugin}/plugInfo.json")
+        set_tests_properties(native.merlin_scene_window PROPERTIES DISABLED TRUE)
+    endif()
 endif()
