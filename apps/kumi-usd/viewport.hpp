@@ -22,6 +22,7 @@ public:
     kumihimo::ImageHandle render(win32::Presenter&, const win32::Presenter::Frame&, VkExtent2D, pxr::UsdTimeCode);
 
     bool converged() const { return scene_.converged(); }
+    pxr::VtDictionary statistics() const { return scene_.statistics(); }
 
 private:
     hgi_vulkan::Device& hgi_;

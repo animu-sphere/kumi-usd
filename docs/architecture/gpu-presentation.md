@@ -30,7 +30,7 @@ For scale, an uncompressed RGBA8 color buffer at 3840×2160 and 60 FPS is about 
 
 ## What exists upstream
 
-**Hydra Merlin** implements the CPU fallback and GPU copy through Hgi on Vulkan and Metal ([presentation policy](https://github.com/animu-sphere/hydra-merlin/blob/485317b80bc17845a81ad406edf831e4c30b830d/docs/design/hgi-host-presentation.md)). With a native bridge, ordinary frames avoid color readback and upload, and non-color AOVs are downloaded only when a CPU consumer asks for them.
+**Hydra Merlin** implements the CPU fallback and GPU copy through Hgi on Vulkan and Metal ([presentation policy](https://github.com/animu-sphere/hydra-merlin/blob/c8d5a6d731669fad4d491f8c65b5ee30809999ef/docs/design/hgi-host-presentation.md)). With a native bridge, ordinary frames avoid color readback and upload, and non-color AOVs are downloaded only when a CPU consumer asks for them.
 
 Merlin rejects direct sharing with Hgi on its validated OpenUSD 26.05 and 26.08 packages, because public Hgi can neither import a renderer-owned texture nor report when the host has finished using it. This finding covers those packages, not every OpenUSD version. It also concerns handing an image *to Hgi*. Whether an image can go from Merlin's native API straight to Kumihimo, without Hgi, is a separate question that has not been tested.
 
@@ -75,11 +75,11 @@ This is the part of the design that exists. It uses the first option above, to t
 - Hgi queues its submissions. The copy flushes them, so rendering and the copy reach the shared queue before the UI pass of the same frame. All submissions come from the main thread.
 - Two frames are in flight. A slot, and the viewport image that belongs to it, is reused only after the slot's fence signals, which covers every consumer of that image.
 - Ordinary frames of KumiUSD itself wait for the slot's fence and the swapchain only. Merlin also waits on the CPU for its own rendering to complete in each frame. **Recreating the swapchain waits for the device to become idle.**
-- KumiUSD reads nothing back and uploads no image, except when a capture is requested. Bytes copied and the selected path are not reported yet; Merlin [does not expose them to a Hydra host](https://github.com/animu-sphere/hydra-merlin/issues/224).
-- With Merlin, color is copied twice on the GPU: by Merlin into a texture of the Hgi, then by KumiUSD into the slot's image.
+- KumiUSD reads nothing back and uploads no image, except when a capture is requested. Merlin reports its transfer mode, fallback reason and counters through Hydra's render statistics, which `SceneRenderer::statistics()` returns. The test checks them; the application does not show them yet, and KumiUSD does not count the bytes of its own copy.
+- With Merlin, color is copied twice on the GPU: by Merlin into a texture of the Hgi, then by KumiUSD into the slot's image. Merlin also copies depth, prim ID and instance ID in every frame, which nothing reads yet: OpenUSD 26.08 [adds them](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdx/taskControllerSceneIndex.cpp) for every renderer except Storm. That makes four copies of 4 bytes per pixel in Merlin and one in KumiUSD.
 - The window draws only when something changed, the stage's time advances or the renderer has not converged, and nothing while minimized. Each drawn frame renders the scene again, even if only the UI changed.
 
-The tests `native.storm_scene_window` and `native.merlin_scene_window` run with synchronization validation on a [fixture](../../tests/fixtures/flat_shapes.usda) whose pixels can be calculated. They compare captured pixels with the expected colors after animated frames, three resizes and a restore from minimized, check the free camera and that a still scene converges, and check that ordinary frames cause no capture readback.
+The tests `native.storm_scene_window` and `native.merlin_scene_window` run with synchronization validation on a [fixture](../../tests/fixtures/flat_shapes.usda) whose pixels can be calculated. They compare captured pixels with the expected colors after animated frames, three resizes and a restore from minimized, check the free camera and that a still scene converges, and check that ordinary frames cause no capture readback. With Merlin, the test also requires the `gpu-copy` mode without fallback, the expected number of copies and bytes, and no CPU upload, download or readback.
 
 **Costs found so far**
 

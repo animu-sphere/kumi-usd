@@ -152,4 +152,6 @@ HgiTextureHandle SceneRenderer::render(int width, int height, UsdTimeCode time) 
 
 bool SceneRenderer::converged() const { return impl_->engine.IsConverged(); }
 
+VtDictionary SceneRenderer::statistics() const { return impl_->engine.GetRenderStats(); }
+
 } // namespace kumiusd::hydra

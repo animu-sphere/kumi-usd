@@ -1,7 +1,4 @@
 #include "viewport.hpp"
-#pragma warning(push, 0)
-#include <pxr/imaging/hgi/hgi.h>
-#pragma warning(pop)
 #include <stdexcept>
 
 namespace kumiusd {
@@ -29,11 +26,6 @@ kumihimo::ImageHandle Viewport::render(win32::Presenter& presenter, const win32:
         if (!presenter.renderer().bind_image(handle, image->view(), sampler_).empty())
             throw std::runtime_error("The viewport's image was not accepted");
     }
-    // Lets Hgi notice which of its earlier commands have completed. It does so only at the end of a frame, after Merlin
-    // has asked whether its previous copy is done, so without this Merlin never converges and a still scene is drawn
-    // forever. Remove when https://github.com/animu-sphere/hydra-merlin/issues/225 is fixed.
-    hgi_.hgi().StartFrame();
-    hgi_.hgi().EndFrame();
     image->copy_from(scene_.render(int(extent.width), int(extent.height), time));
     return handle;
 }

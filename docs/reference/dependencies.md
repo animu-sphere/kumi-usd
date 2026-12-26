@@ -7,7 +7,7 @@ The versions marked *in the build* are used together by the current build. The o
 | C++ and CMake | Language and build | In the build: C++20, CMake 3.25 or newer, MSVC toolset v143 |
 | [Kumihimo](https://github.com/animu-sphere/kumihimo) | UI runtime and Vulkan UI renderer | In the build: 0.11.0, built from source at the [pinned revision](#reference-revisions) |
 | [OpenUSD](https://github.com/PixarAnimationStudios/OpenUSD) | Stage, composition, Hydra, plugins | In the build: 26.08, from the [SDK package below](#openusd-sdk). Merlin validates 26.05 and 26.08 |
-| [Hydra Merlin](https://github.com/animu-sphere/hydra-merlin) | First renderer for the native paths | Loaded at run time, optional: 0.18.3, built by [`tools/setup-merlin.ps1`](../../tools/setup-merlin.ps1) at the [pinned revision](#reference-revisions) |
+| [Hydra Merlin](https://github.com/animu-sphere/hydra-merlin) | First renderer for the native paths | Loaded at run time, optional: 0.18.4, built by [`tools/setup-merlin.ps1`](../../tools/setup-merlin.ps1) at the [pinned revision](#reference-revisions) |
 | Vulkan | Graphics API of the first host | In the build: SDK 1.4.350.0. HgiVulkan creates a Vulkan 1.3 instance |
 | OpenGL | Named by the link interface of OpenUSD's `usdImagingGL` | From the Windows SDK. KumiUSD does not render with it |
 
@@ -33,7 +33,7 @@ The documentation describes upstream projects as read at these revisions. Implem
 | Project | Revision | Main sources |
 | --- | --- | --- |
 | Kumihimo | `add3ffe8f46b06a983b1451595a55ebba5d9d81b` | [Architecture](https://github.com/animu-sphere/kumihimo/blob/add3ffe8f46b06a983b1451595a55ebba5d9d81b/docs/architecture/overview.md), [rendering](https://github.com/animu-sphere/kumihimo/blob/add3ffe8f46b06a983b1451595a55ebba5d9d81b/docs/architecture/rendering.md), [external texture guide](https://github.com/animu-sphere/kumihimo/blob/add3ffe8f46b06a983b1451595a55ebba5d9d81b/docs/guides/external-texture.md), [Hierarchy / Inspector](https://github.com/animu-sphere/kumihimo/blob/add3ffe8f46b06a983b1451595a55ebba5d9d81b/docs/guides/inspector-hierarchy.md), [support matrix](https://github.com/animu-sphere/kumihimo/blob/add3ffe8f46b06a983b1451595a55ebba5d9d81b/docs/reference/support-matrix.md) |
-| Hydra Merlin | `485317b80bc17845a81ad406edf831e4c30b830d` | [Hgi host presentation](https://github.com/animu-sphere/hydra-merlin/blob/485317b80bc17845a81ad406edf831e4c30b830d/docs/design/hgi-host-presentation.md), [support matrix](https://github.com/animu-sphere/hydra-merlin/blob/485317b80bc17845a81ad406edf831e4c30b830d/docs/reference/support-matrix.md) |
+| Hydra Merlin | `c8d5a6d731669fad4d491f8c65b5ee30809999ef` | [Hgi host presentation](https://github.com/animu-sphere/hydra-merlin/blob/c8d5a6d731669fad4d491f8c65b5ee30809999ef/docs/design/hgi-host-presentation.md), [support matrix](https://github.com/animu-sphere/hydra-merlin/blob/c8d5a6d731669fad4d491f8c65b5ee30809999ef/docs/reference/support-matrix.md) |
 | USD 3DGS plugins | `6af864a1e9d05b41744d6b23b2661271eb8e2e83` | [README](https://github.com/animu-sphere/usd-3dgs-plugins/blob/6af864a1e9d05b41744d6b23b2661271eb8e2e83/README.md) |
 | OpenUSD | `v26.05`; `hgiVulkan` also at `v26.08` | [`hgiVulkan`](https://github.com/PixarAnimationStudios/OpenUSD/tree/v26.05/pxr/imaging/hgiVulkan), [`usdviewq`](https://github.com/PixarAnimationStudios/OpenUSD/tree/v26.05/pxr/usdImaging/usdviewq) |
 

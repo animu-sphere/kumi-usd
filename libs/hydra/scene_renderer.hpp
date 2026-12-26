@@ -2,6 +2,7 @@
 
 #pragma warning(push, 0)
 #include <pxr/base/tf/token.h>
+#include <pxr/base/vt/dictionary.h>
 #include <pxr/imaging/hgi/texture.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/stage.h>
@@ -41,6 +42,9 @@ public:
 
     // False while a progressive renderer would improve the image if render() were called again.
     bool converged() const;
+
+    // What the renderer reports about its own work. Each renderer chooses its keys, and may report nothing.
+    pxr::VtDictionary statistics() const;
 
 private:
     struct Impl;
