@@ -36,7 +36,7 @@ KumiUSD application
                            OS / window
 ```
 
-Who creates the GPU device is an [open decision](../roadmap/current.md#decisions-to-make).
+OpenUSD's HgiVulkan creates the GPU device, and the others [borrow it](gpu-presentation.md#constraints-to-satisfy).
 
 ## Dependency direction
 

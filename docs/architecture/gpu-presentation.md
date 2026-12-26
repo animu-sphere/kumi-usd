@@ -32,9 +32,9 @@ For scale, an uncompressed RGBA8 color buffer at 3840×2160 and 60 FPS is about 
 
 **Hydra Merlin** implements the CPU fallback and GPU copy through Hgi on Vulkan and Metal ([presentation policy](https://github.com/animu-sphere/hydra-merlin/blob/c8d5a6d731669fad4d491f8c65b5ee30809999ef/docs/design/hgi-host-presentation.md)). With a native bridge, ordinary frames avoid color readback and upload, and non-color AOVs are downloaded only when a CPU consumer asks for them.
 
-Merlin rejects direct sharing with Hgi on its validated OpenUSD 26.05 and 26.08 packages, because public Hgi can neither import a renderer-owned texture nor report when the host has finished using it. This finding covers those packages, not every OpenUSD version. It also concerns handing an image *to Hgi*. Whether an image can go from Merlin's native API straight to Kumihimo, without Hgi, is a separate question that has not been tested.
+Merlin rejects direct sharing with Hgi on its validated OpenUSD 26.05 and 26.08 packages, because public Hgi can neither import a renderer-owned texture nor report when the host has finished using it. This finding covers those packages, not every OpenUSD version. It also concerns handing an image *to Hgi*. An image can go from Merlin's native API straight to Kumihimo, without Hgi, but [not through Merlin's Hydra plugin](#decision-no-direct-sharing-in-m0).
 
-**Kumihimo** already places externally rendered images in its layout ([external textures](https://github.com/animu-sphere/kumihimo/blob/add3ffe8f46b06a983b1451595a55ebba5d9d81b/docs/architecture/rendering.md#implemented-external-textures)). `ExternalTextureView`, `external_texture_requests`, `Runtime::bind_external_textures` and `ImageHandle` cover placement, requested size, binding, coordinate mapping and overlays, and its tests include a Vulkan producer. KumiUSD therefore starts from this API and does not build its own. Integration with Hydra or Merlin handles, synchronization and lifetimes is untested.
+**Kumihimo** already places externally rendered images in its layout ([external textures](https://github.com/animu-sphere/kumihimo/blob/add3ffe8f46b06a983b1451595a55ebba5d9d81b/docs/architecture/rendering.md#implemented-external-textures)). `ExternalTextureView`, `external_texture_requests`, `Runtime::bind_external_textures` and `ImageHandle` cover placement, requested size, binding, coordinate mapping and overlays, and its tests include a Vulkan producer. KumiUSD therefore starts from this API and does not build its own. KumiUSD [binds images from Hydra this way](#implemented-a-usd-scene-in-a-window).
 
 ## Constraints to satisfy
 
@@ -42,15 +42,15 @@ These upstream facts shape the design:
 
 - Kumihimo's Vulkan renderer borrows the host's device and requires images from that same device, in `SHADER_READ_ONLY_OPTIMAL` ([boundary](https://github.com/animu-sphere/kumihimo/blob/add3ffe8f46b06a983b1451595a55ebba5d9d81b/docs/architecture/rendering.md#implemented-vulkan-primitive-boundary)). Importing memory or semaphores is left to the host.
 - OpenUSD's `HgiVulkan` creates its own Vulkan instance and device, and does not accept one from the host. It enables the surface and swapchain extensions where available and creates one queue, from a graphics family that can present (checked in the 26.05 and 26.08 sources). Merlin's Hgi bridge borrows that device.
-- Merlin's native `Renderer` also accepts a borrowed device, through `BorrowedVulkanContext`, and lends its images through `AcquireAovImage` and `ReleaseAovImage`. KumiUSD has not tried either.
+- Merlin's native `Renderer` also accepts a borrowed device, through `BorrowedVulkanContext`, and lends its images through `AcquireAovImage` and `ReleaseAovImage`. Both [work on HgiVulkan's device](#decision-no-direct-sharing-in-m0).
 - An image made through standard Hydra on Vulkan is therefore on Hgi's device. Kumihimo can sample it directly only if it uses that device too.
 - Native handles cannot be shared between two logical devices, even on the same physical GPU.
 
-This makes device ownership the first question for the [presentation spike](../roadmap/current.md). The candidates are:
+**Decision: Kumihimo and KumiUSD borrow the device that HgiVulkan creates.** It is the only option that keeps standard Hydra, Merlin and the UI on one device, and direct sharing does not need another owner. The options were:
 
 | Option | Benefit | Risk to check |
 | --- | --- | --- |
-| Kumihimo borrows the device created by HgiVulkan | One device for standard Hydra, Merlin's bridge and the UI | Relies on HgiVulkan-specific headers. KumiUSD and Hgi share one queue, so all submissions must come from one thread. It [works with Storm and Merlin](#implemented-a-usd-scene-in-a-window) |
+| Kumihimo borrows the device created by HgiVulkan | One device for standard Hydra, Merlin's bridge and the UI | Relies on HgiVulkan-specific headers. KumiUSD and Hgi share one queue, so all submissions must come from one thread. It [works with Storm and Merlin](#implemented-a-usd-scene-in-a-window). **Chosen** |
 | KumiUSD creates the device; Merlin and Kumihimo use it | Clear ownership; suits native direct sharing | Does not cover standard Hydra through HgiVulkan |
 | Separate devices with external memory and semaphores | Keeps components independent | Most complex; only if the need is demonstrated |
 
@@ -58,7 +58,7 @@ Avoid depending on private Hgi implementation details. If an option needs them, 
 
 ## Implemented: a USD scene in a window
 
-This is the part of the design that exists. It uses the first option above, to test it: OpenUSD creates `HgiVulkan`, Storm or Merlin renders with it through standard Hydra, and Kumihimo and the swapchain borrow its device.
+This is the part of the design that exists. It uses the chosen option above: OpenUSD creates `HgiVulkan`, Storm or Merlin renders with it through standard Hydra, and Kumihimo and the swapchain borrow its device.
 
 | Part | Code |
 | --- | --- |
@@ -100,10 +100,30 @@ GPU times come from timestamps on the shared queue, and a time that was not meas
 
 M0 keeps both kinds of extra copy.
 
-- **Color, copied twice.** KumiUSD's copy is what makes the lifetime rule hold for every renderer, and it also turns the image upright and encodes sRGB. Only sampling the renderer's own image under a lease would remove it, which is the open question of [direct sharing](../roadmap/current.md#decisions-to-make).
+- **Color, copied twice.** KumiUSD's copy is what makes the lifetime rule hold for every renderer, and it also turns the image upright and encodes sRGB. Only sampling the renderer's own image under a lease would remove it, which M0 [does not adopt](#decision-no-direct-sharing-in-m0).
 - **Depth and IDs, copied unread.** `UsdImagingGLEngine` offers no way to refuse them: OpenUSD 26.08 adds them whenever color is requested from a renderer other than Storm. Avoiding them would mean replacing the engine's task controller, for outputs that picking will need. usdview uses the same engine, so the M0 comparison is not skewed.
 
 Reconsider this if a baseline shows that the copies matter. The cost of Merlin's copies has not been measured.
+
+### Decision: no direct sharing in M0
+
+Direct sharing works in principle, but no public interface offers it for a USD scene, and what it would save is small. M0 keeps GPU copy.
+
+**It works at the level of Vulkan.** In an experiment that is not part of the repository, Merlin 0.18.4's native `Renderer` drew one triangle on HgiVulkan's device, and Kumihimo sampled the leased color image without any copy. It ran for 183 frames at three window sizes, with synchronization validation and no errors. One frame at each size was compared with Merlin's own readback, and every pixel matched within one 8-bit step. Leaving out the layout barrier did raise errors. The conditions were met as follows:
+
+| Condition | Finding |
+| --- | --- |
+| Device and queue | The same as HgiVulkan's, through `BorrowedVulkanContext` |
+| Format and usage | `R8G8B8A8_UNORM`, linear, with sampled usage |
+| Layout | Lent in `TRANSFER_SRC_OPTIMAL`. The host adds a barrier to `SHADER_READ_ONLY_OPTIMAL` |
+| Lease and consumer completion | The lease is held until the slot's fence signals. Merlin's three frame contexts are enough for two frames in flight |
+| Resize | A new size gets new images while leases on the old ones are held |
+
+**A USD scene cannot use it.** Merlin's Hydra plugin takes the lease itself, copies the image into a texture of the Hgi and returns the lease. It offers the host no image, lease or command. Using the native `Renderer` instead would mean translating USD to Merlin's scene in KumiUSD, which duplicates Hydra and gives up its compatibility. Storm lends no images at all.
+
+**The saving is bounded.** It would remove two copies of color. KumiUSD's own took a median of about 0.7 ms of GPU time at 3840×2160 and 0.2 to 0.3 ms at 1280×720, over 420 frames in each of two runs with Storm and with Merlin. The GPU was at a low clock because the window was limited by vsync, so these are high estimates; at 60 Hz a frame has 16.7 ms. Merlin's copy was not measured. Depth and ID copies would remain. This is not a [baseline](../performance/baselines.md).
+
+Reconsider this if a baseline shows that the color copies limit a real workload. The first step would then be to ask Merlin for a way to lend its color image through its Hydra plugin. Not tried: Gaussian splats, whose targets go through other layouts, and other AOVs, GPUs and drivers.
 
 **Costs found so far**
 
