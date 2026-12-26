@@ -4,6 +4,8 @@ set(KUMIUSD_PXR_VERSION 2608)
 
 # hgiVulkan's exported link interface names Vulkan::shaderc_combined, so the component must be found first.
 find_package(Vulkan 1.4 REQUIRED COMPONENTS shaderc_combined)
+# Likewise OpenGL::GL, which usdImagingGL links through garch. KumiUSD itself renders nothing with OpenGL.
+find_package(OpenGL REQUIRED)
 
 find_package(pxr CONFIG REQUIRED)
 file(STRINGS "${PXR_INCLUDE_DIRS}/pxr/pxr.h" pxr_version REGEX "^#define PXR_VERSION [0-9]+")

@@ -16,6 +16,7 @@ add_library(kumiusd_options INTERFACE)
 target_compile_definitions(kumiusd_options INTERFACE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
 target_compile_options(kumiusd_options INTERFACE /W4 /permissive- /utf-8)
 
+add_subdirectory(libs/hydra)
 add_subdirectory(hosts/win32)
 add_subdirectory(adapters/rendering/hgi_vulkan)
 add_subdirectory(apps/kumi-usd)

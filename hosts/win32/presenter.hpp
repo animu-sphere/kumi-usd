@@ -21,6 +21,8 @@ struct Capture {
 
 // Composites a Kumihimo frame, with the external textures it shows, into a window's swapchain on a borrowed device.
 //
+// A producer submits its images' work to the device's queue between begin() and end().
+//
 // A frame slot is reused only after its fence signals, which covers every consumer of what the slot recorded. So a
 // producer that keeps one image per slot may write, resize or destroy the image of the slot begin() returns.
 // Ordinary frames wait for that fence and the swapchain only. Recreating the swapchain, for a resize, waits for the
@@ -32,7 +34,6 @@ public:
     static constexpr std::uint32_t first_free_image = 1 + 16 * frames_in_flight;
 
     struct Frame {
-        VkCommandBuffer commands = VK_NULL_HANDLE; // Outside any render pass; executes before the UI samples images.
         std::uint32_t slot = 0;
     };
     struct Counters {

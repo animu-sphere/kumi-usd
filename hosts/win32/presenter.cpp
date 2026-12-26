@@ -260,7 +260,7 @@ std::optional<Presenter::Frame> Presenter::begin() {
     info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     require(vkBeginCommandBuffer(slot.before, &info), "begin commands");
     require(vkBeginCommandBuffer(slot.main, &info), "begin commands");
-    return Frame{slot.before, slot_};
+    return Frame{slot_};
 }
 
 void Presenter::clear_glyphs(Slot& slot) {
@@ -350,7 +350,7 @@ void Presenter::end(const kumihimo::UiDrawList& draw_list, kumihimo::Size logica
     require(vkEndCommandBuffer(slot.before), "end commands");
     require(vkEndCommandBuffer(slot.main), "end commands");
 
-    // Producers and uploads need no swapchain image, so only the UI pass waits for one.
+    // Uploads need no swapchain image, so only the UI pass waits for one.
     const VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
     VkSubmitInfo submits[2]{{VK_STRUCTURE_TYPE_SUBMIT_INFO}, {VK_STRUCTURE_TYPE_SUBMIT_INFO}};
     submits[0].commandBufferCount = submits[1].commandBufferCount = 1;

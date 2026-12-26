@@ -1,19 +1,21 @@
-// Composition root. M0: a GPU-produced test pattern shown through a Kumihimo external texture in a Win32 window, all
-// on the Vulkan device that OpenUSD's Hgi created.
-#include "test_pattern.hpp"
+// Composition root. M0: a USD stage that Hydra's Storm renders, shown through a Kumihimo external texture in a Win32
+// window, all on the Vulkan device that OpenUSD's Hgi created.
+#include "viewport.hpp"
 #include <hgi_vulkan/device.hpp>
 #include <win32/presenter.hpp>
 #include <win32/window.hpp>
 #include <kumihimo/default_fonts/font_roles.hpp>
 #include <kumihimo/fonts_builtin/builtin_font_shaper.hpp>
 #include <kumihimo/ui/runtime.hpp>
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <stdexcept>
 #include <string>
-#include <string_view>
+#include <vector>
 
 using namespace kumiusd;
 namespace ui = kumihimo::authoring;
@@ -50,6 +52,32 @@ ui::Element Workbench(ui::Binding<bool> animate, ui::Value<std::string> caption)
         {.id = "workbench", .style = {.background = kumihimo::Color{window_shade, window_shade, window_shade, 1}}});
 }
 
+void report_errors(hgi_vulkan::Device& hgi) {
+    for (const auto& error : hgi.take_errors()) std::cerr << error << '\n';
+}
+
+pxr::UsdStageRefPtr open_stage(hgi_vulkan::Device& hgi, const std::string& path) {
+    auto stage = pxr::UsdStage::Open(path);
+    if (!stage) {
+        report_errors(hgi);
+        throw std::runtime_error("Cannot open the stage " + path);
+    }
+    return stage;
+}
+
+// OpenUSD takes paths as UTF-8, whatever the system's code page.
+std::string utf8(const wchar_t* text) {
+    std::string result(std::size_t(WideCharToMultiByte(CP_UTF8, 0, text, -1, nullptr, 0, nullptr, nullptr)), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, text, -1, result.data(), int(result.size()), nullptr, nullptr);
+    result.pop_back(); // The terminator.
+    return result;
+}
+
+struct Options {
+    std::string stage;
+    pxr::SdfPath camera; // Empty for a free camera that frames the stage.
+};
+
 std::filesystem::path executable_directory() {
     std::wstring path(32768, L'\0');
     path.resize(GetModuleFileNameW(nullptr, path.data(), DWORD(path.size())));
@@ -58,16 +86,19 @@ std::filesystem::path executable_directory() {
 
 class Application {
 public:
-    Application()
-        : window(L"KumiUSD", 1280, 720), device{hgi.instance(), hgi.physical_device(), hgi.device(),
-                                                hgi.graphics_queue(), hgi.graphics_queue_family()},
-          pattern(device), presenter(device, window.handle(), executable_directory() / "shaders", fonts) {
+    explicit Application(const Options& options)
+        : stage(open_stage(hgi, options.stage)), window(L"KumiUSD", 1280, 720),
+          device{hgi.instance(), hgi.physical_device(), hgi.device(), hgi.graphics_queue(),
+                 hgi.graphics_queue_family()},
+          viewport(hgi, device, stage, options.camera),
+          presenter(device, window.handle(), executable_directory() / "shaders", fonts) {
         kumihimo::set_font_roles(theme, take(kumihimo::default_fonts::register_default_fonts(fonts)));
         runtime.emplace(
             ui::RuntimeOptions{.viewport = {1280, 720}, .text = &fonts, .theme = &theme}); // Resized by frame().
         animate = runtime->state("animate", true);
         caption = runtime->state("caption", std::string());
         take(runtime->mount(Workbench(ui::bind(*animate), *caption)));
+        time = stage->GetStartTimeCode();
         window.redraw = [this] { frame(); };
     }
 
@@ -95,42 +126,51 @@ public:
         const auto text = std::to_string(request.extent.width) + " x " + std::to_string(request.extent.height);
         if (caption->read() != text) take(runtime->update([&](ui::Change& change) { change.set(*caption, text); }));
         if (request.visible) {
-            const auto image =
-                pattern.render(presenter, *started, {request.extent.width, request.extent.height}, phase);
+            const auto image = viewport.render(presenter, *started, {request.extent.width, request.extent.height},
+                                               pxr::UsdTimeCode(time));
             take(runtime->bind_external_textures({{"viewport", image, request.extent}}));
         }
         presenter.end(runtime->frame(), logical, scale, capture);
-        changed = false;
+        changed = request.visible && !viewport.converged();
         return true;
+    }
+
+    // Moves the time forward, repeating the stage's range.
+    void advance(double seconds) {
+        const auto start = stage->GetStartTimeCode(), length = stage->GetEndTimeCode() - start;
+        if (length > 0) time = start + std::fmod(time - start + seconds * stage->GetTimeCodesPerSecond(), length);
     }
 
     void run() {
         auto last = std::chrono::steady_clock::now();
         while (!window.closed()) {
-            const bool moving = animate->read() && !window.minimized();
+            const bool moving =
+                animate->read() && !window.minimized() && stage->GetEndTimeCode() > stage->GetStartTimeCode();
             window.poll(!moving && !changed); // An idle window sleeps until a message arrives.
             dispatch_input();
             const auto now = std::chrono::steady_clock::now();
-            if (moving) phase += std::chrono::duration<double>(now - last).count() / 4;
+            if (moving) advance(std::chrono::duration<double>(now - last).count());
             last = now;
             changed |= window.take_exposed();
             if ((moving || changed) && !window.closed() && !frame()) changed = false; // Shown again by WM_SIZE.
+            report_errors(hgi);
         }
     }
 
     // Declared in construction order: each object is destroyed before what it borrows.
     hgi_vulkan::Device hgi;
+    pxr::UsdStageRefPtr stage;
     win32::Window window;
     win32::VulkanDevice device;
     kumihimo::BuiltinFontShaper fonts;
-    TestPattern pattern;
+    Viewport viewport;
     win32::Presenter presenter;
     kumihimo::Theme theme;
     std::optional<ui::Runtime> runtime;
     std::optional<kumihimo::Signal<bool>> animate;
     std::optional<kumihimo::Signal<std::string>> caption;
     kumihimo::ExternalTextureRequest request; // The viewport's, as last presented.
-    double phase = 0;
+    double time = 0;                          // In the stage's time codes.
     bool changed = true;
 
 private:
@@ -148,9 +188,16 @@ void expect(bool condition, const std::string& message) {
 }
 
 void expect_no_errors(Application& app, const char* when) {
-    const auto errors = app.hgi.take_errors();
-    for (const auto& error : errors) std::cerr << error << '\n';
-    expect(errors.empty(), std::string("OpenUSD or Vulkan validation reported errors ") + when);
+    // HgiVulkan 26.08 compiles compute shaders to SPIR-V 1.6, which states their size as LocalSizeId, but does not
+    // enable the maintenance4 feature that this requires.
+    constexpr auto known = "VUID-RuntimeSpirv-LocalSizeId-06434";
+    bool clean = true;
+    for (const auto& error : app.hgi.take_errors())
+        if (error.find(known) == std::string::npos) {
+            std::cerr << error << '\n';
+            clean = false;
+        }
+    expect(clean, std::string("OpenUSD or Vulkan validation reported errors ") + when);
 }
 
 // Proves that validation errors reach take_errors(), so that their absence later means something.
@@ -163,37 +210,71 @@ void expect_validation(Application& app) {
     expect(!app.hgi.take_errors().empty(), "validation is off; set HGIVULKAN_DEBUG=1 and install the Khronos layer");
 }
 
-// Compares the viewport's pixels in a capture with the pattern, and checks that the UI surrounds it.
+using Color = std::array<std::uint8_t, 3>;
+
+Color encode_srgb(double red, double green, double blue) {
+    const auto encode = [](double linear) {
+        const auto value = linear <= 0.0031308 ? linear * 12.92 : 1.055 * std::pow(linear, 1 / 2.4) - 0.055;
+        return std::uint8_t(std::lround(std::clamp(value, 0.0, 1.0) * 255));
+    };
+    return {encode(red), encode(green), encode(blue)};
+}
+
+const auto& background = hydra::SceneRenderer::background;
+
+// What tests/fixtures/flat_shapes.usda shows at a position in its camera's plane.
+Color fixture_color(double x, double y, double time) {
+    const auto left = -0.7 + time / 48;
+    if (x >= left && x < left + 0.4 && y >= 0 && y < 0.4) return encode_srgb(1, 0.3, 0.02);
+    if (y < -0.5) return encode_srgb(0.05, 0.4, 0.1);
+    return encode_srgb(background[0], background[1], background[2]);
+}
+
+bool close(const Color& actual, const Color& expected) {
+    for (std::size_t channel = 0; channel < 3; ++channel)
+        if (std::abs(int(actual[channel]) - int(expected[channel])) > 1) return false;
+    return true;
+}
+
+// The captured pixel at a position in [0, 1) of the viewport.
+Color viewport_pixel(const Application& app, const win32::Capture& capture, double u, double v) {
+    const auto& content = app.request.content;
+    const auto x = std::size_t((content.origin.x + u * content.size.width) * app.window.scale());
+    const auto y = std::size_t((content.origin.y + v * content.size.height) * app.window.scale());
+    const auto* bytes = &capture.pixels[(y * capture.extent.width + x) * 4];
+    return {bytes[0], bytes[1], bytes[2]};
+}
+
+// Compares the viewport's pixels in a capture with the fixture, and checks that the UI surrounds it.
 void check_frame(Application& app, VkExtent2D size) {
     win32::Capture capture;
     expect(app.frame(&capture), "a visible window presents");
     expect(capture.extent.width == size.width && capture.extent.height == size.height,
            "the swapchain follows the window's size");
-    const auto pixel = [&](std::uint32_t x, std::uint32_t y) {
-        const auto* bytes = &capture.pixels[(std::size_t(y) * capture.extent.width + x) * 4];
-        return TestPattern::Color{bytes[0], bytes[1], bytes[2]};
-    };
-    const auto scale = app.window.scale();
-    const auto& content = app.request.content;
-    int checked = 0;
-    // Samples stay clear of the caption at the top left and of the pattern's edges.
-    for (const double y : {0.2, 0.4, 0.65, 0.9})
-        for (const double x : {0.05, 0.35, 0.5, 0.65, 0.95}) {
-            const auto expected = TestPattern::expected(x, y, app.phase);
+    const auto aspect = double(app.request.extent.width) / app.request.extent.height;
+    int checked = 0, object = 0;
+    // Samples stay clear of the caption at the top left and of the shapes' edges.
+    for (const double v : {0.2, 0.35, 0.45, 0.65, 0.9})
+        for (double u = 0.02; u < 1; u += 0.02) {
+            const auto x = (2 * u - 1) * aspect, y = 1 - 2 * v;
+            const auto expected = fixture_color(x, y, app.time);
             bool interior = true;
-            for (const double dx : {-0.01, 0.01})
-                for (const double dy : {-0.01, 0.01})
-                    interior &= TestPattern::expected(x + dx, y + dy, app.phase) == expected;
+            for (const double dx : {-0.02, 0.02})
+                for (const double dy : {-0.02, 0.02}) interior &= fixture_color(x + dx, y + dy, app.time) == expected;
             if (!interior) continue;
-            const auto actual = pixel(std::uint32_t((content.origin.x + x * content.size.width) * scale),
-                                      std::uint32_t((content.origin.y + y * content.size.height) * scale));
-            for (std::size_t channel = 0; channel < 3; ++channel)
-                expect(std::abs(int(actual[channel]) - int(expected[channel])) <= 1,
-                       "the viewport differs from the pattern at " + std::to_string(x) + ", " + std::to_string(y));
+            const auto actual = viewport_pixel(app, capture, u, v);
+            if (!close(actual, expected)) {
+                std::string message =
+                    "the viewport differs from the fixture at " + std::to_string(u) + ", " + std::to_string(v) + ":";
+                for (std::size_t i = 0; i < 3; ++i)
+                    message += " " + std::to_string(actual[i]) + "/" + std::to_string(expected[i]);
+                expect(false, message);
+            }
             ++checked;
+            object += y >= 0 && y < 0.4 && expected != fixture_color(x, 0.5, app.time);
         }
-    expect(checked >= 12, "too few comparable samples");
-    const auto corner = pixel(capture.extent.width - 2, 2);
+    expect(checked >= 150 && object >= 8, "too few comparable samples");
+    const auto* corner = &capture.pixels[(std::size_t(3) * capture.extent.width - 2) * 4];
     expect(corner[0] > 0 && corner[0] == corner[1] && corner[1] == corner[2], "the UI's background surrounds the view");
 }
 
@@ -205,10 +286,21 @@ void resize(Application& app, VkExtent2D size) {
     app.window.poll(false);
 }
 
-void smoke() {
+// The free camera frames the fixture: its large ground is in the middle, and nothing is at the upper corners.
+void check_free_camera(const std::string& stage) {
+    Application app({stage, {}});
+    app.window.poll(false);
+    win32::Capture capture;
+    expect(app.frame(&capture), "the free camera's view presents");
+    expect(close(viewport_pixel(app, capture, 0.5, 0.5), fixture_color(0, -1, 0)), "the free camera sees the stage");
+    expect(close(viewport_pixel(app, capture, 0.97, 0.03), fixture_color(0, 0.9, 0)), "the stage fits the view");
+    expect_no_errors(app, "with the free camera");
+}
+
+void smoke(const std::string& stage) {
     std::uint64_t frames = 0;
     {
-        Application app;
+        Application app({stage, pxr::SdfPath("/Camera")});
         VkPhysicalDeviceProperties properties;
         vkGetPhysicalDeviceProperties(app.device.physical_device, &properties);
         std::cout << "Device: " << properties.deviceName << ", from HgiVulkan\n";
@@ -217,10 +309,10 @@ void smoke() {
 
         app.window.poll(false);
         check_frame(app, {1280, 720});
-        // Overlapping frames, with the pattern moving, and no readback.
+        // Overlapping frames, with the object moving, and no readback.
         const auto before = app.presenter.counters();
         for (int i = 0; i < 60; ++i) {
-            app.phase += 1.0 / 120;
+            app.advance(1.0 / 60);
             app.window.poll(false);
             expect(app.frame(), "an animated frame presents");
         }
@@ -250,20 +342,28 @@ void smoke() {
         app.frame();
         frames = app.presenter.counters().frames;
     }
-    std::cout << "Smoke test passed: " << frames << " frames, no validation errors\n";
+    check_free_camera(stage);
+    std::cout << "Smoke test passed: " << frames << " frames, no unexpected validation errors\n";
 }
 
 } // namespace
 
-int main(int argc, char** argv) {
+int wmain(int argc, wchar_t** argv) {
     try {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        if (argc == 2 && std::string_view(argv[1]) == "--smoke")
-            smoke();
-        else if (argc == 1)
-            Application().run();
-        else
-            throw std::runtime_error("Usage: kumi-usd [--smoke]");
+        std::vector<std::string> arguments;
+        for (int i = 1; i < argc; ++i) arguments.push_back(utf8(argv[i]));
+        if (arguments.size() == 2 && arguments[0] == "--smoke") {
+            smoke(arguments[1]);
+        } else if (arguments.size() == 1 && !arguments[0].starts_with("--")) {
+            Application({arguments[0], {}}).run();
+        } else if (arguments.size() == 3 && arguments[0] == "--camera" &&
+                   pxr::SdfPath::IsValidPathString(arguments[1])) {
+            Application({arguments[2], pxr::SdfPath(arguments[1])}).run();
+        } else {
+            throw std::runtime_error("Usage: kumi-usd [--camera <prim path>] <stage>\n"
+                                     "       kumi-usd --smoke <tests/fixtures/flat_shapes.usda>");
+        }
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

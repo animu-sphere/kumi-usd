@@ -21,7 +21,13 @@ cmake --build --preset windows-release
 cmake --build --preset windows-release --target run
 ```
 
-The `run` target puts the OpenUSD libraries on `PATH`. To start `kumi-usd.exe` another way, add the SDK's `bin` and `lib` directories and the Python directory to `PATH` first.
+The `run` target opens a test fixture. To open another stage, configure with `-DKUMIUSD_RUN_STAGE=<path>`, or start the program yourself:
+
+```text
+kumi-usd [--camera <prim path>] <stage>
+```
+
+Without `--camera`, a free camera frames the whole stage. The `run` target sets up the environment. To start `kumi-usd.exe` another way, first add the SDK's `bin` and `lib` directories and the Python directory to `PATH`, and set `HGI_ENABLE_VULKAN=1` ([why](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window)).
 
 To build against a local Kumihimo checkout, configure with `-DFETCHCONTENT_SOURCE_DIR_KUMIHIMO=<path>`.
 
@@ -31,7 +37,7 @@ To build against a local Kumihimo checkout, configure with `-DFETCHCONTENT_SOURC
 ctest --preset windows-release
 ```
 
-`native.external_texture_window` opens a window, so it needs a desktop session, a Vulkan 1.3 device and the Khronos validation layer. It fails, rather than skips, when validation is not active.
+`native.storm_scene_window` opens a window, so it needs a desktop session, a Vulkan 1.3 device and the Khronos validation layer. It fails, rather than skips, when validation is not active.
 
 ## Format
 

@@ -9,6 +9,7 @@ The versions marked *in the build* are used together by the current build. The o
 | [OpenUSD](https://github.com/PixarAnimationStudios/OpenUSD) | Stage, composition, Hydra, plugins | In the build: 26.08, from the [SDK package below](#openusd-sdk). Merlin validates 26.05 and 26.08 |
 | [Hydra Merlin](https://github.com/animu-sphere/hydra-merlin) | First renderer for the native paths | Starting point: 0.18.3. Optional at run time |
 | Vulkan | Graphics API of the first host | In the build: SDK 1.4.350.0. HgiVulkan creates a Vulkan 1.3 instance |
+| OpenGL | Named by the link interface of OpenUSD's `usdImagingGL` | From the Windows SDK. KumiUSD does not render with it |
 
 ## OpenUSD SDK
 

@@ -1,0 +1,33 @@
+#pragma once
+
+#include <hgi_vulkan/sampled_image.hpp>
+#include <hydra/scene_renderer.hpp>
+#include <win32/presenter.hpp>
+#include <array>
+#include <optional>
+
+namespace kumiusd {
+
+// Shows what Hydra renders as an external texture: renders, copies the result into the frame slot's own image on the
+// GPU, and binds that image to the UI's renderer.
+class Viewport {
+public:
+    Viewport(hgi_vulkan::Device&, const win32::VulkanDevice&, pxr::UsdStageRefPtr, const pxr::SdfPath& camera);
+    ~Viewport(); // After the presenter, whose destructor waits for the last consumer.
+    Viewport(const Viewport&) = delete;
+    Viewport& operator=(const Viewport&) = delete;
+
+    // Call between the presenter's begin() and end(). Returns the handle that the slot's image is bound to.
+    kumihimo::ImageHandle render(win32::Presenter&, const win32::Presenter::Frame&, VkExtent2D, pxr::UsdTimeCode);
+
+    bool converged() const { return scene_.converged(); }
+
+private:
+    hgi_vulkan::Device& hgi_;
+    win32::VulkanDevice device_;
+    hydra::SceneRenderer scene_;
+    VkSampler sampler_ = VK_NULL_HANDLE;
+    std::array<std::optional<hgi_vulkan::SampledImage>, win32::Presenter::frames_in_flight> images_;
+};
+
+} // namespace kumiusd
