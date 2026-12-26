@@ -1,6 +1,6 @@
 # Architecture overview
 
-**Status:** intended design. Only a first part of the graphics host exists: [one window that shows an external texture](gpu-presentation.md#implemented-external-texture-in-a-window).
+**Status:** intended design. Only a first path exists: [one window that shows a USD scene rendered by Storm](gpu-presentation.md#implemented-a-usd-scene-in-a-window).
 
 ## Core invariants
 
@@ -89,6 +89,6 @@ kumi-usd/
 └── .github/workflows/
 ```
 
-The first implementation centers on `apps/kumi-usd`, `libs/usd`, `libs/workbench`, `libs/ui`, `libs/presentation`, `hosts/win32`, `tests`, `benchmarks` and `cmake`. Split out `hydra` and `viewport` once their responsibilities are clear. There is no generic `core` library until a need for one is shown.
+The first implementation centers on `apps/kumi-usd`, `libs/usd`, `libs/workbench`, `libs/ui`, `libs/presentation`, `hosts/win32`, `tests`, `benchmarks` and `cmake`. `libs/hydra` already exists, because rendering a stage needs neither a graphics API nor a window library. Split out `viewport` once its responsibilities are clear. There is no generic `core` library until a need for one is shown.
 
 The initial toolchain is C++20 and CMake, with the namespace `kumiusd`, on Windows x64 with Vulkan. This is provisional; see [dependencies](../reference/dependencies.md).

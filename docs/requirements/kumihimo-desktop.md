@@ -2,7 +2,7 @@
 
 KumiUSD is a real workload for Kumihimo as a desktop UI runtime. This page lists the areas it exercises. They are **areas to verify**, not a list of known defects.
 
-The last column was read from Kumihimo's [support matrix](https://github.com/animu-sphere/kumihimo/blob/add3ffe8f46b06a983b1451595a55ebba5d9d81b/docs/reference/support-matrix.md) at version 0.11.0, the [pinned revision](../reference/dependencies.md#reference-revisions). KumiUSD has exercised only external textures in one Win32 window, with [its own host code](../architecture/gpu-presentation.md#implemented-external-texture-in-a-window), and found no gap there.
+The last column was read from Kumihimo's [support matrix](https://github.com/animu-sphere/kumihimo/blob/add3ffe8f46b06a983b1451595a55ebba5d9d81b/docs/reference/support-matrix.md) at version 0.11.0, the [pinned revision](../reference/dependencies.md#reference-revisions). KumiUSD has exercised only external textures in one Win32 window, with [its own host code](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window), and found no gap there.
 
 | Area | Workload in KumiUSD | Upstream state |
 | --- | --- | --- |

@@ -1,6 +1,6 @@
 # GPU presentation
 
-**Status:** intended design, except for the section marked as implemented. No renderer is connected yet. Statements about upstream projects were read at the revisions pinned in [dependencies](../reference/dependencies.md#reference-revisions).
+**Status:** intended design, except for the section marked as implemented. Storm is the only renderer connected. Statements about upstream projects were read at the revisions pinned in [dependencies](../reference/dependencies.md#reference-revisions).
 
 ## Core invariants
 
@@ -50,30 +50,41 @@ This makes device ownership the first question for the [presentation spike](../r
 
 | Option | Benefit | Risk to check |
 | --- | --- | --- |
-| Kumihimo borrows the device created by HgiVulkan | One device for standard Hydra, Merlin's bridge and the UI | Relies on HgiVulkan-specific headers. KumiUSD and Hgi share one queue, so all submissions must come from one thread. Presentation [works](#implemented-external-texture-in-a-window); use alongside Hydra's own submissions is untested |
+| Kumihimo borrows the device created by HgiVulkan | One device for standard Hydra, Merlin's bridge and the UI | Relies on HgiVulkan-specific headers. KumiUSD and Hgi share one queue, so all submissions must come from one thread. It [works with Storm](#implemented-a-usd-scene-in-a-window); Merlin is untested |
 | KumiUSD creates the device; Merlin and Kumihimo use it | Clear ownership; suits native direct sharing | Does not cover standard Hydra through HgiVulkan |
 | Separate devices with external memory and semaphores | Keeps components independent | Most complex; only if the need is demonstrated |
 
 Avoid depending on private Hgi implementation details. If an option needs them, record that as a cost in the decision.
 
-## Implemented: external texture in a window
+## Implemented: a USD scene in a window
 
-This is the part of the design that exists. It uses the first option above, to test it: OpenUSD creates `HgiVulkan`, and Kumihimo, the swapchain and the producer borrow its device. A test pattern drawn on the GPU stands in for the renderer.
+This is the part of the design that exists. It uses the first option above, to test it: OpenUSD creates `HgiVulkan`, Storm renders with it through standard Hydra, and Kumihimo and the swapchain borrow its device.
 
 | Part | Code |
 | --- | --- |
-| Creates the Hgi through OpenUSD's plugin registry and lends its device | [`adapters/rendering/hgi_vulkan`](../../adapters/rendering/hgi_vulkan/device.hpp) |
+| Creates the Hgi through OpenUSD's plugin registry, lends its device and collects OpenUSD's errors | [`Device`](../../adapters/rendering/hgi_vulkan/device.hpp) |
+| Renders a stage with Storm through `UsdImagingGLEngine`, from a scene camera or a free camera that frames the stage | [`SceneRenderer`](../../libs/hydra/scene_renderer.hpp) |
+| Copies Hydra's color output on the GPU into an image the UI may sample | [`SampledImage`](../../adapters/rendering/hgi_vulkan/sampled_image.hpp) |
+| Joins these, with one image per frame slot | [`Viewport`](../../apps/kumi-usd/viewport.hpp) |
 | Swapchain, frame slots, glyph upload, composition, capture | [`Presenter`](../../hosts/win32/presenter.hpp) |
 | Window and pointer and focus input | [`Window`](../../hosts/win32/window.hpp) |
-| Stand-in producer, with one image per frame slot | [`TestPattern`](../../apps/kumi-usd/test_pattern.hpp) |
 
-- Two frames are in flight. A slot, and the producer image that belongs to it, is reused only after the slot's fence signals, which covers every consumer of that image.
-- The producer records before the UI pass in the same submission batch, and leaves its image in `SHADER_READ_ONLY_OPTIMAL`. A render pass dependency makes it visible to the UI's fragment shader.
+**Why it copies.** Storm draws every frame into the same texture, and Hgi destroys a replaced texture once *its own* command buffers have finished. Neither takes the UI's use of the image into account, so sampling Hydra's texture directly would break the lifetime rule above. The copy is recorded in one of Hgi's command buffers, which keeps the source alive until it completes.
+
+- The copy also turns the image upright, because HgiVulkan [renders upside down on purpose](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hgiVulkan/graphicsCmds.cpp), and stores linear color as 8-bit sRGB. Hydra's own color correction is off. The image is opaque to the UI.
+- Hgi queues its submissions. The copy flushes them, so rendering and the copy reach the shared queue before the UI pass of the same frame. All submissions come from the main thread.
+- Two frames are in flight. A slot, and the viewport image that belongs to it, is reused only after the slot's fence signals, which covers every consumer of that image.
 - Ordinary frames wait for the slot's fence and the swapchain only. **Recreating the swapchain waits for the device to become idle.**
-- Nothing is read back, except when a capture is requested.
-- The window draws only when something changed, and nothing while minimized.
+- KumiUSD reads nothing back and uploads no image, except when a capture is requested. Bytes copied and the selected path are not reported yet.
+- The window draws only when something changed, the stage's time advances or the renderer has not converged, and nothing while minimized. Each drawn frame renders the scene again, even if only the UI changed.
 
-The test `native.external_texture_window` runs with synchronization validation. It compares captured pixels with the pattern after steady frames, three resizes and a restore from minimized, and checks that ordinary frames cause no readback.
+The test `native.storm_scene_window` runs with synchronization validation on a [fixture](../../tests/fixtures/flat_shapes.usda) whose pixels can be calculated. It compares captured pixels with the expected colors after animated frames, three resizes and a restore from minimized, checks the free camera, and checks that ordinary frames cause no capture readback.
+
+**Costs found so far**
+
+- It depends on installed `hgiVulkan` headers: the command queue, its `Flush`, and the texture's image and tracked layout.
+- `HGI_ENABLE_VULKAN=1` must be in the environment before the process starts. OpenUSD 26.08 [ignores the host's Hgi](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hd/rendererPlugin.cpp) when it checks whether a renderer is supported, and tests the platform's default instead, which on Windows is OpenGL. KumiUSD refuses to start without it.
+- HgiVulkan 26.08 [targets SPIR-V 1.6](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hgiVulkan/shaderCompiler.cpp) but does not enable `maintenance4`, so Storm's compute shaders raise the validation error `VUID-RuntimeSpirv-LocalSizeId-06434`. The test ignores exactly this one.
 
 ## Transfer paths
 
