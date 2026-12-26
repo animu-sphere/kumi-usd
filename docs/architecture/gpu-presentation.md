@@ -144,7 +144,25 @@ The heavy scene has 4608 instances of a mesh with 9216 quads, and takes over 30 
 
 This holds for one NVIDIA GPU and driver on Windows, one window, and sizes set by the program rather than by dragging. Reconsider it if the status bar shows a noticeable idle wait on another configuration, or when several windows share the device, because resizing one would then make the others wait.
 
-**Costs found so far**
+### Decision: standard Hydra only
+
+KumiUSD renders every scene through standard Hydra, whatever the renderer. It has no native path, and none is prepared in advance.
+
+| On the standard side, in use | Native, not used |
+| --- | --- |
+| Renderer plugins, found through `PlugRegistry` and driven by `UsdImagingGLEngine` | A renderer's own API, such as Merlin's `Renderer` |
+| Color as a texture of the Hgi | Images, leases or semaphores handed over by a renderer |
+| Render settings and render statistics, including a renderer's own keys | Linking to a renderer, or including its headers |
+
+- **A copy inside a plugin is on the standard side.** Merlin's GPU copy happens in its Hydra plugin. KumiUSD only reads its statistics.
+- **HgiVulkan's handles are not a native path either.** KumiUSD uses them after Hydra has rendered, in the same way for every renderer. That code stays in `adapters/rendering/hgi_vulkan` and `hosts/`.
+- **Renderer-specific keys must be optional.** A renderer that lacks them still renders, and what it does not report is shown as not reported.
+
+**Why.** Storm and Merlin both work this way on the [adopted OpenUSD](../reference/dependencies.md#decision-openusd-2608-and-its-abi), and with Merlin color already stays on the GPU. The one native path that was tried, direct sharing, works for Merlin's own API but [not for a USD scene](#decision-no-direct-sharing-in-m0). The [baselines](../performance/baselines.md) give no reason to add one: KumiUSD's copy, the part that was measured, takes a small share of a frame.
+
+Reconsider this only when both hold: a baseline shows that a real workload is limited by something standard Hydra cannot avoid, and the renderer offers a public contract that still takes its scene from Hydra. Such a path would be optional, live in `adapters/rendering`, and leave the standard path in place.
+
+### Costs found so far
 
 - It depends on installed `hgiVulkan` headers: the command queue, its `Flush`, and the texture's image and tracked layout.
 - `HGI_ENABLE_VULKAN=1` must be in the environment before the process starts. OpenUSD 26.08 [ignores the host's Hgi](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hd/rendererPlugin.cpp) when it checks whether a renderer is supported, and tests the platform's default instead, which on Windows is OpenGL. KumiUSD refuses to start without it.
@@ -155,12 +173,12 @@ This holds for one NVIDIA GPU and driver on Windows, one window, and sizes set b
 | Path | Policy |
 | --- | --- |
 | Standard Hydra | Uses standard Hydra, Hgi and RenderBuffer. Compatibility with existing plugins comes first |
-| Native GPU copy | Copies on the GPU when conditions such as a shared device are met |
+| Native GPU copy | Copies on the GPU from an image that the renderer hands over outside Hydra. [Not planned](#decision-standard-hydra-only) without a measured need |
 | Direct shared resource | Samples the renderer's image under a lease. Adopted only once public contracts, safety and benefit are verified |
 | External interop | Considered only if a need such as multiple devices is demonstrated |
 | CPU fallback | Kept for compatibility, reference images and unsupported configurations |
 
-A fast path may use Merlin's native API or an extension of its Hydra adapter, but is never imposed on other renderers.
+KumiUSD uses [only the first](#decision-standard-hydra-only). A later fast path may use an extension of a renderer's Hydra plugin, but is never imposed on other renderers.
 
 ## Resource contract
 

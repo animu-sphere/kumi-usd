@@ -7,7 +7,7 @@
 - The application owns its state. UI, agents and tests change it only through [commands](commands.md).
 - The USD scene tree is never the UI tree. The application projects the data a view needs into a view model.
 - USD and workbench code does not depend on Kumihimo or OS types.
-- Standard Hydra always works as a path. Native paths are optional and [selected by capability](gpu-presentation.md#transfer-paths).
+- Standard Hydra always works as a path. It is [the only one used now](gpu-presentation.md#decision-standard-hydra-only). Any native path is optional and selected by capability.
 - Every GPU resource has one owner and is not destroyed or reused while a frame in flight uses it.
 
 ## Responsibilities
@@ -79,7 +79,7 @@ kumi-usd/
 │   └── ui/             # Kumihimo panels, view models
 ├── hosts/              # win32, headless; macos and linux later, once validated
 ├── adapters/
-│   ├── rendering/      # optional native renderer bridges
+│   ├── rendering/      # Hgi backends; optional native renderer bridges, if needed
 │   ├── agent/          # optional RPC, MCP and similar
 │   └── openstrata/     # only if environment configuration is not enough
 ├── resources/          # icons, themes, localization
@@ -91,4 +91,4 @@ kumi-usd/
 
 The first implementation centers on `apps/kumi-usd`, `libs/usd`, `libs/workbench`, `libs/ui`, `libs/presentation`, `hosts/win32`, `tests`, `benchmarks` and `cmake`. `libs/hydra` already exists, because rendering a stage needs neither a graphics API nor a window library. Split out `viewport` once its responsibilities are clear. There is no generic `core` library until a need for one is shown.
 
-The initial toolchain is C++20 and CMake, with the namespace `kumiusd`, on Windows x64 with Vulkan. This is provisional; see [dependencies](../reference/dependencies.md).
+The initial toolchain is C++20 and CMake, with the namespace `kumiusd`, on Windows x64 with Vulkan. [Dependencies](../reference/dependencies.md) has the versions.

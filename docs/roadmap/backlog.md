@@ -5,13 +5,11 @@ Milestones after [M0](current.md), in intended order. Each one also sends issues
 | Milestone | Scope | Exit criteria |
 | --- | --- | --- |
 | M1 — Viewer foundation | Open a stage, prim tree, inspector, selection, camera, standard renderer path | The basic read-only workflow works, and shared commands and observations are tested |
-| M2 — Performance and parity | GPU copy and direct sharing validation, picking, timeline, layers and composition, variants | The usdview comparison and [parity table](../requirements/usdview-parity.md) are published with results |
+| M2 — Performance and parity | Presentation on real scenes, picking, timeline, layers and composition, variants | The usdview comparison and [parity table](../requirements/usdview-parity.md) are published with results |
 | M3 — Inspection and agents | Structured diagnostics, snapshots, command trace, agent adapter | People and agents perform the same operations on real scenes |
 | M4 — Ecosystem and distribution | Plugin compatibility including 3DGS, renderer switching, possible OpenStrata integration | Supported configurations are stated in the [support matrix](../reference/support-matrix.md), with reproducible packages and tests |
 
 ## Open decisions
-
-Decisions needed for M0 are in [current](current.md#decisions-to-make).
 
 | Decision | Needed by | How to decide |
 | --- | --- | --- |
