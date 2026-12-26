@@ -21,7 +21,7 @@ KumiUSD opens a USD stage from the command line and shows it, rendered by Storm 
 
 ## Window with a USD scene
 
-[What is implemented](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window) was exercised by the tests `native.storm_scene_window` and `native.merlin_scene_window` on 2026-12-26:
+[What is implemented](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window) was exercised by the tests `native.storm_scene_window` and `native.merlin_scene_window` on 2026-12-27:
 
 | | |
 | --- | --- |
@@ -29,7 +29,7 @@ KumiUSD opens a USD stage from the command line and shows it, rendered by Storm 
 | OS | Windows 11 Pro 10.0.26300 |
 | Build | Release, MSVC 19.40 (v143), with the [pinned dependencies](dependencies.md) |
 | Validation layers | 1.3.290 and 1.4.350, with synchronization validation; no errors except [one known in HgiVulkan](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window) |
-| Scene | A [fixture](../../tests/fixtures/flat_shapes.usda) with three flat emissive meshes, one animated. For Merlin, the [same with MaterialX materials](../../tests/fixtures/flat_shapes_materialx.usda) |
+| Scene | A [fixture](../../tests/fixtures/flat_shapes.usda) with three flat emissive meshes, one animated |
 | Display scale | 100% |
 
 A lit scene with Z up was also viewed by eye with Storm, not compared with a reference. Merlin was tried only on the fixture: no lit surfaces, Gaussian splats or depth and ID outputs.
@@ -40,14 +40,14 @@ Not exercised: production or large scenes, textures, transparency, the stage's o
 
 | Path | Status |
 | --- | --- |
-| Standard Hydra | Validated with Storm and Merlin for color, in the configuration above. Its image reaches the UI by a copy on the GPU |
+| Standard Hydra | Validated with Storm and Merlin for color, in the configuration above. Its image reaches the UI by a copy on the GPU. With Merlin, the test confirms by Merlin's counters that its own bridge also copies on the GPU only |
 | CPU fallback | Unvalidated |
-| Native GPU copy | Unvalidated. Merlin's own bridge copies on the GPU behind standard Hydra: its log named `gpu-copy` for all 77 frames of one test run. KumiUSD [cannot check this itself](https://github.com/animu-sphere/hydra-merlin/issues/224) yet |
+| Native GPU copy | Unvalidated. Merlin is used only through standard Hydra |
 | Direct shared resource | Unvalidated. Not supported until its [conditions](../architecture/gpu-presentation.md#transfer-paths) are verified |
 | External interop | Unvalidated |
 
 ## Renderers and plugins
 
-Storm and [Hydra Merlin](../integrations/openusd-plugins.md#hydra-merlin) 0.18.3 are Validated in the configuration above, within its limits. All others are Unvalidated. The candidates, and what must be checked before claiming support, are in [OpenUSD plugins and renderers](../integrations/openusd-plugins.md).
+Storm and [Hydra Merlin](../integrations/openusd-plugins.md#hydra-merlin) 0.18.4 are Validated in the configuration above, within its limits. All others are Unvalidated. The candidates, and what must be checked before claiming support, are in [OpenUSD plugins and renderers](../integrations/openusd-plugins.md).
 
 usdview workflows are tracked in [usdview parity](../requirements/usdview-parity.md).

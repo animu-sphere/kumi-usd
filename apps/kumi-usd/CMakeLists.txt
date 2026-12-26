@@ -27,10 +27,7 @@ add_custom_target(run COMMAND ${CMAKE_COMMAND} -E env ${run_arguments} HGI_ENABL
 if(BUILD_TESTING)
     # These need a desktop session, a Vulkan 1.3 device and the Khronos validation layer.
     add_test(NAME native.storm_scene_window COMMAND kumi-usd --smoke "${fixture}")
-    # Merlin ignores UsdPreviewSurface's emissiveColor, so it gets the same colors as MaterialX. Use the same fixture
-    # when https://github.com/animu-sphere/hydra-merlin/issues/223 is fixed.
-    add_test(NAME native.merlin_scene_window COMMAND kumi-usd --smoke --renderer HdMerlinRendererPlugin
-        "${PROJECT_SOURCE_DIR}/tests/fixtures/flat_shapes_materialx.usda")
+    add_test(NAME native.merlin_scene_window COMMAND kumi-usd --smoke --renderer HdMerlinRendererPlugin "${fixture}")
     set_tests_properties(native.storm_scene_window native.merlin_scene_window PROPERTIES
         ENVIRONMENT "HGIVULKAN_DEBUG=1;HGI_ENABLE_VULKAN=1"
         ENVIRONMENT_MODIFICATION "${runtime_path}"

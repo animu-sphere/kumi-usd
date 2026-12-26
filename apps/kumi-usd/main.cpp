@@ -280,6 +280,50 @@ void check_frame(Application& app, VkExtent2D size) {
     expect(corner[0] > 0 && corner[0] == corner[1] && corner[1] == corner[2], "the UI's background surrounds the view");
 }
 
+// Merlin's cumulative transfer counters, from its Hydra render statistics.
+struct MerlinTransfers {
+    explicit MerlinTransfers(const pxr::VtDictionary& statistics) {
+        const auto read = [&](const char* key, auto& value) {
+            const auto found = statistics.find(key);
+            expect(found != statistics.end() && found->second.IsHolding<std::decay_t<decltype(value)>>(),
+                   std::string("Merlin does not report ") + key);
+            value = found->second.UncheckedGet<std::decay_t<decltype(value)>>();
+        };
+        read("hgi_transfer_mode", mode);
+        read("hgi_fallback_reason", fallback);
+        read("hgi_gpu_copy_count", copies);
+        read("hgi_gpu_copy_bytes", copied_bytes);
+        read("hgi_cpu_upload_count", cpu[0]);
+        read("hgi_cpu_download_count", cpu[1]);
+        read("cpu_readback_aov_count", cpu[2]);
+    }
+
+    std::string mode, fallback;
+    std::uint64_t copies = 0, copied_bytes = 0;
+    std::array<std::uint64_t, 3> cpu{}; // Uploads, downloads and readbacks.
+};
+
+// Merlin's images reached Hydra by copies on the GPU alone.
+MerlinTransfers check_merlin_transfers(const Application& app) {
+    const MerlinTransfers transfers(app.viewport.statistics());
+    expect(transfers.mode == "gpu-copy" && transfers.fallback == "none",
+           "Merlin copies on the GPU, not by " + transfers.mode + " because of " + transfers.fallback);
+    expect(transfers.cpu == std::array<std::uint64_t, 3>{}, "Merlin moves no image through the CPU");
+    return transfers;
+}
+
+// Every frame copied each output once. OpenUSD asks renderers other than Storm for depth and IDs besides color, of which
+// Merlin provides depth, prim ID and instance ID. Each has 4 bytes per pixel.
+void check_merlin_copies(const Application& app, const MerlinTransfers& before, std::uint64_t frames) {
+    const auto after = check_merlin_transfers(app);
+    const auto copies = after.copies - before.copies, bytes = after.copied_bytes - before.copied_bytes;
+    const auto& extent = app.request.extent;
+    std::cout << "Merlin: " << copies << " GPU copies, " << bytes << " bytes in " << frames << " frames of "
+              << extent.width << " x " << extent.height << "; no CPU transfers\n";
+    expect(copies == frames * 4 && bytes == copies * extent.width * extent.height * 4,
+           "Merlin copies each output once in every frame");
+}
+
 void resize(Application& app, VkExtent2D size) {
     RECT frame{0, 0, LONG(size.width), LONG(size.height)};
     AdjustWindowRectExForDpi(&frame, WS_OVERLAPPEDWINDOW, FALSE, 0, GetDpiForWindow(app.window.handle()));
@@ -314,6 +358,9 @@ void smoke(Options options) {
         app.window.poll(false);
         check_frame(app, {1280, 720});
         // Overlapping frames, with the object moving, and no readback.
+        const bool merlin = options.renderer == "HdMerlinRendererPlugin";
+        std::optional<MerlinTransfers> transfers;
+        if (merlin) transfers.emplace(app.viewport.statistics());
         const auto before = app.presenter.counters();
         for (int i = 0; i < 60; ++i) {
             app.advance(1.0 / 60);
@@ -325,6 +372,7 @@ void smoke(Options options) {
                "ordinary frames read nothing back");
         expect(after.glyph_uploads <= before.glyph_uploads + win32::Presenter::frames_in_flight,
                "unchanged text uploads no glyphs");
+        if (merlin) check_merlin_copies(app, *transfers, 60);
         check_frame(app, {1280, 720});
         expect_no_errors(app, "in steady frames");
         // A still scene converges, so that an idle window can sleep.
@@ -345,6 +393,7 @@ void smoke(Options options) {
         app.window.poll(false);
         check_frame(app, {1500, 900});
         expect_no_errors(app, "after minimizing");
+        if (merlin) check_merlin_transfers(app); // Resizing caused no fallback either.
         // Frames are still in flight when the application shuts down.
         app.frame();
         frames = app.presenter.counters().frames;

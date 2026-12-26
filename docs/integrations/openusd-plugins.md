@@ -19,13 +19,13 @@ Merlin is loaded as an ordinary plugin, through `PlugRegistry` and standard Hydr
 
 KumiUSD sets Merlin's `merlin:toneMapping` to `none`, because its viewport expects linear color. Merlin's color output has 8 bits per channel and is linear, so dark tones have fewer steps than with Storm.
 
-Found while integrating, at the [pinned revision](../reference/dependencies.md#reference-revisions):
+Found while integrating 0.18.3, and fixed in 0.18.4, which KumiUSD now needs:
 
-| Finding | Upstream | In KumiUSD |
-| --- | --- | --- |
-| `UsdPreviewSurface`'s `emissiveColor` is ignored without a diagnostic | [#223](https://github.com/animu-sphere/hydra-merlin/issues/223) | The test uses a [layer](../../tests/fixtures/flat_shapes_materialx.usda) with MaterialX emission |
-| Transfer mode and counters cannot be read through standard Hydra | [#224](https://github.com/animu-sphere/hydra-merlin/issues/224) | Read from Merlin's regression log, by hand |
-| A still scene never converges when GPU copy is used | [#225](https://github.com/animu-sphere/hydra-merlin/issues/225) | [`Viewport`](../../apps/kumi-usd/viewport.cpp) lets Hgi finish completed commands before each render |
+| Finding | Upstream |
+| --- | --- |
+| `UsdPreviewSurface`'s `emissiveColor` was ignored without a diagnostic | [#223](https://github.com/animu-sphere/hydra-merlin/issues/223) |
+| Transfer mode and counters could not be read through standard Hydra | [#224](https://github.com/animu-sphere/hydra-merlin/issues/224) |
+| A still scene never converged when GPU copy was used | [#225](https://github.com/animu-sphere/hydra-merlin/issues/225) |
 
 When a material has both a universal and a MaterialX surface, Merlin uses the universal one.
 

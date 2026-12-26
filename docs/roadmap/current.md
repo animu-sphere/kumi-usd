@@ -8,7 +8,7 @@ The design is in [GPU presentation](../architecture/gpu-presentation.md). Later 
 
 The build, the SDKs, and a [USD scene in a window](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window), which standard Hydra renders with Storm or [Merlin](../integrations/openusd-plugins.md#hydra-merlin) on the shared `HgiVulkan` device, are done.
 
-1. Present through GPU copy, with evidence. Merlin's bridge already selects it, but KumiUSD needs [counters it can read](https://github.com/animu-sphere/hydra-merlin/issues/224), and color is copied twice.
+1. Present through GPU copy, with evidence. The test confirms from Merlin's counters that no image passes through the CPU. What remains is to report the path and the CPU and GPU waits in the application, and to decide about the [extra copies](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window): color is copied twice, and depth and IDs are copied unread.
 2. Decide whether direct sharing is feasible.
 3. Decide whether resize may keep waiting for the device to become idle.
 4. Compare with usdview, following the [methodology](../performance/methodology.md).
