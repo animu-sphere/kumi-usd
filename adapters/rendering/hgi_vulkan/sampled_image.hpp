@@ -22,10 +22,13 @@ public:
     // Copies a linear color texture of the same extent, turned upright (HgiVulkan renders upside down), and submits
     // the copy with everything queued in the Hgi. Work submitted to the queue afterwards finds the image in
     // SHADER_READ_ONLY_OPTIMAL, visible to fragment shaders. The source is safe to destroy through Hgi at once.
-    void copy_from(const pxr::HgiTextureHandle& source);
+    // Unless `timestamps` is null, writes two of its queries, from `first`, before and after the copy.
+    void copy_from(const pxr::HgiTextureHandle& source, VkQueryPool timestamps = VK_NULL_HANDLE,
+                   std::uint32_t first = 0);
 
     VkImageView view() const; // Opaque: it reads alpha as one.
     VkExtent2D extent() const { return extent_; }
+    std::uint64_t bytes() const { return std::uint64_t(extent_.width) * extent_.height * 4; } // Written by a copy.
 
 private:
     Device& device_;

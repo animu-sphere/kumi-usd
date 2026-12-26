@@ -66,7 +66,8 @@ This is the part of the design that exists. It uses the first option above, to t
 | Renders a stage with the chosen renderer plugin through `UsdImagingGLEngine`, from a scene camera or a free camera that frames the stage | [`SceneRenderer`](../../libs/hydra/scene_renderer.hpp) |
 | Copies Hydra's color output on the GPU into an image the UI may sample | [`SampledImage`](../../adapters/rendering/hgi_vulkan/sampled_image.hpp) |
 | Joins these, with one image per frame slot | [`Viewport`](../../apps/kumi-usd/viewport.hpp) |
-| Swapchain, frame slots, glyph upload, composition, capture | [`Presenter`](../../hosts/win32/presenter.hpp) |
+| Reports the path and the frame times in the status bar | [`FrameReport`](../../apps/kumi-usd/frame_report.hpp) |
+| Swapchain, frame slots, glyph upload, composition, capture, frame times | [`Presenter`](../../hosts/win32/presenter.hpp) |
 | Window and pointer and focus input | [`Window`](../../hosts/win32/window.hpp) |
 
 **Why it copies.** Storm draws every frame into the same texture, and Hgi destroys a replaced texture once *its own* command buffers have finished. Neither takes the UI's use of the image into account, so sampling Hydra's texture directly would break the lifetime rule above. The copy is recorded in one of Hgi's command buffers, which keeps the source alive until it completes.
@@ -75,11 +76,34 @@ This is the part of the design that exists. It uses the first option above, to t
 - Hgi queues its submissions. The copy flushes them, so rendering and the copy reach the shared queue before the UI pass of the same frame. All submissions come from the main thread.
 - Two frames are in flight. A slot, and the viewport image that belongs to it, is reused only after the slot's fence signals, which covers every consumer of that image.
 - Ordinary frames of KumiUSD itself wait for the slot's fence and the swapchain only. Merlin also waits on the CPU for its own rendering to complete in each frame. **Recreating the swapchain waits for the device to become idle.**
-- KumiUSD reads nothing back and uploads no image, except when a capture is requested. Merlin reports its transfer mode, fallback reason and counters through Hydra's render statistics, which `SceneRenderer::statistics()` returns. The test checks them; the application does not show them yet, and KumiUSD does not count the bytes of its own copy.
-- With Merlin, color is copied twice on the GPU: by Merlin into a texture of the Hgi, then by KumiUSD into the slot's image. Merlin also copies depth, prim ID and instance ID in every frame, which nothing reads yet: OpenUSD 26.08 [adds them](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdx/taskControllerSceneIndex.cpp) for every renderer except Storm. That makes four copies of 4 bytes per pixel in Merlin and one in KumiUSD.
+- KumiUSD reads nothing back and uploads no image, except when a capture is requested. Merlin reports its transfer mode, fallback reason and counters through Hydra's render statistics, which `SceneRenderer::statistics()` returns. KumiUSD counts its own copies and their bytes.
+- With Merlin, color is copied twice on the GPU: by Merlin into a texture of the Hgi, then by KumiUSD into the slot's image. Merlin also copies depth, prim ID and instance ID in every frame, which nothing reads yet: OpenUSD 26.08 [adds them](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdx/taskControllerSceneIndex.cpp) for every renderer except Storm. That makes four copies of 4 bytes per pixel in Merlin and one in KumiUSD. They [stay for now](#decision-the-extra-copies-stay).
 - The window draws only when something changed, the stage's time advances or the renderer has not converged, and nothing while minimized. Each drawn frame renders the scene again, even if only the UI changed.
 
-The tests `native.storm_scene_window` and `native.merlin_scene_window` run with synchronization validation on a [fixture](../../tests/fixtures/flat_shapes.usda) whose pixels can be calculated. They compare captured pixels with the expected colors after animated frames, three resizes and a restore from minimized, check the free camera and that a still scene converges, and check that ordinary frames cause no capture readback. With Merlin, the test also requires the `gpu-copy` mode without fallback, the expected number of copies and bytes, and no CPU upload, download or readback.
+The tests `native.storm_scene_window` and `native.merlin_scene_window` run with synchronization validation on a [fixture](../../tests/fixtures/flat_shapes.usda) whose pixels can be calculated. They compare captured pixels with the expected colors after animated frames, three resizes and a restore from minimized, check the free camera and that a still scene converges, and check that ordinary frames cause no capture readback, no wait for an idle device and one copy each by KumiUSD, and that each has its GPU times. With Merlin, the test also requires the `gpu-copy` mode without fallback, the expected number of copies and bytes, and no CPU upload, download or readback.
+
+### What the status bar reports
+
+The application shows the path that images take, with any fallback, and medians of the frames drawn since the last update, at most twice a second. An idle window is not woken to update them.
+
+| Value | Meaning |
+| --- | --- |
+| CPU: Hydra | The whole call that renders through Hydra. It includes any wait inside the renderer, such as Merlin's for its own rendering, which Merlin [does not report separately](../integrations/openusd-plugins.md#hydra-merlin) |
+| CPU waits | For the slot's fence; for the swapchain, in acquire and present; and for the device to become idle |
+| GPU: scene span | From the start of the frame until the scene and its copy are done. It is not the renderer's GPU load, because it includes time in which the GPU waited for the CPU to submit |
+| GPU: copy | KumiUSD's own copy only. Merlin's copies are inside the span |
+| GPU: UI, wait | Compositing, and the wait for a free swapchain image before it |
+
+GPU times come from timestamps on the shared queue, and a time that was not measured is shown as such. Storm reports no transfers, so its path says that they are not reported.
+
+### Decision: the extra copies stay
+
+M0 keeps both kinds of extra copy.
+
+- **Color, copied twice.** KumiUSD's copy is what makes the lifetime rule hold for every renderer, and it also turns the image upright and encodes sRGB. Only sampling the renderer's own image under a lease would remove it, which is the open question of [direct sharing](../roadmap/current.md#decisions-to-make).
+- **Depth and IDs, copied unread.** `UsdImagingGLEngine` offers no way to refuse them: OpenUSD 26.08 adds them whenever color is requested from a renderer other than Storm. Avoiding them would mean replacing the engine's task controller, for outputs that picking will need. usdview uses the same engine, so the M0 comparison is not skewed.
+
+Reconsider this if a baseline shows that the copies matter. The cost of Merlin's copies has not been measured.
 
 **Costs found so far**
 

@@ -6,12 +6,11 @@ The design is in [GPU presentation](../architecture/gpu-presentation.md). Later 
 
 ## Order of work
 
-The build, the SDKs, and a [USD scene in a window](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window), which standard Hydra renders with Storm or [Merlin](../integrations/openusd-plugins.md#hydra-merlin) on the shared `HgiVulkan` device, are done.
+The build, the SDKs, and a [USD scene in a window](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window), which standard Hydra renders with Storm or [Merlin](../integrations/openusd-plugins.md#hydra-merlin) on the shared `HgiVulkan` device, are done. So is presenting through GPU copy, with the path and the waits [reported in the application](../architecture/gpu-presentation.md#what-the-status-bar-reports).
 
-1. Present through GPU copy, with evidence. The test confirms from Merlin's counters that no image passes through the CPU. What remains is to report the path and the CPU and GPU waits in the application, and to decide about the [extra copies](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window): color is copied twice, and depth and IDs are copied unread.
-2. Decide whether direct sharing is feasible.
-3. Decide whether resize may keep waiting for the device to become idle.
-4. Compare with usdview, following the [methodology](../performance/methodology.md).
+1. Decide whether direct sharing is feasible. It is also the only way to remove the [second copy of color](../architecture/gpu-presentation.md#decision-the-extra-copies-stay).
+2. Decide whether resize may keep waiting for the device to become idle.
+3. Compare with usdview, following the [methodology](../performance/methodology.md).
 
 The standard Hydra path is kept throughout. If direct sharing turns out not to be feasible, M0 still evaluates the performance and compatibility of GPU copy.
 

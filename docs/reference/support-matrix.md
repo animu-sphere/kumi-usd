@@ -9,7 +9,7 @@ This page is the answer to "what works now?". Plans are in the [roadmap](../road
 | Unvalidated | Intended or possible. Not implemented or tried; no claim is made |
 | Out of scope | Not planned |
 
-KumiUSD opens a USD stage from the command line and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play the stage's time range. There is no camera control, prim tree or other way to inspect the stage yet.
+KumiUSD opens a USD stage from the command line and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play the stage's time range, and it reports the presentation path, waits and GPU times. There is no camera control, prim tree or other way to inspect the stage yet.
 
 ## Platforms
 
@@ -40,7 +40,7 @@ Not exercised: production or large scenes, textures, transparency, the stage's o
 
 | Path | Status |
 | --- | --- |
-| Standard Hydra | Validated with Storm and Merlin for color, in the configuration above. Its image reaches the UI by a copy on the GPU. With Merlin, the test confirms by Merlin's counters that its own bridge also copies on the GPU only |
+| Standard Hydra | Validated with Storm and Merlin for color, in the configuration above. Its image reaches the UI by a copy on the GPU, which the application [reports](../architecture/gpu-presentation.md#what-the-status-bar-reports) with its waits. With Merlin, the test confirms by Merlin's counters that its own bridge also copies on the GPU only |
 | CPU fallback | Unvalidated |
 | Native GPU copy | Unvalidated. Merlin is used only through standard Hydra |
 | Direct shared resource | Unvalidated. Not supported until its [conditions](../architecture/gpu-presentation.md#transfer-paths) are verified |

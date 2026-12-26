@@ -1,4 +1,4 @@
-add_executable(kumi-usd main.cpp viewport.cpp)
+add_executable(kumi-usd main.cpp frame_report.cpp viewport.cpp)
 target_link_libraries(kumi-usd PRIVATE kumiusd_host_win32 kumiusd_hgi_vulkan kumiusd_hydra
     kumihimo::fonts_builtin kumihimo::default_fonts kumiusd_options)
 add_dependencies(kumi-usd kumihimo_vulkan_shaders)
