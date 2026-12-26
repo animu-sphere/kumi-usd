@@ -1,13 +1,18 @@
-// Composition root. M0: a USD stage that a Hydra renderer draws, shown through a Kumihimo external texture in a Win32
-// window, all on the Vulkan device that OpenUSD's Hgi created.
+// Composition root. A USD stage that a Hydra renderer draws, shown through a Kumihimo external texture in a Win32
+// window, all on the Vulkan device that OpenUSD's Hgi created. The state is the workbench's; the UI only shows it and
+// requests commands.
 #include "frame_report.hpp"
 #include "viewport.hpp"
 #include <hgi_vulkan/device.hpp>
 #include <win32/presenter.hpp>
 #include <win32/window.hpp>
+#include <workbench/workbench.hpp>
 #include <kumihimo/default_fonts/font_roles.hpp>
 #include <kumihimo/fonts_builtin/builtin_font_shaper.hpp>
 #include <kumihimo/ui/runtime.hpp>
+#pragma warning(push, 0)
+#include <pxr/usd/usd/prim.h>
+#pragma warning(pop)
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -41,11 +46,15 @@ template<class T> T take(kumihimo::Result<T> result) {
 // What the status bar shows: the presentation path, CPU times and GPU times.
 using Status = std::array<kumihimo::Signal<std::string>, 3>;
 
-ui::Element Workbench(ui::Binding<bool> animate, ui::Value<std::string> caption, const Status& status) {
+ui::Element Interface(ui::Value<bool> playing, const ui::CommandHandle& toggle_playing, ui::Value<std::string> caption,
+                      const Status& status) {
     const kumihimo::Color text{0.85f, 0.87f, 0.9f, 1};
     return ui::Column(
         {ui::Row({ui::Text("KumiUSD", {.id = "title", .style = {.color = text}}),
-                  ui::Checkbox("Animate", animate).id("animate").padding(4, 8).background({0.75f, 0.82f, 0.95f, 1})})
+                  ui::Checkbox("Animate", playing, toggle_playing)
+                      .id("animate")
+                      .padding(4, 8)
+                      .background({0.75f, 0.82f, 0.95f, 1})})
              .id("toolbar")
              .padding(8)
              .gap(16),
@@ -69,13 +78,20 @@ void report_errors(hgi_vulkan::Device& hgi) {
     for (const auto& error : hgi.take_errors()) std::cerr << error << '\n';
 }
 
-pxr::UsdStageRefPtr open_stage(hgi_vulkan::Device& hgi, const std::string& path) {
-    auto stage = pxr::UsdStage::Open(path);
-    if (!stage) {
-        report_errors(hgi);
-        throw std::runtime_error("Cannot open the stage " + path);
-    }
-    return stage;
+// Executes a command that must succeed, such as one that the command line asked for.
+void require(workbench::Workbench& workbench, workbench::Command command) {
+    const auto result = workbench.execute({std::move(command)});
+    std::string message;
+    for (const auto& diagnostic : result.diagnostics) message += (message.empty() ? "" : "\n  ") + diagnostic.message;
+    if (result.outcome != workbench::Outcome::succeeded) throw std::runtime_error(message);
+    if (!message.empty()) std::cerr << message << '\n';
+}
+
+workbench::Workbench open_workbench(const std::string& path) {
+    workbench::Workbench result;
+    require(result, workbench::OpenStage{path});
+    require(result, workbench::SetPlaying{true});
+    return result;
 }
 
 // OpenUSD takes paths as UTF-8, whatever the system's code page.
@@ -106,21 +122,25 @@ std::filesystem::path executable_directory() {
 class Application {
 public:
     explicit Application(const Options& options)
-        : stage(open_stage(hgi, options.stage)), window(L"KumiUSD", 1280, 720),
+        : workbench(open_workbench(options.stage)), window(L"KumiUSD", 1280, 720),
           device{hgi.instance(), hgi.physical_device(), hgi.device(), hgi.graphics_queue(),
                  hgi.graphics_queue_family()},
-          renderer(options.renderer.GetString()), viewport(hgi, device, stage, options.camera, options.renderer),
+          renderer(options.renderer.GetString()),
+          viewport(hgi, device, workbench.stage(), options.camera, options.renderer),
           presenter(device, window.handle(), executable_directory() / "shaders", fonts, options.vsync) {
         kumihimo::set_font_roles(theme, take(kumihimo::default_fonts::register_default_fonts(fonts)));
         runtime.emplace(
             ui::RuntimeOptions{.viewport = {1280, 720}, .text = &fonts, .theme = &theme}); // Resized by frame().
-        animate = runtime->state("animate", true);
+        playing = runtime->state("playing", workbench.playing());
+        const auto toggle_playing =
+            take(runtime->command(ui::Command("playback.toggle", "Animate").run([this](ui::Change& change) {
+                change.on_accept([this] { requested.push_back(workbench::SetPlaying{!workbench.playing()}); });
+            })));
         caption = runtime->state("caption", std::string());
         status.emplace(Status{runtime->state("status-path", std::string("Path: not measured yet")),
                               runtime->state("status-cpu", std::string("CPU ms: not measured yet")),
                               runtime->state("status-gpu", std::string("GPU ms: not measured yet"))});
-        take(runtime->mount(Workbench(ui::bind(*animate), *caption, *status)));
-        time = stage->GetStartTimeCode();
+        take(runtime->mount(Interface(*playing, toggle_playing, *caption, *status)));
         window.redraw = [this] { frame(); };
     }
 
@@ -132,7 +152,27 @@ public:
             changed |= take(runtime->dispatch(event, key ? kumihimo::CommandSource::keyboard
                                                          : kumihimo::CommandSource::pointer))
                            .replaced;
+            execute_requested(); // Before the next event, which may depend on the new state.
         }
+    }
+
+    // Executes the commands that the UI requested, and shows the resulting state.
+    void execute_requested() {
+        for (auto& command : std::exchange(requested, {})) {
+            for (const auto& diagnostic : workbench.execute({std::move(command)}).diagnostics)
+                std::cerr << diagnostic.message << '\n';
+            changed = true;
+        }
+        if (playing->read() != workbench.playing())
+            take(runtime->update([&](ui::Change& change) { change.set(*playing, workbench.playing()); }));
+    }
+
+    // Takes in what changed on the stage since the last frame.
+    void settle() {
+        const auto before = workbench.revision();
+        workbench.settle();
+        changed |= workbench.revision() != before;
+        for (const auto& diagnostic : workbench.take_diagnostics()) std::cerr << diagnostic.message << '\n';
     }
 
     // Presents one frame. False when the window has no area to show it in.
@@ -153,7 +193,7 @@ public:
         if (caption->read() != text) take(runtime->update([&](ui::Change& change) { change.set(*caption, text); }));
         if (request.visible) {
             const auto image = viewport.render(presenter, *started, {request.extent.width, request.extent.height},
-                                               pxr::UsdTimeCode(time));
+                                               pxr::UsdTimeCode(workbench.time()));
             take(runtime->bind_external_textures({{"viewport", image, request.extent}}));
             cpu_render = viewport.cpu_render();
         }
@@ -174,21 +214,15 @@ public:
         report.clear();
     }
 
-    // Moves the time forward, repeating the stage's range.
-    void advance(double seconds) {
-        const auto start = stage->GetStartTimeCode(), length = stage->GetEndTimeCode() - start;
-        if (length > 0) time = start + std::fmod(time - start + seconds * stage->GetTimeCodesPerSecond(), length);
-    }
-
     void run() {
         auto last = std::chrono::steady_clock::now(), reported = last;
         while (!window.closed()) {
-            const bool moving =
-                animate->read() && !window.minimized() && stage->GetEndTimeCode() > stage->GetStartTimeCode();
+            const bool moving = workbench.animating() && !window.minimized();
             window.poll(!moving && !changed); // An idle window sleeps until a message arrives.
             dispatch_input();
+            settle();
             const auto now = std::chrono::steady_clock::now();
-            if (moving) advance(std::chrono::duration<double>(now - last).count());
+            if (moving) workbench.advance(std::chrono::duration<double>(now - last).count());
             last = now;
             changed |= window.take_exposed();
             // Seldom, because new text is a glyph upload, and only with a frame that is drawn anyway, so that the
@@ -204,7 +238,7 @@ public:
 
     // Declared in construction order: each object is destroyed before what it borrows.
     hgi_vulkan::Device hgi;
-    pxr::UsdStageRefPtr stage;
+    workbench::Workbench workbench;
     win32::Window window;
     win32::VulkanDevice device;
     kumihimo::BuiltinFontShaper fonts;
@@ -213,13 +247,13 @@ public:
     win32::Presenter presenter;
     kumihimo::Theme theme;
     std::optional<ui::Runtime> runtime;
-    std::optional<kumihimo::Signal<bool>> animate;
+    std::optional<kumihimo::Signal<bool>> playing; // Shows the workbench's.
+    std::vector<workbench::Command> requested;     // By the UI, not executed yet.
     std::optional<kumihimo::Signal<std::string>> caption;
     std::optional<Status> status;
     FrameReport report; // Of the frames since the status was last shown.
     std::array<std::optional<double>, win32::Presenter::frames_in_flight> cpu_renders; // Of each slot's last frame.
     kumihimo::ExternalTextureRequest request; // The viewport's, as last presented.
-    double time = 0;                          // In the stage's time codes.
     bool changed = true;
 
 private:
@@ -306,10 +340,11 @@ void check_frame(Application& app, VkExtent2D size) {
     for (const double v : {0.2, 0.35, 0.45, 0.65, 0.9})
         for (double u = 0.02; u < 1; u += 0.02) {
             const auto x = (2 * u - 1) * aspect, y = 1 - 2 * v;
-            const auto expected = fixture_color(x, y, app.time);
+            const auto expected = fixture_color(x, y, app.workbench.time());
             bool interior = true;
             for (const double dx : {-0.02, 0.02})
-                for (const double dy : {-0.02, 0.02}) interior &= fixture_color(x + dx, y + dy, app.time) == expected;
+                for (const double dy : {-0.02, 0.02})
+                    interior &= fixture_color(x + dx, y + dy, app.workbench.time()) == expected;
             if (!interior) continue;
             const auto actual = viewport_pixel(app, capture, u, v);
             if (!close(actual, expected)) {
@@ -320,7 +355,7 @@ void check_frame(Application& app, VkExtent2D size) {
                 expect(false, message);
             }
             ++checked;
-            object += y >= 0 && y < 0.4 && expected != fixture_color(x, 0.5, app.time);
+            object += y >= 0 && y < 0.4 && expected != fixture_color(x, 0.5, app.workbench.time());
         }
     expect(checked >= 150 && object >= 8, "too few comparable samples");
     const auto* corner = &capture.pixels[(std::size_t(3) * capture.extent.width - 2) * 4];
@@ -360,7 +395,7 @@ void check_report(Application& app) {
     const auto before = app.presenter.counters();
     const auto copies = app.viewport.copies();
     for (int i = 0; i < 60; ++i) {
-        app.advance(1.0 / 60);
+        app.workbench.advance(1.0 / 60);
         app.window.poll(false);
         expect(app.frame(), "a measured frame presents");
         const auto& timings = app.presenter.completed();
@@ -387,6 +422,41 @@ void resize(Application& app, VkExtent2D size) {
     SetWindowPos(app.window.handle(), nullptr, 0, 0, frame.right - frame.left, frame.bottom - frame.top,
                  SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     app.window.poll(false);
+}
+
+// The checkbox requests a command, and shows what became of it.
+void check_playing(Application& app) {
+    const auto click = [&] {
+        const auto position = take(app.runtime->semantic("animate")).bounds(app.runtime->presentation().layout);
+        const kumihimo::Point center{position.origin.x + position.size.width / 2,
+                                     position.origin.y + position.size.height / 2};
+        const auto at = MAKELPARAM(int(center.x * app.window.scale()), int(center.y * app.window.scale()));
+        SendMessageW(app.window.handle(), WM_LBUTTONDOWN, MK_LBUTTON, at);
+        SendMessageW(app.window.handle(), WM_LBUTTONUP, 0, at);
+    };
+    // The last two clicks arrive together, and cancel each other out.
+    for (const auto& [clicks, playing] : {std::pair{1, false}, {1, true}, {2, true}}) {
+        for (int i = 0; i < clicks; ++i) click();
+        app.dispatch_input();
+        expect(app.workbench.playing() == playing && app.playing->read() == playing, "the checkbox toggles playback");
+    }
+}
+
+// A change on the stage reaches the screen: the ground goes away.
+void check_stage_change(Application& app) {
+    const auto stage = app.workbench.stage();
+    const auto ground = stage->GetPrimAtPath(pxr::SdfPath("/World/Ground"));
+    stage->SetEditTarget(stage->GetSessionLayer());
+    const auto revision = app.workbench.revision();
+    ground.SetActive(false);
+    app.changed = false;
+    app.settle();
+    expect(app.changed && app.workbench.revision() == revision + 1, "a change on the stage asks for a frame");
+    win32::Capture capture;
+    expect(app.frame(&capture), "a changed stage presents");
+    expect(!close(viewport_pixel(app, capture, 0.5, 0.9), fixture_color(0, -0.8, 0)), "the change is shown");
+    ground.SetActive(true);
+    app.settle();
 }
 
 // The free camera frames the fixture: its large ground is in the middle, and nothing is at the upper corners.
@@ -420,7 +490,7 @@ void smoke(Options options) {
         if (merlin) transfers = merlin_transfers(app);
         const auto before = app.presenter.counters();
         for (int i = 0; i < 60; ++i) {
-            app.advance(1.0 / 60);
+            app.workbench.advance(1.0 / 60);
             app.window.poll(false);
             expect(app.frame(), "an animated frame presents");
         }
@@ -431,6 +501,8 @@ void smoke(Options options) {
                "unchanged text uploads no glyphs");
         if (merlin) check_merlin_copies(app, *transfers, 60);
         check_report(app);
+        check_playing(app);
+        check_stage_change(app);
         check_frame(app, {1280, 720});
         expect_no_errors(app, "in steady frames");
         // A still scene converges, so that an idle window can sleep.
@@ -488,13 +560,13 @@ void benchmark(const Options& options) {
         file << "]";
     };
     std::vector<double> interval, hydra, fence, swapchain, idle, span, copy, ui;
-    const auto start = app.stage->GetStartTimeCode();
-    const int codes = std::max(1, int(app.stage->GetEndTimeCode() - start));
+    const auto start = app.workbench.stage()->GetStartTimeCode();
+    const int codes = std::max(1, int(app.workbench.stage()->GetEndTimeCode() - start));
     std::optional<RendererTransfers> before;
     auto last = std::chrono::steady_clock::now();
     for (int i = 0; i < warmup + options.frames; ++i) {
         if (i == warmup) before = RendererTransfers::read(app.viewport.statistics());
-        app.time = start + i % codes;
+        require(app.workbench, workbench::SetTime{start + i % codes});
         app.window.poll(false);
         if (!app.frame()) throw std::runtime_error("The window is not visible");
         const auto now = std::chrono::steady_clock::now();
@@ -532,7 +604,7 @@ void benchmark(const Options& options) {
     file << "\n}\n";
 
     // The image at the first time code, for a comparison with the other host's.
-    app.time = start;
+    require(app.workbench, workbench::SetTime{start});
     for (int i = 0; i < 30; ++i) app.frame();
     win32::Capture capture;
     app.frame(&capture);

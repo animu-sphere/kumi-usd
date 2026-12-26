@@ -1,10 +1,9 @@
 # Backlog
 
-Milestones after [M0](current.md), in intended order. Each one also sends issues, reproductions and benchmarks to Kumihimo. Versions and dates are not fixed.
+Milestones after [M1](current.md), in intended order. Each one also sends issues, reproductions and benchmarks to Kumihimo. Versions and dates are not fixed.
 
 | Milestone | Scope | Exit criteria |
 | --- | --- | --- |
-| M1 — Viewer foundation | Open a stage, prim tree, inspector, selection, camera, standard renderer path | The basic read-only workflow works, and shared commands and observations are tested |
 | M2 — Performance and parity | Presentation on real scenes, picking, timeline, layers and composition, variants | The usdview comparison and [parity table](../requirements/usdview-parity.md) are published with results |
 | M3 — Inspection and agents | Structured diagnostics, snapshots, command trace, agent adapter | People and agents perform the same operations on real scenes |
 | M4 — Ecosystem and distribution | Plugin compatibility including 3DGS, renderer switching, possible OpenStrata integration | Supported configurations are stated in the [support matrix](../reference/support-matrix.md), with reproducible packages and tests |

@@ -9,7 +9,7 @@ This page is the answer to "what works now?". Plans are in the [roadmap](../road
 | Unvalidated | Intended or possible. Not implemented or tried; no claim is made |
 | Out of scope | Not planned |
 
-KumiUSD opens a USD stage from the command line and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play the stage's time range, and it reports the presentation path, waits and GPU times. There is no camera control, prim tree or other way to inspect the stage yet.
+KumiUSD opens a USD stage from the command line and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play and stop the stage's time range, and it reports the presentation path, waits and GPU times. There is no camera control, prim tree or other way to inspect the stage yet.
 
 ## Platforms
 
@@ -35,6 +35,10 @@ KumiUSD opens a USD stage from the command line and shows it, rendered by Storm 
 A lit scene with Z up was also viewed by eye with Storm, not compared with a reference. Merlin was tried only on the fixture: no lit surfaces, Gaussian splats or depth and ID outputs.
 
 Not exercised: production or large scenes, textures, transparency, the stage's own lights, other GPUs, other display scales, moving between monitors, several windows, HDR, device loss, IME and text input. Resizing was driven by the test, not by dragging the window's edge.
+
+## Stage session and commands
+
+[One stage session](../architecture/stage-session.md#implemented-one-session) and [its commands](../architecture/commands.md#implemented-commands) are Validated by the test `workbench` on 2026-12-27, with the build and OS above and without a window, GPU or Kumihimo. The stages were the fixture and small layers in memory. Selecting prims has no UI yet.
 
 ## Presentation paths
 
