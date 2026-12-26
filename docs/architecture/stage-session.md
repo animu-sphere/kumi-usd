@@ -1,6 +1,6 @@
 # Stage session
 
-**Status:** intended design. Nothing on this page is implemented yet.
+**Status:** intended design, except for the section marked as implemented.
 
 A stage session is the application's unit of work on one opened USD stage. It lives below the UI, so the application, tests and agents use the same one.
 
@@ -22,6 +22,23 @@ A stage session is the application's unit of work on one opened USD stage. It li
 
 Window layout, theme and other preferences belong to the workspace, not the session.
 
+## Implemented: one session
+
+| Part | Code |
+| --- | --- |
+| Opens a stage, turns OpenUSD's errors into diagnostics, and records that the stage changed | [`OpenedStage`](../../libs/usd/opened_stage.hpp) |
+| Holds the session: stage, selection, time, playback and revision | [`Workbench`](../../libs/workbench/workbench.hpp) |
+
+- **One session at a time.** Opening a stage replaces the session. Revisions keep increasing across sessions, so a revision alone tells which stage it belongs to.
+- **Changes are settled** once in each frame, and before each command. A batch gives one revision. A selected prim that no longer exists is dropped with a diagnostic, which the application so far prints to the console.
+- **A failed open keeps the session.** Composition errors, such as a missing reference, do not fail an open; they are returned as warnings.
+- **Everything runs on the main thread**, including opening, which therefore blocks the window. Payloads are always loaded.
+- Playback repeats the stage's own time range. Its time moves with the clock, not by commands.
+
+The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers this without a window, GPU or Kumihimo. The native tests also check that a change on the stage reaches the screen.
+
+Not implemented: the camera, which is still fixed when the window opens; instances and properties in the selection; a playback range other than the stage's; load rules, population masks, progress and cancellation; and projections.
+
 ## Following stage changes
 
 USD reports changes through notices. The session collects them, settles them at a defined point in the [frame sequence](overview.md#frame-sequence), and advances the revision once for the batch. Notice handlers only record what changed: they do not update the UI or edit the stage, which prevents re-entrant updates.
@@ -39,5 +56,5 @@ Opening a stage, loading payloads and resolving assets can be slow. Loading shou
 ## Open questions
 
 - Which operations can run off the main thread, given USD's threading rules and the Hydra render that reads the same stage.
-- Whether one application window holds several sessions, and what they share.
+- Whether one application window should later hold several sessions, and what they share.
 - How USD notices map to view model updates without re-reading whole subtrees.

@@ -53,6 +53,8 @@ To start `kumi-usd.exe` another way, also add `install/hydra-merlin/lib/usd/hdMe
 ctest --preset windows-release
 ```
 
+`workbench` needs no window or GPU; run it alone with `ctest --preset windows-release -L headless`. Add `-j 3` to run all tests at the same time.
+
 `native.storm_scene_window` and `native.merlin_scene_window` open a window, so they need a desktop session, a Vulkan 1.3 device and the Khronos validation layer. They fail, rather than skip, when validation is not active. The Merlin test is listed as disabled if Merlin was not installed when CMake configured.
 
 ## usdview comparison

@@ -1,6 +1,6 @@
 # Architecture overview
 
-**Status:** intended design. Only a first path exists: [one window that shows a USD scene rendered by Storm or Merlin](gpu-presentation.md#implemented-a-usd-scene-in-a-window).
+**Status:** intended design. What exists is [one window that shows a USD scene rendered by Storm or Merlin](gpu-presentation.md#implemented-a-usd-scene-in-a-window), and a [stage session](stage-session.md#implemented-one-session) with its first [commands](commands.md#implemented-commands).
 
 ## Core invariants
 
