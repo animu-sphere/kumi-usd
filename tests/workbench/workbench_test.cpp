@@ -3,6 +3,7 @@
 #pragma warning(push, 0)
 #include <pxr/base/tf/errorMark.h>
 #include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/sdf/primSpec.h>
 #include <pxr/usd/usd/prim.h>
 #pragma warning(pop)
 #include <cmath>
@@ -28,10 +29,12 @@ void check_refused(Workbench& workbench, const Request& request,
     const auto time = workbench.time();
     const auto playing = workbench.playing();
     const auto revision = workbench.revision();
+    const auto rows = workbench.prim_rows();
     const auto result = workbench.execute(request);
     check(result.outcome == Outcome::refused && !result.diagnostics.empty(), where);
     check(result.revision == revision && workbench.revision() == revision && workbench.stage() == stage &&
-              workbench.selection() == selection && workbench.time() == time && workbench.playing() == playing,
+              workbench.selection() == selection && workbench.time() == time && workbench.playing() == playing &&
+              workbench.prim_rows() == rows,
           where);
 }
 
@@ -46,6 +49,8 @@ const SdfPath object("/World/Object"), ground("/World/Ground");
 void declares_commands() {
     check(id(OpenStage{}) == "stage.open" && kind(OpenStage{}) == Kind::external_access);
     check(id(SelectPrims{}) == "selection.set" && kind(SelectPrims{}) == Kind::view_state);
+    check(id(ExpandPrim{}) == "prims.expand" && kind(ExpandPrim{}) == Kind::view_state);
+    check(id(SearchPrims{}) == "prims.search" && kind(SearchPrims{}) == Kind::view_state);
     check(id(SetTime{}) == "time.set" && kind(SetTime{}) == Kind::view_state);
     check(id(SetPlaying{}) == "playback.set" && kind(SetPlaying{}) == Kind::view_state);
 }
@@ -137,6 +142,136 @@ void follows_changes(const std::string& fixture) {
     check(workbench.revision() == 5);
 }
 
+// The prim tree as text: one name for each row, indented by depth, with + or - before a collapsed or expanded branch.
+std::string tree(const Workbench& workbench) {
+    std::string result;
+    for (const auto& row : workbench.prim_rows()->rows)
+        result += std::string(row.depth - 1, ' ') +
+                  (!row.branch    ? ""
+                   : row.expanded ? "-"
+                                  : "+") +
+                  row.path.GetName() + (row.active ? "" : "!") + "\n";
+    return result;
+}
+
+void browses(const std::string& fixture) {
+    const SdfPath world("/World"), materials("/World/Materials");
+    Workbench workbench;
+    check(workbench.prim_rows()->rows.empty());
+    check_refused(workbench, {ExpandPrim{world}});
+    check_refused(workbench, {SearchPrims{"o"}});
+    check_succeeds(workbench, {OpenStage{fixture}});
+    check(tree(workbench) == "Camera\n+World\n" && workbench.prim_rows()->revision == 1);
+
+    check_succeeds(workbench, {ExpandPrim{world}});
+    const auto rows = workbench.prim_rows();
+    check(tree(workbench) == "Camera\n-World\n Ground\n Hidden\n Object\n +Materials\n");
+    // What changes no row keeps the object.
+    check_succeeds(workbench, {ExpandPrim{world}});
+    check_succeeds(workbench, {SelectPrims{{object}}});
+    check(workbench.prim_rows() == rows);
+    check_refused(workbench, {ExpandPrim{SdfPath("/Nothing")}});
+    check_refused(workbench, {ExpandPrim{SdfPath("/World.points")}});
+
+    // A collapsed branch remembers what was expanded below it.
+    check_succeeds(workbench, {ExpandPrim{materials}});
+    check_succeeds(workbench, {ExpandPrim{world, false}});
+    check(tree(workbench) == "Camera\n+World\n");
+    check_succeeds(workbench, {ExpandPrim{world}});
+    check(tree(workbench) == "Camera\n-World\n Ground\n Hidden\n Object\n -Materials\n  +Green\n  +Orange\n");
+
+    // Selecting a prim brings it into the tree.
+    check_succeeds(workbench, {OpenStage{fixture}});
+    check(tree(workbench) == "Camera\n+World\n");
+    check_succeeds(workbench, {SelectPrims{{SdfPath("/World/Materials/Green")}}});
+    check(tree(workbench) == "Camera\n-World\n Ground\n Hidden\n Object\n -Materials\n  +Green\n  +Orange\n");
+}
+
+void searches(const std::string& fixture) {
+    Workbench workbench;
+    check_succeeds(workbench, {OpenStage{fixture}});
+    check_succeeds(workbench, {SearchPrims{"SURF"}});
+    check(tree(workbench) == "-World\n -Materials\n  -Green\n   Surface\n  -Orange\n   Surface\n");
+    check(workbench.prim_rows()->matches == 2 && workbench.prim_rows()->complete);
+
+    // Folding a result does not touch the tree without a search, and selecting one shows it there.
+    check_succeeds(workbench, {ExpandPrim{SdfPath("/World/Materials/Green"), false}});
+    check(tree(workbench) == "-World\n -Materials\n  +Green\n  -Orange\n   Surface\n");
+    check_succeeds(workbench, {ExpandPrim{SdfPath("/World/Materials/Green")}});
+    check(tree(workbench) == "-World\n -Materials\n  -Green\n   Surface\n  -Orange\n   Surface\n");
+    const auto rows = workbench.prim_rows();
+    check_succeeds(workbench, {SelectPrims{{SdfPath("/World/Materials/Orange/Surface")}}});
+    check(workbench.prim_rows() == rows);
+    check_succeeds(workbench, {SearchPrims{"no such prim"}});
+    check(workbench.prim_rows()->rows.empty() && workbench.prim_rows()->matches == 0);
+    check_succeeds(workbench, {SearchPrims{}});
+    check(tree(workbench) == "Camera\n-World\n Ground\n Hidden\n Object\n -Materials\n  +Green\n  -Orange\n"
+                             "   Surface\n");
+
+    // Too many matches are cut off, and say so.
+    const auto many = SdfLayer::CreateAnonymous("many.usda");
+    for (std::size_t i = 0; i <= PrimRows::match_limit; ++i)
+        SdfCreatePrimInLayer(many, SdfPath("/Prim" + std::to_string(i)))->SetSpecifier(SdfSpecifierDef);
+    check_succeeds(workbench, {OpenStage{many->GetIdentifier()}});
+    check(workbench.prim_rows()->search.empty() && workbench.prim_rows()->rows.size() == PrimRows::match_limit + 1);
+    check_succeeds(workbench, {SearchPrims{"prim"}});
+    check(!workbench.prim_rows()->complete && workbench.prim_rows()->matches == PrimRows::match_limit &&
+          workbench.prim_rows()->rows.size() == PrimRows::match_limit);
+}
+
+void shows_what_usdview_shows() {
+    const auto layer = SdfLayer::CreateAnonymous("kinds.usda");
+    check(layer->ImportFromString(R"(#usda 1.0
+def "Off" (
+    active = false
+)
+{
+    def "Child"
+    {
+    }
+}
+over "Undefined"
+{
+}
+class "Abstract"
+{
+    def "Part"
+    {
+    }
+}
+def "Instance" (
+    instanceable = true
+    references = </Abstract>
+)
+{
+}
+)"));
+    Workbench workbench;
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier()}});
+    check(tree(workbench) == "Off!\n+Instance\n");
+    // Prims in an instance can be seen, found and selected.
+    check_succeeds(workbench, {SearchPrims{"part"}});
+    check(tree(workbench) == "-Instance\n Part\n");
+    check_succeeds(workbench, {SelectPrims{{SdfPath("/Instance/Part")}}});
+    check_succeeds(workbench, {SearchPrims{}});
+    check(tree(workbench) == "Off!\n-Instance\n Part\n");
+
+    // The tree follows the stage. A prim that comes back is not expanded.
+    const auto stage = workbench.stage();
+    const auto before = workbench.prim_rows();
+    stage->DefinePrim(SdfPath("/Added/Child"));
+    check(workbench.prim_rows() == before);
+    workbench.settle();
+    check(tree(workbench) == "Off!\n-Instance\n Part\n+Added\n" && workbench.prim_rows()->revision == 2);
+    check_succeeds(workbench, {ExpandPrim{SdfPath("/Added")}});
+    check(tree(workbench) == "Off!\n-Instance\n Part\n-Added\n Child\n");
+    stage->RemovePrim(SdfPath("/Added"));
+    workbench.settle();
+    stage->DefinePrim(SdfPath("/Added/Child"));
+    workbench.settle();
+    check(tree(workbench) == "Off!\n-Instance\n Part\n+Added\n");
+}
+
 void passes_time(const std::string& fixture) {
     // The fixture has 48 time codes at 24 per second, from 0.
     Workbench workbench;
@@ -174,6 +309,9 @@ int main(int argc, char** argv) {
         reports_composition_errors();
         selects(argv[1]);
         follows_changes(argv[1]);
+        browses(argv[1]);
+        searches(argv[1]);
+        shows_what_usdview_shows();
         passes_time(argv[1]);
         std::cout << "Workbench test passed\n";
     } catch (const std::exception& error) {

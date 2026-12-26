@@ -1,0 +1,16 @@
+view Toolbar {
+    // Follows the workbench. The application turns a change by the user into a command.
+    binding playing: bool
+    Row {
+        id: toolbar
+        padding: 8
+        gap: 16
+        Text { id: title  text: "KumiUSD" }
+        Checkbox {
+            id: animate
+            label: "Animate"
+            checked: bind(playing)
+            padding: 4 8
+        }
+    }
+}

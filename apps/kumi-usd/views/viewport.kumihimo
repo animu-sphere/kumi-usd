@@ -1,0 +1,17 @@
+view Viewport {
+    // The size of the rendered image, in pixels.
+    input caption: string
+    ExternalTextureView {
+        id: viewport
+        label: "Viewport"
+        texture: "viewport"
+        Text {
+            id: caption
+            text: caption
+            margin: 8
+            color: #FFFFFF
+            stack_horizontal: start
+            stack_vertical: start
+        }
+    }
+}

@@ -53,7 +53,7 @@ To start `kumi-usd.exe` another way, also add `install/hydra-merlin/lib/usd/hdMe
 ctest --preset windows-release
 ```
 
-`workbench` needs no window or GPU; run it alone with `ctest --preset windows-release -L headless`. Add `-j 3` to run all tests at the same time.
+`workbench` and `ui` need no window or GPU; run them alone with `ctest --preset windows-release -L headless`. Add `-j 4` to run all tests at the same time.
 
 `native.storm_scene_window` and `native.merlin_scene_window` open a window, so they need a desktop session, a Vulkan 1.3 device and the Khronos validation layer. They fail, rather than skip, when validation is not active. The Merlin test is listed as disabled if Merlin was not installed when CMake configured.
 
@@ -69,4 +69,4 @@ It measures usdview and KumiUSD in turn, and prints the tables. `kumi-usd --benc
 
 ## Format
 
-Format C++ with the clang-format version in [.clang-format-version](../../.clang-format-version), using the repository's [.clang-format](../../.clang-format).
+Format C++ with the clang-format version in [.clang-format-version](../../.clang-format-version), using the repository's [.clang-format](../../.clang-format). Format `.kumihimo` views with `kumihimo_view format --write <file>`; the build makes that program under `build/windows-release/_deps/kumihimo-build`.

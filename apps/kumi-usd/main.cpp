@@ -4,11 +4,14 @@
 #include "frame_report.hpp"
 #include "viewport.hpp"
 #include <hgi_vulkan/device.hpp>
+#include <ui/dispatch.hpp>
+#include <ui/prim_panel.hpp>
 #include <win32/presenter.hpp>
 #include <win32/window.hpp>
 #include <workbench/workbench.hpp>
 #include <kumihimo/default_fonts/font_roles.hpp>
 #include <kumihimo/fonts_builtin/builtin_font_shaper.hpp>
+#include <kumihimo/style/widget_tokens.hpp>
 #include <kumihimo/ui/runtime.hpp>
 #pragma warning(push, 0)
 #include <pxr/usd/usd/prim.h>
@@ -22,57 +25,19 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <iterator>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 using namespace kumiusd;
-namespace ui = kumihimo::authoring;
+using kumiusd::ui::take;
+namespace authoring = kumihimo::authoring;
 
 namespace {
 
-constexpr float window_shade = 0.12f;
-
-template<class T> T take(kumihimo::Result<T> result) {
-    if (!result) {
-        std::string message = "Kumihimo rejected an update";
-        for (const auto& error : result.diagnostics)
-            message += "\n  " + error.code + " at " + error.path + ": " + error.message;
-        throw std::runtime_error(message);
-    }
-    return std::move(*result.value);
-}
-
 // What the status bar shows: the presentation path, CPU times and GPU times.
 using Status = std::array<kumihimo::Signal<std::string>, 3>;
-
-ui::Element Interface(ui::Value<bool> playing, const ui::CommandHandle& toggle_playing, ui::Value<std::string> caption,
-                      const Status& status) {
-    const kumihimo::Color text{0.85f, 0.87f, 0.9f, 1};
-    return ui::Column(
-        {ui::Row({ui::Text("KumiUSD", {.id = "title", .style = {.color = text}}),
-                  ui::Checkbox("Animate", playing, toggle_playing)
-                      .id("animate")
-                      .padding(4, 8)
-                      .background({0.75f, 0.82f, 0.95f, 1})})
-             .id("toolbar")
-             .padding(8)
-             .gap(16),
-         ui::ExternalTextureView("Viewport", "viewport",
-                                 {ui::Text(caption, {.id = "caption",
-                                                     .style = {.margin = kumihimo::Edges{8, 8, 8, 8},
-                                                               .color = kumihimo::Color{1, 1, 1, 1},
-                                                               .stack_horizontal = kumihimo::Align::start,
-                                                               .stack_vertical = kumihimo::Align::start}})},
-                                 {.node = {.id = "viewport", .style = {.grow = 1.f}}}),
-         ui::Column({ui::Text(status[0], {.id = "status-path", .style = {.color = text}}),
-                     ui::Text(status[1], {.id = "status-cpu", .style = {.color = text}}),
-                     ui::Text(status[2], {.id = "status-gpu", .style = {.color = text}})})
-             .id("status")
-             .padding(8)
-             .gap(4)},
-        {.id = "workbench", .style = {.background = kumihimo::Color{window_shade, window_shade, window_shade, 1}}});
-}
 
 void report_errors(hgi_vulkan::Device& hgi) {
     for (const auto& error : hgi.take_errors()) std::cerr << error << '\n';
@@ -119,6 +84,30 @@ std::filesystem::path executable_directory() {
     return std::filesystem::path(path).parent_path();
 }
 
+std::string read_file(const std::filesystem::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    std::string text{std::istreambuf_iterator<char>(file), {}};
+    if (!file) throw std::runtime_error("Cannot read " + path.filename().string());
+    return text;
+}
+
+// The parts of the window written in .kumihimo files. The prim tree is C++ until views have trees and search boxes,
+// https://github.com/animu-sphere/kumihimo/issues/636, and so are the panes around it until a view can place
+// an element made in C++, https://github.com/animu-sphere/kumihimo/issues/637.
+struct Views {
+    std::filesystem::path directory = executable_directory() / "views";
+    authoring::LoadedView toolbar = view("toolbar.kumihimo"), viewport = view("viewport.kumihimo"),
+                          status = view("status.kumihimo");
+    authoring::LoadedStyles styles =
+        take(authoring::LoadedStyles::parse(read_file(directory / "window.style.kumihimo"), "window.style.kumihimo"));
+    kumihimo::StyleSheet sheet = take(styles.sheet());
+
+private:
+    authoring::LoadedView view(const char* file) const {
+        return take(authoring::Runtime::load_view(read_file(directory / file), file));
+    }
+};
+
 class Application {
 public:
     explicit Application(const Options& options)
@@ -129,29 +118,43 @@ public:
           viewport(hgi, device, workbench.stage(), options.camera, options.renderer),
           presenter(device, window.handle(), executable_directory() / "shaders", fonts, options.vsync) {
         kumihimo::set_font_roles(theme, take(kumihimo::default_fonts::register_default_fonts(fonts)));
-        runtime.emplace(
-            ui::RuntimeOptions{.viewport = {1280, 720}, .text = &fonts, .theme = &theme}); // Resized by frame().
+        runtime.emplace(authoring::RuntimeOptions{
+            .viewport = {1280, 720}, .text = &fonts, .sheet = &views.sheet, .theme = &theme}); // Resized by frame().
         playing = runtime->state("playing", workbench.playing());
-        const auto toggle_playing =
-            take(runtime->command(ui::Command("playback.toggle", "Animate").run([this](ui::Change& change) {
-                change.on_accept([this] { requested.push_back(workbench::SetPlaying{!workbench.playing()}); });
-            })));
+        (void)runtime->on_accept(*playing, [this](bool value) {
+            if (value != workbench.playing()) requested.push_back(workbench::SetPlaying{value});
+        });
         caption = runtime->state("caption", std::string());
         status.emplace(Status{runtime->state("status-path", std::string("Path: not measured yet")),
                               runtime->state("status-cpu", std::string("CPU ms: not measured yet")),
                               runtime->state("status-gpu", std::string("GPU ms: not measured yet"))});
-        take(runtime->mount(Interface(*playing, toggle_playing, *caption, *status)));
+        prims.emplace(*runtime, [this](workbench::Command command) { requested.push_back(std::move(command)); });
+        const auto prims_width = runtime->state("prims_width", 280.f);
+        views.toolbar.bind("playing", *playing);
+        views.viewport.value("caption", *caption);
+        views.status.value("path", (*status)[0]).value("cpu", (*status)[1]).value("gpu", (*status)[2]);
+        take(runtime->mount([this, prims_width, look = take(views.styles.style_class("Window"))] {
+            return authoring::Column(
+                {take(views.toolbar.compose()),
+                 authoring::HorizontalSplitPane(
+                     prims->compose(), take(views.viewport.compose()), authoring::bind(prims_width),
+                     {.node = {.id = "panes", .style = {.height = kumihimo::Dimension::points(0), .grow = 1.f}},
+                      .limits = {.minimum_first = 160, .minimum_second = 160},
+                      .label = "Resize prim tree"}),
+                 take(views.status.compose())},
+                {.id = "workbench", .classes = {look}});
+        }));
+        prims->show(workbench);
         window.redraw = [this] { frame(); };
     }
 
     void dispatch_input() {
         for (const auto& event : window.take_input()) {
-            const bool key = std::holds_alternative<kumihimo::FocusNext>(event.data) ||
-                             std::holds_alternative<kumihimo::FocusPrevious>(event.data) ||
-                             std::holds_alternative<kumihimo::Activate>(event.data);
-            changed |= take(runtime->dispatch(event, key ? kumihimo::CommandSource::keyboard
-                                                         : kumihimo::CommandSource::pointer))
-                           .replaced;
+            if (!prims->take_input(event)) {
+                const auto update = ui::dispatch(*runtime, event);
+                changed |= update.replaced;
+                for (const auto& problem : update.diagnostics) std::cerr << problem.message << '\n';
+            }
             execute_requested(); // Before the next event, which may depend on the new state.
         }
     }
@@ -164,7 +167,8 @@ public:
             changed = true;
         }
         if (playing->read() != workbench.playing())
-            take(runtime->update([&](ui::Change& change) { change.set(*playing, workbench.playing()); }));
+            take(runtime->update([&](authoring::Change& change) { change.set(*playing, workbench.playing()); }));
+        changed |= prims->show(workbench);
     }
 
     // Takes in what changed on the stage since the last frame.
@@ -172,6 +176,7 @@ public:
         const auto before = workbench.revision();
         workbench.settle();
         changed |= workbench.revision() != before;
+        changed |= prims->show(workbench);
         for (const auto& diagnostic : workbench.take_diagnostics()) std::cerr << diagnostic.message << '\n';
     }
 
@@ -190,7 +195,8 @@ public:
 
         request = viewport_request(scale);
         const auto text = std::to_string(request.extent.width) + " x " + std::to_string(request.extent.height);
-        if (caption->read() != text) take(runtime->update([&](ui::Change& change) { change.set(*caption, text); }));
+        if (caption->read() != text)
+            take(runtime->update([&](authoring::Change& change) { change.set(*caption, text); }));
         if (request.visible) {
             const auto image = viewport.render(presenter, *started, {request.extent.width, request.extent.height},
                                                pxr::UsdTimeCode(workbench.time()));
@@ -206,7 +212,7 @@ public:
     void show_report() {
         const auto times = report.describe();
         const auto path = describe_path(renderer, RendererTransfers::read(viewport.statistics()));
-        take(runtime->update([&](ui::Change& change) {
+        take(runtime->update([&](authoring::Change& change) {
             change.set((*status)[0], path);
             change.set((*status)[1], times[0]);
             change.set((*status)[2], times[1]);
@@ -245,10 +251,12 @@ public:
     std::string renderer; // Its plugin ID.
     Viewport viewport;
     win32::Presenter presenter;
-    kumihimo::Theme theme;
-    std::optional<ui::Runtime> runtime;
+    kumihimo::Theme theme = kumihimo::dark_theme();
+    Views views;
+    std::optional<authoring::Runtime> runtime;
     std::optional<kumihimo::Signal<bool>> playing; // Shows the workbench's.
-    std::vector<workbench::Command> requested;     // By the UI, not executed yet.
+    std::optional<ui::PrimPanel> prims;
+    std::vector<workbench::Command> requested; // By the UI, not executed yet.
     std::optional<kumihimo::Signal<std::string>> caption;
     std::optional<Status> status;
     FrameReport report; // Of the frames since the status was last shown.
@@ -424,22 +432,78 @@ void resize(Application& app, VkExtent2D size) {
     app.window.poll(false);
 }
 
+// The center of a control, in physical pixels of the client area.
+POINT center(const Application& app, std::string_view id) {
+    const auto bounds = take(app.runtime->semantic(id)).visible_bounds(app.runtime->presentation().layout);
+    return {LONG((bounds.origin.x + bounds.size.width / 2) * app.window.scale()),
+            LONG((bounds.origin.y + bounds.size.height / 2) * app.window.scale())};
+}
+
+void click(Application& app, std::string_view id) {
+    const auto [x, y] = center(app, id);
+    SendMessageW(app.window.handle(), WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x, y));
+    SendMessageW(app.window.handle(), WM_LBUTTONUP, 0, MAKELPARAM(x, y));
+}
+
 // The checkbox requests a command, and shows what became of it.
 void check_playing(Application& app) {
-    const auto click = [&] {
-        const auto position = take(app.runtime->semantic("animate")).bounds(app.runtime->presentation().layout);
-        const kumihimo::Point center{position.origin.x + position.size.width / 2,
-                                     position.origin.y + position.size.height / 2};
-        const auto at = MAKELPARAM(int(center.x * app.window.scale()), int(center.y * app.window.scale()));
-        SendMessageW(app.window.handle(), WM_LBUTTONDOWN, MK_LBUTTON, at);
-        SendMessageW(app.window.handle(), WM_LBUTTONUP, 0, at);
-    };
     // The last two clicks arrive together, and cancel each other out.
     for (const auto& [clicks, playing] : {std::pair{1, false}, {1, true}, {2, true}}) {
-        for (int i = 0; i < clicks; ++i) click();
+        for (int i = 0; i < clicks; ++i) click(app, "animate");
         app.dispatch_input();
         expect(app.workbench.playing() == playing && app.playing->read() == playing, "the checkbox toggles playback");
     }
+}
+
+// The window passes on what the prim tree needs: presses, keys, text and the wheel.
+void check_prims(Application& app) {
+    const auto window = app.window.handle();
+    const auto selects = [&](const char* path) {
+        return app.workbench.selection() == pxr::SdfPathVector{pxr::SdfPath(path)};
+    };
+    const auto key = [&](WPARAM code) {
+        SendMessageW(window, WM_KEYDOWN, code, 1);
+        app.dispatch_input();
+    };
+    click(app, "prims-item-/World");
+    app.dispatch_input();
+    expect(selects("/World"), "a click selects a prim");
+    key(VK_RIGHT);
+    key(VK_DOWN);
+    key(VK_RETURN);
+    expect(selects("/World/Ground"), "keys expand, move and select in the prim tree");
+
+    click(app, "prim-search");
+    for (const wchar_t unit : std::wstring(L"Sur\xd83d\xde00")) SendMessageW(window, WM_CHAR, unit, 1);
+    app.dispatch_input();
+    expect(app.workbench.prim_rows()->search == "Sur\xf0\x9f\x98\x80", "typed text reaches the search");
+    key(VK_BACK);
+    expect(app.workbench.prim_rows()->matches == 2, "the search finds prims");
+    expect(app.frame(), "a search presents");
+    key(VK_ESCAPE);
+    expect(app.workbench.prim_rows()->search.empty(), "Escape ends the search");
+
+    // Every row, in a window too low for them.
+    for (const char* path : {"/World/Materials/Green/Surface", "/World/Materials/Orange/Surface"})
+        require(app.workbench, workbench::SelectPrims{{pxr::SdfPath(path)}});
+    app.settle();
+    resize(app, {800, 300});
+    expect(app.frame(), "a low window presents");
+    const auto offset = [&] { return app.runtime->scroll("prims")->geometry.offset.y; };
+    auto at = center(app, "prims");
+    ClientToScreen(window, &at);
+    const auto wheel = [&](int notches) {
+        const auto before = offset();
+        SendMessageW(window, WM_MOUSEWHEEL, MAKEWPARAM(0, notches * WHEEL_DELTA), MAKELPARAM(at.x, at.y));
+        app.dispatch_input();
+        return offset() - before;
+    };
+    wheel(20);
+    expect(offset() == 0 && wheel(-1) > 0 && wheel(1) < 0, "the wheel scrolls the prim tree");
+    require(app.workbench, workbench::SelectPrims{});
+    app.settle();
+    resize(app, {1280, 720});
+    expect(app.frame(), "the window presents again");
 }
 
 // A change on the stage reaches the screen: the ground goes away.
@@ -502,6 +566,7 @@ void smoke(Options options) {
         if (merlin) check_merlin_copies(app, *transfers, 60);
         check_report(app);
         check_playing(app);
+        check_prims(app);
         check_stage_change(app);
         check_frame(app, {1280, 720});
         expect_no_errors(app, "in steady frames");

@@ -1,0 +1,5 @@
+// The window behind every panel. Text takes this color unless a panel gives it another.
+style Window {
+    background: #1F1F1F
+    color: #D9DEE6
+}

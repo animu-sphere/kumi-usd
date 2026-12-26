@@ -4,7 +4,7 @@ This page tracks which usdview workflows KumiUSD supports. Parity means that a p
 
 The inventory comes from the usdview source in OpenUSD 26.05, and was rechecked against the changes up to the pinned 26.08, which add or remove no workflow listed here. Milestones are defined in the [roadmap](../roadmap/backlog.md); *Unscheduled* means the workflow is known but not selected.
 
-**Status:** no row is complete yet. Opening a stage from the command line and rendering it with Storm [work](../reference/support-matrix.md#window-with-a-usd-scene). Add a status column when the first one lands, and link its scenario test.
+**Status:** no row is complete yet. Opening a stage from the command line and rendering it with Storm [work](../reference/support-matrix.md#window-with-a-usd-scene), and so does the [prim tree](../reference/support-matrix.md#prim-tree). Add a status column when the first one lands, and link its scenario test.
 
 | Area | usdview workflow | Milestone |
 | --- | --- | --- |
