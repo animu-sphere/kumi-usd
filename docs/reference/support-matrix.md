@@ -9,17 +9,33 @@ This page is the answer to "what works now?". Plans are in the [roadmap](../road
 | Unvalidated | Intended or possible. Not implemented or tried; no claim is made |
 | Out of scope | Not planned |
 
-**KumiUSD has no implementation yet, so nothing is Implemented or Validated.**
+KumiUSD cannot open a USD stage or run a Hydra renderer yet. What exists is a window that shows a GPU test pattern inside a Kumihimo UI.
 
 ## Platforms
 
 | Configuration | Status | Notes |
 | --- | --- | --- |
-| Windows x64, Vulkan | Unvalidated | Provisional first target |
+| Windows x64, Vulkan | Validated for one window with an external texture | Provisional first target. See [below](#window-with-an-external-texture) |
 | macOS, Metal | Unvalidated | Considered later |
 | Linux, Vulkan | Unvalidated | Considered later |
 
+## Window with an external texture
+
+[What is implemented](../architecture/gpu-presentation.md#implemented-external-texture-in-a-window) was exercised by the test `native.external_texture_window` on 2026-12-26:
+
+| | |
+| --- | --- |
+| GPU and driver | NVIDIA RTX A5000, 597.16 |
+| OS | Windows 11 Pro 10.0.26300 |
+| Build | Release, MSVC 19.40 (v143), with the [pinned dependencies](dependencies.md) |
+| Validation layers | 1.3.290 and 1.4.350, with synchronization validation; no errors |
+| Display scale | 100% |
+
+Not exercised: other GPUs, other display scales, moving between monitors, several windows, HDR, device loss, IME and text input. Resizing was driven by the test, not by dragging the window's edge.
+
 ## Presentation paths
+
+None of these is connected to a renderer yet.
 
 | Path | Status |
 | --- | --- |

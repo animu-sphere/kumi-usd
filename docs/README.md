@@ -16,14 +16,15 @@ Each fact has one owning page. Other pages link to it.
 | [Requirements](requirements/usdview-parity.md) | What users and KumiUSD need, and why | How it is implemented |
 | [Performance](performance/methodology.md) | How to measure, workloads, results | Design of the measured paths |
 | [Reference](reference/support-matrix.md) | Support status, dependency versions, licensing | Future plans |
+| [Guides](guides/build.md) | How to build, run and test | Version pins |
 | [Integrations](integrations/openusd-plugins.md) | How plugins and renderers connect | Shared contracts |
 | [Roadmap](roadmap/current.md) | Unfinished work, exit criteria, open decisions | Completed work |
 
-Add `guides/`, `proposals/` and `releases/` when they have a first page: a guide when there is something to build or run, a proposal when a design needs comparison before adoption, and a release page at the first release.
+Add `proposals/` and `releases/` when they have a first page: a proposal when a design needs comparison before adoption, and a release page at the first release.
 
 ## Status of the architecture pages
 
-All architecture pages currently describe **intended design**. When part of a design is implemented and tested, mark that section as implemented, link its code and tests, and update the [support matrix](reference/support-matrix.md) in the same change.
+Architecture pages describe **intended design**, except for sections marked as implemented. When part of a design is implemented and tested, mark that section as implemented, link its code and tests, and update the [support matrix](reference/support-matrix.md) in the same change.
 
 ## Update the owner
 
@@ -58,6 +59,10 @@ All architecture pages currently describe **intended design**. When part of a de
 ### Reference
 
 [Support matrix](reference/support-matrix.md) · [Dependencies](reference/dependencies.md)
+
+### Guides
+
+[Build and run](guides/build.md)
 
 ### Integrations
 
