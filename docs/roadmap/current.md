@@ -8,10 +8,9 @@ The design is in [GPU presentation](../architecture/gpu-presentation.md). Later 
 
 The build, the SDKs, and a [USD scene in a window](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window), which standard Hydra renders with Storm or [Merlin](../integrations/openusd-plugins.md#hydra-merlin) on the shared `HgiVulkan` device, are done. So is presenting through GPU copy, with the path and the waits [reported in the application](../architecture/gpu-presentation.md#what-the-status-bar-reports).
 
-1. Decide whether resize may keep waiting for the device to become idle.
-2. Compare with usdview, following the [methodology](../performance/methodology.md).
+1. Compare with usdview, following the [methodology](../performance/methodology.md).
 
-The standard Hydra path is kept throughout. M0 uses GPU copy on the device that HgiVulkan creates, and [does not adopt direct sharing](../architecture/gpu-presentation.md#decision-no-direct-sharing-in-m0).
+The standard Hydra path is kept throughout. M0 uses GPU copy on the device that HgiVulkan creates, and [does not adopt direct sharing](../architecture/gpu-presentation.md#decision-no-direct-sharing-in-m0). Resize [keeps waiting](../architecture/gpu-presentation.md#decision-resize-keeps-waiting-for-an-idle-device) for the device to become idle.
 
 ## Exit criteria
 
