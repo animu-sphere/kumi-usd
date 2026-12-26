@@ -15,7 +15,7 @@ KumiUSD opens a USD stage from the command line and shows it, rendered by Storm 
 
 | Configuration | Status | Notes |
 | --- | --- | --- |
-| Windows x64, Vulkan | Validated for one window with a USD scene | Provisional first target. See [below](#window-with-a-usd-scene) |
+| Windows x64, Vulkan | Validated for one window with a USD scene | First target. See [below](#window-with-a-usd-scene) |
 | macOS, Metal | Unvalidated | Considered later |
 | Linux, Vulkan | Unvalidated | Considered later |
 
@@ -42,7 +42,7 @@ Not exercised: production or large scenes, textures, transparency, the stage's o
 | --- | --- |
 | Standard Hydra | Validated with Storm and Merlin for color, in the configuration above. Its image reaches the UI by a copy on the GPU, which the application [reports](../architecture/gpu-presentation.md#what-the-status-bar-reports) with its waits. With Merlin, the test confirms by Merlin's counters that its own bridge also copies on the GPU only |
 | CPU fallback | Unvalidated |
-| Native GPU copy | Unvalidated. Merlin is used only through standard Hydra |
+| Native GPU copy | Unvalidated and not implemented. KumiUSD [uses standard Hydra only](../architecture/gpu-presentation.md#decision-standard-hydra-only) |
 | Direct shared resource | Unvalidated and not implemented. M0 [does not adopt it](../architecture/gpu-presentation.md#decision-no-direct-sharing-in-m0) |
 | External interop | Unvalidated |
 

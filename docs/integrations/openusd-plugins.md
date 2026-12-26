@@ -8,14 +8,14 @@ An adapter is added only when a plugin needs operations, diagnostics or runtime 
 
 ## First integrations
 
-Two candidates are planned first, because together they exercise the standard and native paths:
+Two candidates come first, because together they exercise a renderer and file formats through the standard contracts:
 
 - [`hydra-merlin`](https://github.com/animu-sphere/hydra-merlin) renders meshes and Gaussian splats in one scene, and has the [presentation bridges](../architecture/gpu-presentation.md#what-exists-upstream) KumiUSD needs to study.
 - [`usd-3dgs-plugins`](https://github.com/animu-sphere/usd-3dgs-plugins) opens PLY, SPZ, SOG and `.splat` files as USD layers containing the standard `ParticleField3DGaussianSplat`.
 
 ## Hydra Merlin
 
-Merlin is loaded as an ordinary plugin, through `PlugRegistry` and standard Hydra. KumiUSD does not link it. [Build and run](../guides/build.md#merlin) describes the setup, and the [support matrix](../reference/support-matrix.md) what was exercised.
+Merlin is loaded as an ordinary plugin, through `PlugRegistry` and standard Hydra. KumiUSD does not link it or use its native API ([decision](../architecture/gpu-presentation.md#decision-standard-hydra-only)). [Build and run](../guides/build.md#merlin) describes the setup, and the [support matrix](../reference/support-matrix.md) what was exercised.
 
 KumiUSD sets Merlin's `merlin:toneMapping` to `none`, because its viewport expects linear color. Merlin's color output has 8 bits per channel and is linear, so dark tones have fewer steps than with Storm.
 
