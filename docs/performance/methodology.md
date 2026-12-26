@@ -1,6 +1,6 @@
 # Performance methodology
 
-No performance advantage is claimed today. Numeric targets, such as "N times faster", are set only after [baselines](baselines.md) exist.
+Performance claims go no further than the recorded [baselines](baselines.md). No numeric targets, such as "N times faster", have been set.
 
 ## Keep conditions equal
 

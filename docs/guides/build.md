@@ -12,7 +12,11 @@ KumiUSD builds on Windows x64 only. The exact versions and pins are in [dependen
 
 ## Steps
 
-Open an x64 developer prompt that selects the v143 toolset, for example with `vcvars64.bat -vcvars_ver=14.40`, and make sure `VULKAN_SDK` names version 1.4.350.0. Then:
+Open an x64 developer prompt that selects the v143 toolset, for example with `vcvars64.bat -vcvars_ver=14.40`, and make sure `VULKAN_SDK` names version 1.4.350.0.
+
+If Visual Studio is not in English, also run `chcp 65001` in the prompt before building. Otherwise the compiler can print its list of included headers in an encoding that Ninja does not recognize. Nothing reports this, but a later change to a header then does not rebuild the files that include it, and the program can crash. If you built without it, delete `build/windows-release` once.
+
+Then:
 
 ```powershell
 tools/setup-openusd.ps1                        # Once. Fetches OpenUSD into .ost/, apart from other runtimes.
@@ -50,6 +54,16 @@ ctest --preset windows-release
 ```
 
 `native.storm_scene_window` and `native.merlin_scene_window` open a window, so they need a desktop session, a Vulkan 1.3 device and the Khronos validation layer. They fail, rather than skip, when validation is not active. The Merlin test is listed as disabled if Merlin was not installed when CMake configured.
+
+## usdview comparison
+
+With Merlin installed and the build finished, run this with the Python listed above, and leave the desktop alone for about ten minutes:
+
+```powershell
+python benchmarks/usdview_comparison/run.py <empty directory>   # Add --quick to try the setup first.
+```
+
+It measures usdview and KumiUSD in turn, and prints the tables. `kumi-usd --benchmark <output.json>` is the part that measures KumiUSD; start `kumi-usd` without arguments to see its options. Record results in the [baselines](../performance/baselines.md).
 
 ## Format
 

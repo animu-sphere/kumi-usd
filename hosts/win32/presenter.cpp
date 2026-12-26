@@ -63,7 +63,7 @@ void transition(VkCommandBuffer commands, VkImage image, VkImageLayout from, VkI
 } // namespace
 
 Presenter::Presenter(const VulkanDevice& device, HWND window, const std::filesystem::path& shaders,
-                     kumihimo::GlyphRasterizer& rasterizer)
+                     kumihimo::GlyphRasterizer& rasterizer, bool vsync)
     : device_(device), window_(window), glyph_cache_(rasterizer) {
     try {
         VkWin32SurfaceCreateInfoKHR surface{VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR};
@@ -86,6 +86,16 @@ Presenter::Presenter(const VulkanDevice& device, HWND window, const std::filesys
         });
         if (found == formats.end()) throw std::runtime_error("The window has no BGRA8 sRGB surface format");
         format_ = *found;
+        if (!vsync) {
+            require(vkGetPhysicalDeviceSurfacePresentModesKHR(device_.physical_device, surface_, &count, nullptr),
+                    "query present modes");
+            std::vector<VkPresentModeKHR> modes(count);
+            require(vkGetPhysicalDeviceSurfacePresentModesKHR(device_.physical_device, surface_, &count, modes.data()),
+                    "query present modes");
+            present_mode_ = VK_PRESENT_MODE_IMMEDIATE_KHR;
+            if (std::find(modes.begin(), modes.end(), present_mode_) == modes.end())
+                throw std::runtime_error("The window cannot present without vsync");
+        }
         create_render_pass();
 
         VkSamplerCreateInfo sampler{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
@@ -258,7 +268,7 @@ bool Presenter::create_swapchain() {
     info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
     info.preTransform = capabilities.currentTransform;
     info.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
-    info.presentMode = VK_PRESENT_MODE_FIFO_KHR;
+    info.presentMode = present_mode_;
     info.clipped = VK_TRUE;
     info.oldSwapchain = swapchain_;
     VkSwapchainKHR replacement;
