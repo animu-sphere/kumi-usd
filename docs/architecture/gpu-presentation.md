@@ -75,7 +75,7 @@ This is the part of the design that exists. It uses the chosen option above: Ope
 - The copy also turns the image upright, because HgiVulkan [renders upside down on purpose](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hgiVulkan/graphicsCmds.cpp), and stores linear color as 8-bit sRGB. Hydra's own color correction is off. The image is opaque to the UI.
 - Hgi queues its submissions. The copy flushes them, so rendering and the copy reach the shared queue before the UI pass of the same frame. All submissions come from the main thread.
 - Two frames are in flight. A slot, and the viewport image that belongs to it, is reused only after the slot's fence signals, which covers every consumer of that image.
-- Ordinary frames of KumiUSD itself wait for the slot's fence and the swapchain only. Merlin also waits on the CPU for its own rendering to complete in each frame. **Recreating the swapchain waits for the device to become idle.**
+- Ordinary frames of KumiUSD itself wait for the slot's fence and the swapchain only. Merlin also waits on the CPU for its own rendering to complete in each frame. Recreating the swapchain waits for the device to become idle, which [stays](#decision-resize-keeps-waiting-for-an-idle-device).
 - KumiUSD reads nothing back and uploads no image, except when a capture is requested. Merlin reports its transfer mode, fallback reason and counters through Hydra's render statistics, which `SceneRenderer::statistics()` returns. KumiUSD counts its own copies and their bytes.
 - With Merlin, color is copied twice on the GPU: by Merlin into a texture of the Hgi, then by KumiUSD into the slot's image. Merlin also copies depth, prim ID and instance ID in every frame, which nothing reads yet: OpenUSD 26.08 [adds them](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdx/taskControllerSceneIndex.cpp) for every renderer except Storm. That makes four copies of 4 bytes per pixel in Merlin and one in KumiUSD. They [stay for now](#decision-the-extra-copies-stay).
 - The window draws only when something changed, the stage's time advances or the renderer has not converged, and nothing while minimized. Each drawn frame renders the scene again, even if only the UI changed.
@@ -124,6 +124,25 @@ Direct sharing works in principle, but no public interface offers it for a USD s
 **The saving is bounded.** It would remove two copies of color. KumiUSD's own took a median of about 0.7 ms of GPU time at 3840×2160 and 0.2 to 0.3 ms at 1280×720, over 420 frames in each of two runs with Storm and with Merlin. The GPU was at a low clock because the window was limited by vsync, so these are high estimates; at 60 Hz a frame has 16.7 ms. Merlin's copy was not measured. Depth and ID copies would remain. This is not a [baseline](../performance/baselines.md).
 
 Reconsider this if a baseline shows that the color copies limit a real workload. The first step would then be to ask Merlin for a way to lend its color image through its Hydra plugin. Not tried: Gaussian splats, whose targets go through other layouts, and other AOVs, GPUs and drivers.
+
+### Decision: resize keeps waiting for an idle device
+
+`Presenter` waits for the device to become idle when it recreates the swapchain, and only then. This stays, because the wait costs almost nothing here and the device KumiUSD borrows offers no sound replacement.
+
+**There is no sound replacement.** The old swapchain's images and semaphores may go only when presentation has finished with them, and a frame's fence does not cover that. `VK_KHR_swapchain_maintenance1` and its EXT predecessor add a fence that does, but OpenUSD 26.08's HgiVulkan [does not enable them](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hgiVulkan/device.cpp) and takes no extensions from the host. Destroying the old swapchain a few frames later is only a guess that presentation is over.
+
+**The wait costs almost nothing.** An experiment that is not part of the repository changed the window's size in every frame, and compared the wait with destroying the old swapchain some frames later. Medians in milliseconds, over 75 frames each, with the frame drawn while Windows handles the size change, as when the edge is dragged:
+
+| Scene and renderer | Whole step, waiting | Whole step, destroying later | The wait itself |
+| --- | --- | --- | --- |
+| Fixture, Storm | 16.67 | 16.69 | 0.01 |
+| Fixture, Merlin | 16.68 | 16.65 | 0.02 |
+| Heavy, Storm | 45.60 | 45.68 | 0.02 |
+| Heavy, Merlin | 38.85 | 38.87 | 0.02 |
+
+The heavy scene has 4608 instances of a mesh with 9216 quads, and takes over 30 ms of GPU time. With Storm, about 40 ms of each step passed inside the call that resizes the window, before KumiUSD drew, with either method. So the GPU was already idle when KumiUSD waited. Merlin waits for its own rendering in each frame, with the same effect. Creating the swapchain took about 1 ms.
+
+This holds for one NVIDIA GPU and driver on Windows, one window, and sizes set by the program rather than by dragging. Reconsider it if the status bar shows a noticeable idle wait on another configuration, or when several windows share the device, because resizing one would then make the others wait.
 
 **Costs found so far**
 
