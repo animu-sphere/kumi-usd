@@ -2,18 +2,58 @@
 #pragma warning(push, 0)
 #include <pxr/base/tf/errorMark.h>
 #include <pxr/usd/pcp/errors.h>
+#include <pxr/usd/sdf/changeBlock.h>
+#include <pxr/usd/sdf/fileFormat.h>
+#include <pxr/usd/sdf/layer.h>
 #pragma warning(pop)
+#include <algorithm>
+#include <set>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
 namespace kumiusd::usd {
 
+namespace {
+
+// Reads a layer whose file has changed. False if that fails, which leaves the layer as it was. SdfLayer::Reload() does
+// not tell a failure from a file that did not change.
+bool read_again(const SdfLayerHandle& layer) {
+    return layer->IsAnonymous() || SdfLayer::ReloadLayers({layer}); // Without a file, it would lose its content.
+}
+
+} // namespace
+
 std::unique_ptr<OpenedStage> OpenedStage::open(const std::string& path, std::vector<Diagnostic>& diagnostics) {
     TfErrorMark errors;
+    const auto take_errors = [&](Diagnostic::Severity severity) {
+        for (const auto& error : errors) diagnostics.push_back({severity, error.GetCommentary()});
+        errors.Clear(); // The caller has them now.
+    };
+    // OpenUSD would open a layer that is still loaded even if its file is gone or broken, so read that one first.
+    if (const auto loaded = SdfLayer::Find(path); loaded && !read_again(loaded)) {
+        take_errors(Diagnostic::Severity::error);
+        diagnostics.push_back({Diagnostic::Severity::error, "Cannot read the layer " + path + " again"});
+        return nullptr;
+    }
     auto stage = UsdStage::Open(path);
-    for (const auto& error : errors) diagnostics.push_back({Diagnostic::Severity::error, error.GetCommentary()});
-    errors.Clear(); // The caller has them now.
+    take_errors(Diagnostic::Severity::error);
     if (!stage) return nullptr;
+
+    // Then the other layers. A layer that changed can bring in more that were loaded before.
+    std::set<SdfLayerHandle> read;
+    for (bool more = true; more;) {
+        more = false;
+        const SdfChangeBlock block; // The stage follows after each round.
+        for (const auto& layer : stage->GetUsedLayers()) {
+            if (!read.insert(layer).second) continue;
+            more = true;
+            if (!read_again(layer))
+                diagnostics.push_back(
+                    {Diagnostic::Severity::warning,
+                     "Cannot read the layer " + layer->GetIdentifier() + " again, so its former content is used"});
+        }
+    }
+    take_errors(Diagnostic::Severity::warning);
     for (const auto& error : stage->GetCompositionErrors())
         diagnostics.push_back({Diagnostic::Severity::warning, error->ToString()});
     return std::make_unique<OpenedStage>(std::move(stage));
@@ -24,5 +64,12 @@ OpenedStage::OpenedStage(UsdStageRefPtr stage)
       notice_(TfNotice::Register(TfCreateWeakPtr(this), &OpenedStage::on_changed, UsdStageWeakPtr(stage_))) {}
 
 OpenedStage::~OpenedStage() { TfNotice::Revoke(notice_); }
+
+std::vector<std::string> stage_extensions() {
+    const auto all = SdfFileFormat::FindAllFileFormatExtensions();
+    std::vector<std::string> result(all.begin(), all.end());
+    std::ranges::stable_partition(result, [](const auto& extension) { return extension.starts_with("usd"); });
+    return result;
+}
 
 } // namespace kumiusd::usd

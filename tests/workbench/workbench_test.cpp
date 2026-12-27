@@ -10,9 +10,13 @@
 #include <pxr/usd/usdGeom/camera.h>
 #pragma warning(pop)
 #include <array>
+#include <chrono>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <limits>
+#include <random>
 #include <source_location>
 #include <stdexcept>
 
@@ -56,6 +60,7 @@ const SdfPath object("/World/Object"), ground("/World/Ground");
 
 void declares_commands() {
     check(id(OpenStage{}) == "stage.open" && kind(OpenStage{}) == Kind::external_access);
+    check(id(ReopenStage{}) == "stage.reopen" && kind(ReopenStage{}) == Kind::external_access);
     check(id(SelectPrims{}) == "selection.set" && kind(SelectPrims{}) == Kind::view_state);
     check(id(ExpandPrim{}) == "prims.expand" && kind(ExpandPrim{}) == Kind::view_state);
     check(id(SearchPrims{}) == "prims.search" && kind(SearchPrims{}) == Kind::view_state);
@@ -94,6 +99,134 @@ void opens(const std::string& fixture) {
     check(workbench.stage() != stage && workbench.revision() == 2);
     check(workbench.selection().empty() && workbench.time() == 0 && !workbench.playing());
     check_refused(workbench, {SelectPrims{{object}}, 1});
+}
+
+// The prim tree as text: one name for each row, indented by depth, with + or - before a collapsed or expanded branch.
+std::string tree(const Workbench& workbench) {
+    std::string result;
+    for (const auto& row : workbench.prim_rows()->rows)
+        result += std::string(row.depth - 1, ' ') +
+                  (!row.branch    ? ""
+                   : row.expanded ? "-"
+                                  : "+") +
+                  row.path.GetName() + (row.active ? "" : "!") + "\n";
+    return result;
+}
+
+// A directory for stages that change on disk.
+struct Files {
+    Files()
+        : directory(std::filesystem::temp_directory_path() /
+                    ("kumi-usd-workbench-" + std::to_string(std::random_device{}()))) {
+        std::filesystem::create_directory(directory);
+    }
+    ~Files() {
+        std::error_code ignored;
+        std::filesystem::remove_all(directory, ignored);
+    }
+    Files(const Files&) = delete;
+    Files& operator=(const Files&) = delete;
+    std::string path(const char* name) const { return (directory / name).generic_string(); }
+    void write(const char* name, const std::string& text) const {
+        std::ofstream(path(name), std::ios::binary) << "#usda 1.0\n" << text;
+        // OpenUSD compares modification times in whole seconds on Windows.
+        std::filesystem::last_write_time(path(name), time += std::chrono::seconds(2));
+    }
+    std::filesystem::path directory;
+    mutable std::filesystem::file_time_type time = std::filesystem::file_time_type::clock::now();
+};
+
+void reopens() {
+    const Files files;
+    const SdfPath kept("/Root/Kept"), dropped("/Root/Dropped"), camera("/Camera");
+    const std::string root = "def Camera \"Camera\" {}\ndef \"Root\" (references = @./part.usda@</Part>) {}\n";
+    files.write("root.usda", root);
+    files.write("part.usda", "def \"Part\" {\ndef Cube \"Kept\" {\ndouble size = 1\n}\n def \"Dropped\" {}\n}\n");
+    Workbench workbench;
+    check_refused(workbench, {ReopenStage{}});
+    check_succeeds(workbench, {OpenStage{files.path("root.usda"), camera}});
+    check_succeeds(workbench, {SelectPrims{{kept, dropped}}});
+    check_succeeds(workbench, {SetTime{7}});
+    check_succeeds(workbench, {SetPlaying{true}});
+    const auto size = [&] {
+        double value = 0;
+        workbench.stage()->GetPrimAtPath(kept).GetAttribute(TfToken("size")).Get(&value);
+        return value;
+    };
+
+    // Everything stays, except what is not on disk.
+    const auto first = workbench.stage();
+    first->SetEditTarget(first->GetSessionLayer());
+    first->DefinePrim(SdfPath("/Unsaved"));
+    check_succeeds(workbench, {ReopenStage{}});
+    check(workbench.stage() != first && workbench.revision() == 3 &&
+          !workbench.stage()->GetPrimAtPath(SdfPath("/Unsaved")));
+    check(workbench.selection() == SdfPathVector{kept, dropped} && workbench.time() == 7 && workbench.playing());
+    check(workbench.scene_camera() == camera && workbench.take_diagnostics().empty() && size() == 1);
+    check(tree(workbench) == "Camera\n-Root\n Kept\n Dropped\n");
+
+    // A layer that the root layer refers to has changed. The selection loses a prim, and says so.
+    files.write("part.usda", "def \"Part\" {\ndef Cube \"Kept\" {\ndouble size = 25\n}\n def \"New\" {}\n}\n");
+    check(size() == 1);
+    check_succeeds(workbench, {ReopenStage{}});
+    check(size() == 25 && workbench.selection() == SdfPathVector{kept} && workbench.take_diagnostics().size() == 1);
+    check(tree(workbench) == "Camera\n-Root\n Kept\n New\n" && workbench.revision() == 4);
+    workbench.settle();
+    check(workbench.revision() == 4);
+
+    // The free camera stays where it is, although a prim's camera is gone.
+    files.write("root.usda", "def \"Root\" (references = @./part.usda@</Part>) {}\n");
+    check_succeeds(workbench, {OrbitCamera{30, 10}});
+    const auto view = workbench.camera().GetTransform();
+    check_succeeds(workbench, {ReopenStage{}});
+    check(workbench.scene_camera().IsEmpty() && workbench.camera().GetTransform() == view);
+    check(tree(workbench) == "-Root\n Kept\n New\n");
+    files.write("root.usda", root);
+    check_succeeds(workbench, {OpenStage{files.path("root.usda"), camera}});
+    files.write("root.usda", "def \"Root\" (references = @./part.usda@</Part>) {}\n");
+    check_succeeds(workbench, {ReopenStage{}});
+    check(workbench.scene_camera().IsEmpty() && workbench.take_diagnostics().size() == 1);
+
+    // Opening the same path also reads the files again, but starts anew.
+    files.write("part.usda", "def \"Part\" {\ndef Cube \"Kept\" {\ndouble size = 125\n}\n\n}\n");
+    check_succeeds(workbench, {SelectPrims{{kept}}});
+    check_succeeds(workbench, {OpenStage{files.path("root.usda")}});
+    check(size() == 125 && workbench.selection().empty());
+
+    // A layer that is gone gives a warning, one that is broken or missing at the root a failure without any change.
+    std::filesystem::remove(files.path("part.usda"));
+    auto result = workbench.execute({ReopenStage{}});
+    check(result.outcome == Outcome::succeeded && !result.diagnostics.empty());
+    for (const auto& diagnostic : result.diagnostics) check(diagnostic.severity == Diagnostic::Severity::warning);
+    files.write("part.usda", "def \"Part\" {\ndef Cube \"Kept\" {\ndouble size = 5\n}\n\n}\n");
+    check(workbench.execute({ReopenStage{}}).diagnostics.empty() && size() == 5);
+    // Also one that only now is referred to, but was loaded before.
+    const auto other = SdfLayer::FindOrOpen((files.write("other.usda", "def \"Part\" {}\n"), files.path("other.usda")));
+    files.write("other.usda", "def \"Part\" {\ndef \"Late\" {}\n}\n");
+    files.write("part.usda",
+                "(\nsubLayers = [@./other.usda@]\n)\ndef \"Part\" {\ndef Cube \"Kept\" {\ndouble size = 5\n}\n}\n");
+    check_succeeds(workbench, {ReopenStage{}});
+    check(other && workbench.stage()->GetPrimAtPath(SdfPath("/Root/Late")) && size() == 5);
+    check_succeeds(workbench, {SelectPrims{{kept}}});
+    const auto stays = [&](const auto& command) {
+        const auto stage = workbench.stage();
+        const auto revision = workbench.revision();
+        const auto failed = workbench.execute({command});
+        check(failed.outcome == Outcome::failed && failed.diagnostics.size() >= 2 && failed.revision == revision);
+        check(workbench.stage() == stage && workbench.selection() == SdfPathVector{kept} && size() == 5);
+        check(TfErrorMark().IsClean());
+    };
+    files.write("root.usda", "def \"Root\" {");
+    stays(ReopenStage{});
+    stays(OpenStage{files.path("root.usda")});
+    std::filesystem::remove(files.path("root.usda"));
+    stays(ReopenStage{});
+    files.write("root.usda", root);
+    check_succeeds(workbench, {ReopenStage{}});
+    check(size() == 5 && workbench.stage()->GetPrimAtPath(camera));
+
+    const auto extensions = kumiusd::usd::stage_extensions();
+    check(extensions.size() >= 4 && extensions[0] == "usd" && extensions[1] == "usda");
 }
 
 void reports_composition_errors() {
@@ -153,18 +286,6 @@ void follows_changes(const std::string& fixture) {
     stage->DefinePrim(SdfPath("/World/Late"));
     workbench.settle();
     check(workbench.revision() == 5);
-}
-
-// The prim tree as text: one name for each row, indented by depth, with + or - before a collapsed or expanded branch.
-std::string tree(const Workbench& workbench) {
-    std::string result;
-    for (const auto& row : workbench.prim_rows()->rows)
-        result += std::string(row.depth - 1, ' ') +
-                  (!row.branch    ? ""
-                   : row.expanded ? "-"
-                                  : "+") +
-                  row.path.GetName() + (row.active ? "" : "!") + "\n";
-    return result;
 }
 
 void browses(const std::string& fixture) {
@@ -548,7 +669,7 @@ void looks_through_scene_cameras(const std::string& fixture) {
     for (const char* wrong : {"/Nothing", "/World"}) {
         const auto failed = workbench.execute({OpenStage{fixture, SdfPath(wrong)}});
         check(failed.outcome == Outcome::failed && !workbench.stage());
-        check(failed.diagnostics.back().message.find(wrong) != std::string::npos);
+        check(failed.diagnostics.front().message.find(wrong) != std::string::npos);
     }
     check_succeeds(workbench, {OpenStage{fixture, camera}});
     check(workbench.scene_camera() == camera && close(eye(workbench), {0, 0, 10}));
@@ -627,6 +748,7 @@ int main(int argc, char** argv) {
         if (argc != 2) throw std::runtime_error("Usage: workbench_test <tests/fixtures/flat_shapes.usda>");
         declares_commands();
         opens(argv[1]);
+        reopens();
         reports_composition_errors();
         selects(argv[1]);
         follows_changes(argv[1]);

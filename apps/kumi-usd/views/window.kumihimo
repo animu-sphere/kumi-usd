@@ -11,6 +11,10 @@ view Window {
     input gpu: string
     // Follows the workbench. The application turns a change by the user into a command.
     binding playing: bool
+    // What went wrong last; empty if nothing did.
+    input message: string
+    command stage.open
+    command stage.reopen
     command camera.frame
     command camera.reset
     binding prims_width: float
@@ -25,6 +29,16 @@ view Window {
             padding: 8
             gap: 16
             Text { id: title  text: "KumiUSD" }
+            Button {
+                id: "open-stage"
+                label: "Open..."
+                on activate: stage.open
+            }
+            Button {
+                id: "reopen-stage"
+                label: "Reopen"
+                on activate: stage.reopen
+            }
             Checkbox {
                 id: animate
                 label: "Animate"
@@ -79,6 +93,9 @@ view Window {
             id: status
             padding: 8
             gap: 4
+            if message != "" {
+                Text { id: "status-message"  text: message  color: #FFB4A8 }
+            }
             Text { id: "status-path"  text: path }
             Text { id: "status-cpu"  text: cpu }
             Text { id: "status-gpu"  text: gpu }

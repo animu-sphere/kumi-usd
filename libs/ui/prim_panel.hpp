@@ -26,7 +26,8 @@ public:
     kumihimo::authoring::Element compose() const;
     // Shows the workbench's current state. False if the panel already did.
     bool show(const workbench::Workbench&);
-    // Give it every event before the runtime, which does not tell a command which modifiers were held.
+    // Give it every event before the runtime, which does not tell a command which modifiers were held:
+    // kumihimo#653.
     void observe(const kumihimo::InputEvent&);
 
 private:

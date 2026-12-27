@@ -6,10 +6,9 @@ M1 is read-only: nothing in it authors to a layer. Later milestones are in the [
 
 ## Order of work
 
-The [stage session](../architecture/stage-session.md#implemented-one-session), its [commands](../architecture/commands.md#implemented-commands), the [prim tree](../architecture/stage-session.md#implemented-prim-tree), the [inspector](../architecture/stage-session.md#implemented-properties) and the [camera](../architecture/stage-session.md#implemented-camera) are done. What remains builds on them, in this order:
+The [stage session](../architecture/stage-session.md#implemented-one-session), its [commands](../architecture/commands.md#implemented-commands), the [prim tree](../architecture/stage-session.md#implemented-prim-tree), the [inspector](../architecture/stage-session.md#implemented-properties), the [camera](../architecture/stage-session.md#implemented-camera), and [opening and reopening](../architecture/stage-session.md#implemented-opening-and-reopening) are done. What remains builds on them:
 
-1. **Open and reopen.** Open another stage from a file dialog, and reopen the current one from disk, while the window stays open. This replaces the renderer's stage. OpenUSD reuses layers that are still loaded, so reopening must reload them.
-2. **The whole workflow.** One scenario test that opens, searches, selects, inspects and frames, and the first statuses in the [parity table](../requirements/usdview-parity.md).
+1. **The whole workflow.** One scenario test that opens, searches, selects, inspects and frames, and the first statuses in the [parity table](../requirements/usdview-parity.md).
 
 ## Exit criteria
 

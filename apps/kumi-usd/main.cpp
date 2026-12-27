@@ -8,6 +8,7 @@
 #include <ui/dispatch.hpp>
 #include <ui/prim_panel.hpp>
 #include <ui/property_panel.hpp>
+#include <win32/file_dialog.hpp>
 #include <win32/presenter.hpp>
 #include <win32/window.hpp>
 #include <workbench/workbench.hpp>
@@ -16,6 +17,7 @@
 #include <kumihimo/style/widget_tokens.hpp>
 #include <kumihimo/ui/runtime.hpp>
 #pragma warning(push, 0)
+#include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/prim.h>
 #pragma warning(pop)
 #include <algorithm>
@@ -24,7 +26,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iomanip>
 #include <iostream>
 #include <iterator>
@@ -70,6 +74,23 @@ std::string utf8(const wchar_t* text) {
     return result;
 }
 
+std::filesystem::path path_of(const std::string& utf8) {
+    return std::filesystem::path(std::u8string(utf8.begin(), utf8.end()));
+}
+
+// One line that says what went wrong. Empty if nothing did. The console gets every diagnostic in full.
+std::string summarize(const std::vector<usd::Diagnostic>& diagnostics) {
+    if (diagnostics.empty()) return {};
+    // A failure ends with what could not be done, after the reasons.
+    const bool failed = diagnostics.back().severity == usd::Diagnostic::Severity::error;
+    const auto& first = failed ? diagnostics.back() : diagnostics.front();
+    auto text = workbench::one_line(first.message);
+    if (diagnostics.size() > 1)
+        text += failed ? ": " + workbench::one_line(diagnostics.front().message)
+                       : " (and " + std::to_string(diagnostics.size() - 1) + " more on the console)";
+    return text;
+}
+
 struct Options {
     std::string stage;
     pxr::SdfPath camera; // Empty for a free camera that frames the stage.
@@ -104,7 +125,8 @@ public:
         : workbench(open_workbench(options.stage, options.camera)), window(L"KumiUSD", 1280, 720),
           device{hgi.instance(), hgi.physical_device(), hgi.device(), hgi.graphics_queue(),
                  hgi.graphics_queue_family()},
-          renderer(options.renderer.GetString()), viewport(hgi, device, workbench.stage(), options.renderer),
+          renderer(options.renderer.GetString()), rendered(workbench.stage()),
+          viewport(hgi, device, rendered, options.renderer),
           presenter(device, window.handle(), executable_directory() / "shaders", fonts, options.vsync) {
         kumihimo::set_font_roles(theme, take(kumihimo::default_fonts::register_default_fonts(fonts)));
         runtime.emplace(authoring::RuntimeOptions{.viewport = {1280, 720}, // Resized by frame().
@@ -116,6 +138,7 @@ public:
             if (value != workbench.playing()) requested.push_back(workbench::SetPlaying{value});
         });
         caption = runtime->state("caption", std::string());
+        message = runtime->state("message", std::string());
         status.emplace(Status{runtime->state("status-path", std::string("Path: not measured yet")),
                               runtime->state("status-cpu", std::string("CPU ms: not measured yet")),
                               runtime->state("status-gpu", std::string("GPU ms: not measured yet"))});
@@ -131,9 +154,14 @@ public:
             view.command(id, take(runtime->command(authoring::Command(id, label).run(
                                  [this, command](authoring::Change&) { requested.push_back(command); }))));
         };
+        view.command(
+            "stage.open",
+            take(runtime->command(
+                authoring::Command("stage.open", "Open stage").run([this](authoring::Change&) { choosing = true; }))));
+        button("stage.reopen", "Reopen stage", workbench::ReopenStage{});
         button("camera.frame", "Frame selection", workbench::FrameSelection{});
         button("camera.reset", "Reset view", workbench::ResetCamera{});
-        view.value("caption", *caption);
+        view.value("caption", *caption).value("message", *message);
         view.value("path", (*status)[0]).value("cpu", (*status)[1]).value("gpu", (*status)[2]);
         view.element("prims", [this] { return prims->compose(); });
         view.element("properties", [this] { return properties->compose(); });
@@ -143,6 +171,7 @@ public:
         prims->show(workbench);
         properties->show(workbench);
         window.redraw = [this] { frame(); };
+        show_title();
     }
 
     void dispatch_input() {
@@ -154,14 +183,46 @@ public:
             for (const auto& problem : update.diagnostics) std::cerr << problem.message << '\n';
             execute_requested(); // Before the next event, which may depend on the new state.
         }
+        if (std::exchange(choosing, false)) {
+            blocked = true;
+            if (const auto path = choose_stage()) {
+                const auto name = path->u8string();
+                requested.push_back(workbench::OpenStage{std::string(name.begin(), name.end())});
+                execute_requested();
+            }
+        }
+    }
+
+    // Lets the user choose a stage, starting beside the current one.
+    std::optional<std::filesystem::path> ask_for_stage() const {
+        return win32::choose_file(
+            window.handle(), L"Stages", usd::stage_extensions(),
+            path_of(workbench.stage()->GetRootLayer()->GetRealPath()).parent_path().make_preferred());
+    }
+
+    void show_title() {
+        window.set_title(path_of(workbench.stage()->GetRootLayer()->GetDisplayName()).wstring() + L" - KumiUSD");
+    }
+
+    // Prints diagnostics, and shows them until the next command.
+    void show_diagnostics(const std::vector<usd::Diagnostic>& diagnostics) {
+        for (const auto& diagnostic : diagnostics) std::cerr << diagnostic.message << '\n';
+        const auto text = summarize(diagnostics);
+        if (message->read() == text) return;
+        take(runtime->update([&](authoring::Change& change) { change.set(*message, text); }));
+        changed = true;
     }
 
     // Executes the commands that the UI requested, and shows the resulting state.
     void execute_requested() {
         const bool any = !requested.empty();
         for (auto& command : std::exchange(requested, {})) {
-            for (const auto& diagnostic : workbench.execute({std::move(command)}).diagnostics)
-                std::cerr << diagnostic.message << '\n';
+            const bool opens = workbench::kind(command) == workbench::Kind::external_access;
+            auto diagnostics = workbench.execute({std::move(command)}).diagnostics;
+            for (auto& diagnostic : workbench.take_diagnostics()) diagnostics.push_back(std::move(diagnostic));
+            show_diagnostics(diagnostics);
+            blocked |= opens;
+            if (opens) show_title();
             changed = true;
         }
         if (playing->read() != workbench.playing())
@@ -180,7 +241,7 @@ public:
         if (!workbench.animating() ||
             std::chrono::steady_clock::now() - properties_shown >= std::chrono::milliseconds(100))
             show_properties();
-        for (const auto& diagnostic : workbench.take_diagnostics()) std::cerr << diagnostic.message << '\n';
+        if (const auto diagnostics = workbench.take_diagnostics(); !diagnostics.empty()) show_diagnostics(diagnostics);
     }
 
     void show_properties() {
@@ -190,6 +251,12 @@ public:
 
     // Presents one frame. False when the window has no area to show it in.
     bool frame(win32::Capture* capture = nullptr) {
+        if (workbench.stage() != rendered) {
+            rendered = workbench.stage();
+            viewport.open(rendered);
+            renderer_frame = 0;
+            report.clear();
+        }
         const auto started = presenter.begin();
         if (!started) return false;
         // The render time belongs to the same frame as the timings: the last one in this slot.
@@ -239,7 +306,9 @@ public:
             dispatch_input();
             settle();
             const auto now = std::chrono::steady_clock::now();
-            if (moving) workbench.advance(std::chrono::duration<double>(now - last).count());
+            // The time does not catch up on a dialog or on the opening of a stage.
+            if (!std::exchange(blocked, false) && moving)
+                workbench.advance(std::chrono::duration<double>(now - last).count());
             last = now;
             changed |= window.take_exposed();
             // Seldom, because new text is a glyph upload, and only with a frame that is drawn anyway, so that the
@@ -259,7 +328,8 @@ public:
     win32::Window window;
     win32::VulkanDevice device;
     kumihimo::BuiltinFontShaper fonts;
-    std::string renderer; // Its plugin ID.
+    std::string renderer;         // Its plugin ID.
+    pxr::UsdStageRefPtr rendered; // What the viewport has. Follows the workbench's stage with the next frame.
     Viewport viewport;
     win32::Presenter presenter;
     kumihimo::Theme theme = kumihimo::dark_theme();
@@ -270,7 +340,11 @@ public:
     std::optional<ui::CameraInput> camera_input;
     std::chrono::steady_clock::time_point properties_shown;
     std::vector<workbench::Command> requested; // By the UI, not executed yet.
+    std::function<std::optional<std::filesystem::path>()> choose_stage = [this] { return ask_for_stage(); };
+    bool choosing = false; // The user asked to open a stage.
+    bool blocked = false;  // Something held up the main loop since the last frame.
     std::optional<kumihimo::Signal<std::string>> caption;
+    std::optional<kumihimo::Signal<std::string>> message; // What went wrong last.
     std::optional<Status> status;
     FrameReport report; // Of the frames since the status was last shown.
     std::array<std::optional<FrameReport::Render>, win32::Presenter::frames_in_flight> renders; // Each slot's last.
@@ -642,6 +716,66 @@ void check_stage_change(Application& app) {
     app.settle();
 }
 
+// The buttons open another stage and read it again from disk, with a new renderer, while frames are in flight.
+void check_opening(Application& app, const Options& options) {
+    // The fixture without its ground, and then with it.
+    const auto directory =
+        std::filesystem::temp_directory_path() / (L"kumi-usd-\u3042-" + std::to_wstring(GetCurrentProcessId()));
+    std::filesystem::create_directory(directory);
+    const auto path = directory / "other.usda";
+    const auto whole = read_file(path_of(options.stage));
+    auto part = whole;
+    const std::string ground = "def Mesh \"Ground\"";
+    part.replace(part.find(ground), ground.size(), "def Scope \"Ground\"");
+    const auto write = [&](const std::string& text) { std::ofstream(path, std::ios::binary) << text; };
+    write(part);
+
+    const auto press = [&](const char* button) {
+        click(app, button);
+        app.dispatch_input();
+        app.settle();
+        expect(app.frame(), "a frame presents after a button");
+    };
+    const auto original = app.workbench.stage();
+    const auto choose = std::exchange(app.choose_stage, [] { return std::nullopt; });
+    press("open-stage");
+    expect(app.workbench.stage() == original && app.message->read().empty(), "a cancelled dialog changes nothing");
+    app.choose_stage = [&] { return directory / "missing.usda"; };
+    press("open-stage");
+    expect(app.workbench.stage() == original && app.message->read().find("missing.usda") != std::string::npos,
+           "a failure is shown and keeps the stage");
+    app.choose_stage = [&] { return path; };
+    press("open-stage");
+    expect(app.workbench.stage() != original && app.rendered == app.workbench.stage() && app.message->read().empty(),
+           "the chosen stage opens");
+    expect(GetWindowTextLengthW(app.window.handle()) == int(std::wstring(L"other.usda - KumiUSD").size()),
+           "the title names the stage");
+    win32::Capture capture;
+    require(app.workbench,
+            workbench::OpenStage{app.workbench.stage()->GetRootLayer()->GetIdentifier(), pxr::SdfPath("/Camera")});
+    expect(app.frame(&capture), "the other stage presents");
+    expect(close(viewport_pixel(app, capture, 0.5, 0.9), encode_srgb(1, 0.3, 0.02)),
+           "without its ground, the stage shows what lies behind");
+
+    write(whole);
+    // OpenUSD compares modification times in whole seconds on Windows.
+    std::filesystem::last_write_time(path, std::filesystem::last_write_time(path) + std::chrono::seconds(2));
+    press("reopen-stage");
+    expect(app.message->read().empty() && app.workbench.scene_camera() == pxr::SdfPath("/Camera"),
+           "reopening keeps the camera");
+    check_frame(app, {1280, 720});
+    std::filesystem::remove_all(directory);
+    press("reopen-stage");
+    expect(!app.message->read().empty(), "a stage that is gone cannot be reopened");
+    check_frame(app, {1280, 720});
+
+    app.choose_stage = choose;
+    require(app.workbench, workbench::OpenStage{options.stage, pxr::SdfPath("/Camera")});
+    require(app.workbench, workbench::SetPlaying{true});
+    app.settle();
+    check_frame(app, {1280, 720});
+}
+
 // The free camera frames the fixture: its large ground is in the middle, and nothing is at the upper corners.
 void check_free_camera(Options options) {
     options.camera = {};
@@ -689,6 +823,7 @@ void smoke(Options options) {
         check_properties(app);
         check_camera(app);
         check_stage_change(app);
+        check_opening(app, options);
         check_frame(app, {1280, 720});
         expect_no_errors(app, "in steady frames");
         // A still scene converges, so that an idle window can sleep.
@@ -824,8 +959,7 @@ Options parse(const std::vector<std::string>& arguments) {
         } else if (argument == "--renderer" && !last) {
             options.renderer = pxr::TfToken(arguments[++i]);
         } else if (argument == "--benchmark" && !last) {
-            options.benchmark = std::filesystem::path(std::u8string(arguments[i + 1].begin(), arguments[i + 1].end()));
-            ++i;
+            options.benchmark = path_of(arguments[++i]);
         } else if (argument == "--viewport" && !last &&
                    sscanf_s(arguments[i + 1].c_str(), "%dx%d", &options.viewport_width, &options.viewport_height) ==
                        2 &&

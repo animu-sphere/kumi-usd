@@ -39,4 +39,7 @@ bool animated(const PropertyRows&);
 // The same rows at another time. Reads only the animated values.
 PropertyRows at_time(PropertyRows, const pxr::UsdStageRefPtr&, double time);
 
+// Makes one line of valid UTF-8 with at most 240 characters. Text from an asset can hold any bytes.
+std::string one_line(std::string_view);
+
 } // namespace kumiusd::workbench

@@ -9,7 +9,7 @@ This page is the answer to "what works now?". Plans are in the [roadmap](../road
 | Unvalidated | Intended or possible. Not implemented or tried; no claim is made |
 | Out of scope | Not planned |
 
-KumiUSD opens a USD stage from the command line and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play and stop the stage's time range, and it reports the presentation path, waits and GPU times. Prims can be browsed, searched by name and selected in a tree, and the properties of the selected prim are listed with their values at the current time. The camera can orbit, pan, zoom, frame the selection and return to the first view.
+KumiUSD opens a USD stage from the command line or a file dialog, or again from disk, and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play and stop the stage's time range, and it reports the presentation path, waits and GPU times. Prims can be browsed, searched by name and selected in a tree, and the properties of the selected prim are listed with their values at the current time. The camera can orbit, pan, zoom, frame the selection and return to the first view.
 
 ## Platforms
 
@@ -39,6 +39,12 @@ Not exercised: production or large scenes, textures, transparency, the stage's o
 ## Stage session and commands
 
 [One stage session](../architecture/stage-session.md#implemented-one-session) and [its commands](../architecture/commands.md#implemented-commands) are Validated by the test `workbench` on 2026-12-27, with the build and OS above and without a window, GPU or Kumihimo. The stages were the fixture and small layers in memory.
+
+## Opening and reopening
+
+[Opening another stage and reopening the current one](../architecture/stage-session.md#implemented-opening-and-reopening) are Validated by the test `workbench` without a window or GPU, and by the native tests above in the window, on 2026-12-27. Layers that changed, disappeared and broke, a layer that another stage had loaded, and a path with Japanese characters were exercised. The tests replace the file dialog. The dialog itself was tried once by a script: cancelling it, and choosing a valid and a broken file.
+
+Not exercised: production stages, layers other than `.usda`, value clips, asset resolvers other than the default, and files on a network.
 
 ## Prim tree
 
