@@ -15,7 +15,8 @@ class CameraInput {
 public:
     using Submit = std::function<void(workbench::Command)>;
 
-    // `viewport` is the ID of the control that shows the scene.
+    // `viewport` is the ID of the control that shows the scene. It, the boxes around it and the texts over it need
+    // `pointer_through`, so that the runtime claims only the input that belongs to a control.
     CameraInput(const kumihimo::authoring::Runtime& runtime, std::string viewport, Submit submit)
         : runtime_(runtime), viewport_(std::move(viewport)), submit_(std::move(submit)) {}
 
@@ -30,8 +31,6 @@ private:
         kumihimo::PointerButton button;
         kumihimo::Point last;
     };
-    // Whether the scene is at this point, and no control over it.
-    bool hits_scene(kumihimo::Point) const;
     void move(kumihimo::Point, const workbench::Workbench&);
 
     const kumihimo::authoring::Runtime& runtime_;

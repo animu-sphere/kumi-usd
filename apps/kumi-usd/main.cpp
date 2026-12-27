@@ -166,8 +166,6 @@ public:
         view.element("prims", [this] { return prims->compose(); });
         view.element("properties", [this] { return properties->compose(); });
         take(runtime->mount(view));
-        // Not needed once the styles of a placed view apply by themselves: kumihimo#649.
-        take(runtime->update([&](authoring::Change& change) { change.sheet(properties->sheet()); }));
         prims->show(workbench);
         properties->show(workbench);
         window.redraw = [this] { frame(); };
@@ -176,7 +174,6 @@ public:
 
     void dispatch_input() {
         for (const auto& event : window.take_input()) {
-            prims->observe(event);
             const auto update = ui::dispatch(*runtime, event);
             camera_input->handle(event, update, workbench);
             changed |= update.replaced;
@@ -676,7 +673,7 @@ void check_camera(Application& app) {
     check_frame(app, {1280, 720}, {-60 * unit, -20 * unit});
 
     const auto height = app.workbench.view_height(1);
-    auto at = from;
+    auto at = center(app, "caption"); // Which leaves its input to the scene.
     ClientToScreen(window, &at);
     SendMessageW(window, WM_MOUSEWHEEL, MAKEWPARAM(0, WHEEL_DELTA), MAKELPARAM(at.x, at.y));
     app.dispatch_input();

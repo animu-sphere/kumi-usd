@@ -110,21 +110,11 @@ bool PrimPanel::show(const workbench::Workbench& workbench) {
     return true;
 }
 
-void PrimPanel::observe(const kumihimo::InputEvent& event) {
-    std::visit(
-        [this](const auto& data) {
-            if constexpr (requires { data.modifiers; }) modifiers_ = data.modifiers;
-        },
-        event.data);
-}
-
 void PrimPanel::select(const authoring::Change& change) {
     const auto path = requested_prim(change);
     if (path.IsEmpty() || !rows_) return;
     const auto key = path.GetString();
-    const bool person =
-        change.source() == kumihimo::CommandSource::pointer || change.source() == kumihimo::CommandSource::keyboard;
-    const auto gesture = person ? kumihimo::selection_gesture(modifiers_) : kumihimo::SelectionGesture::replace;
+    const auto gesture = kumihimo::selection_gesture(change.modifiers());
     if (gesture == kumihimo::SelectionGesture::replace) {
         anchor_ = key;
         return submit_(workbench::SelectPrims{{path}});

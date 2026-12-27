@@ -48,8 +48,6 @@ PropertyPanel::PropertyPanel(authoring::Runtime& runtime, authoring::LoadedView 
 
 authoring::Element PropertyPanel::compose() const { return take(view_.compose(placed_)); }
 
-kumihimo::StyleSheet PropertyPanel::sheet() const { return take(view_.sheet(placed_)); }
-
 bool PropertyPanel::show(const workbench::Workbench& workbench) {
     const auto rows = workbench.property_rows();
     const auto summary = summarize(*rows, workbench.selection().size());
@@ -60,10 +58,8 @@ bool PropertyPanel::show(const workbench::Workbench& workbench) {
     take(runtime_.update([&](authoring::Change& change) {
         change.set(records_, std::move(records));
         change.set(summary_, summary);
+        if (other) change.scroll(table_id, {0, 0});
     }));
-    // In an update of its own, because the table otherwise keeps its first visible row in place if the other prim has it
-    // too. One update is enough once kumihimo#648 is fixed.
-    if (other) take(runtime_.update([](authoring::Change& change) { change.scroll(table_id, {0, 0}); }));
     rows_ = rows;
     return true;
 }

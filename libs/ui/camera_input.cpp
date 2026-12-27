@@ -1,6 +1,4 @@
 #include <ui/camera_input.hpp>
-#include <ui/dispatch.hpp>
-#include <kumihimo/input/pointer.hpp>
 #include <algorithm>
 #include <cmath>
 
@@ -12,7 +10,7 @@ void CameraInput::handle(const InputEvent& event, const authoring::RuntimeUpdate
                          const workbench::Workbench& workbench) {
     if (!workbench.stage()) return;
     if (const auto* press = std::get_if<PointerDown>(&event.data)) {
-        if (drag_ || update.consumed || !press->modifiers.alt || !hits_scene(press->position)) return;
+        if (drag_ || update.claimed || !press->modifiers.alt) return;
         auto motion = press->modifiers.control ? Motion::pan : Motion::orbit;
         if (press->button == PointerButton::middle) motion = Motion::pan;
         if (press->button == PointerButton::secondary) motion = Motion::zoom;
@@ -27,7 +25,7 @@ void CameraInput::handle(const InputEvent& event, const authoring::RuntimeUpdate
         if (drag_ && drag_->pointer == cancel->pointer) drag_.reset();
     } else if (const auto* wheel = std::get_if<Scroll>(&event.data)) {
         // One notch of 48 units scales by 0.88, as in usdview.
-        if (!update.consumed && wheel->delta.y != 0 && hits_scene(wheel->position))
+        if (!update.claimed && wheel->delta.y != 0)
             submit_(workbench::ZoomCamera{std::pow(0.88, -wheel->delta.y / 48)});
     } else if (const auto* key = std::get_if<KeyDown>(&event.data)) {
         // A text field claims the keys that type into it.
@@ -58,23 +56,6 @@ void CameraInput::move(Point to, const workbench::Workbench& workbench) {
             return submit_(workbench::PanCamera{-right * units, down * units});
         }
     }
-}
-
-// Kumihimo claims every press on an ExternalTextureView, so `claimed` does not tell the scene from a control:
-// kumihimo#650.
-bool CameraInput::hits_scene(Point at) const {
-    const auto& shown = runtime_.presentation();
-    const auto hit = take(hit_test(shown.hit(), at)).target;
-    if (!hit) return false;
-    const auto scene = shown.tree.find(viewport_);
-    for (const auto& box : shown.layout.boxes) {
-        if (box.node != *hit) continue;
-        // A text over the scene, such as the caption, takes no input of its own.
-        const auto* node = shown.tree.get(*hit);
-        return hit == scene ||
-               (node->events.empty() && box.parent != no_layout_parent && shown.layout.boxes[box.parent].node == scene);
-    }
-    return false;
 }
 
 } // namespace kumiusd::ui

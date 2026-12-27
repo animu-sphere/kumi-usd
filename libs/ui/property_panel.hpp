@@ -20,8 +20,6 @@ public:
 
     // Call while the runtime composes. Reads only the runtime, and fills the height it is given.
     kumihimo::authoring::Element compose() const;
-    // The styles of its view. Add them to the runtime's sheet, which by itself has only those of the view it mounts.
-    kumihimo::StyleSheet sheet() const;
     // Shows the workbench's current state. False if the panel already did.
     bool show(const workbench::Workbench&);
 
