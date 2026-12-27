@@ -61,7 +61,8 @@ bool PropertyPanel::show(const workbench::Workbench& workbench) {
         change.set(records_, std::move(records));
         change.set(summary_, summary);
     }));
-    // Only after the rows changed: the table keeps its first visible row in place if the other prim has it too.
+    // In an update of its own, because the table otherwise keeps its first visible row in place if the other prim has it
+    // too. One update is enough once kumihimo#648 is fixed.
     if (other) take(runtime_.update([](authoring::Change& change) { change.scroll(table_id, {0, 0}); }));
     rows_ = rows;
     return true;

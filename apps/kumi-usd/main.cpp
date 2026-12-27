@@ -130,6 +130,7 @@ public:
         view.element("prims", [this] { return prims->compose(); });
         view.element("properties", [this] { return properties->compose(); });
         take(runtime->mount(view));
+        // Not needed once the styles of a placed view apply by themselves: kumihimo#649.
         take(runtime->update([&](authoring::Change& change) { change.sheet(properties->sheet()); }));
         prims->show(workbench);
         properties->show(workbench);
