@@ -11,6 +11,7 @@ view Prims {
     command prims.scroll
     Column {
         id: "prim-panel"
+        grow: 1
         padding: 8
         gap: 8
         SearchBox {

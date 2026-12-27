@@ -1,6 +1,6 @@
 # Inspection
 
-**Status:** intended design. Nothing on this page is implemented yet.
+**Status:** intended design. Of this page, only the properties of the selected prim [are implemented](stage-session.md#implemented-properties), for the UI and tests.
 
 Inspection gives people, agents and tests one structured, read-only view of what the application is doing.
 

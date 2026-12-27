@@ -1,0 +1,47 @@
+// The properties of the selected prim. libs/ui supplies the names.
+record Property {
+    name: string
+    value: string
+}
+
+// Keeps the headers in view.
+style Properties {
+    part header_row { position: sticky  top: 0  z_index: 1  background: #1F1F1F }
+}
+
+view Properties {
+    input rows: list<Property>
+    // The prim's path, or why there is none.
+    input summary: string
+    command properties.scroll
+    Column {
+        id: "property-panel"
+        grow: 1
+        padding: 8
+        gap: 8
+        Text { id: "property-summary"  text: summary }
+        Row {
+            id: "properties-area"
+            height: 0
+            grow: 1
+            Table {
+                id: properties
+                label: "Properties"
+                style: Properties
+                rows: rows
+                row_key: name
+                virtual_rows: true
+                width: 0
+                grow: 1
+                TableColumn { key: name  label: "Name"  width: 2fr }
+                TableColumn { key: value  label: "Value"  width: 3fr }
+            }
+            VerticalScrollbar {
+                id: "properties-scrollbar"
+                label: "Scroll properties"
+                target: properties
+                on activate: properties.scroll
+            }
+        }
+    }
+}

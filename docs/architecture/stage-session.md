@@ -38,7 +38,7 @@ Window layout, theme and other preferences belong to the workspace, not the sess
 
 The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers this without a window, GPU or Kumihimo. The native tests also check that a change on the stage reaches the screen.
 
-Not implemented: the camera, which is still fixed when the window opens; instances and properties in the selection; a playback range other than the stage's; load rules, population masks, progress and cancellation; and projections other than the prim tree.
+Not implemented: the camera, which is still fixed when the window opens; instances and properties in the selection; a playback range other than the stage's; load rules, population masks, progress and cancellation; and projections other than the prim tree and the properties.
 
 ## Implemented: prim tree
 
@@ -55,6 +55,21 @@ Not implemented: the camera, which is still fixed when the window opens; instanc
 - Kumihimo realizes only the rows near the visible ones. It rejects trees deeper than 64 levels, so the panel leaves out what lies deeper; the rows still have it.
 
 The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the rows and commands, and [`ui`](../../tests/ui/ui_test.cpp) the panel, with pointer, wheel, key and text events in Kumihimo's runtime. Neither needs a window or GPU. The native tests check that the window passes these events on.
+
+## Implemented: properties
+
+| Part | Code |
+| --- | --- |
+| Reads the attributes and relationships of a prim to rows, without USD objects | [`read_property_rows`](../../libs/workbench/property_rows.hpp) |
+| Keeps the rows of the selected prim until something changes them | [`Workbench`](../../libs/workbench/workbench.hpp) |
+| Shows the rows in a Kumihimo table | [`PropertyPanel`](../../libs/ui/property_panel.hpp), laid out by [`properties.kumihimo`](../../apps/kumi-usd/views/properties.kumihimo) |
+
+- **It lists what is authored on the prim or built into its schemas,** ordered by name as in usdview, and also as in usdview only while exactly one prim is selected. Unlike usdview, it leaves out primvars inherited from ancestors and values that usdview computes, such as the world bounding box.
+- **Values are those at the current time.** When only the time changes, just the attributes that may vary over time are read again. While the stage plays, the application updates the panel at most ten times a second; usdview does not update it at all until playback stops.
+- **Every value is one bounded line.** An array shows its type, its size and up to six elements, and only those are formatted. OpenUSD still resolves the whole array. Text is cut after 240 characters, and control characters and malformed UTF-8 are replaced.
+- **What is missing is said:** an attribute without a value, one whose value is blocked, and a relationship without targets each say so. Connections are shown with the attribute.
+
+The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../../tests/ui/ui_test.cpp) cover the rows and the panel without a window or GPU, and the native tests check that the window shows them.
 
 ## Following stage changes
 

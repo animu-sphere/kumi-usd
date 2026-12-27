@@ -1,6 +1,6 @@
 # Architecture overview
 
-**Status:** intended design. What exists is [one window that shows a USD scene rendered by Storm or Merlin](gpu-presentation.md#implemented-a-usd-scene-in-a-window), a [stage session](stage-session.md#implemented-one-session) with its first [commands](commands.md#implemented-commands), and a [prim tree](stage-session.md#implemented-prim-tree).
+**Status:** intended design. What exists is [one window that shows a USD scene rendered by Storm or Merlin](gpu-presentation.md#implemented-a-usd-scene-in-a-window), a [stage session](stage-session.md#implemented-one-session) with its first [commands](commands.md#implemented-commands), a [prim tree](stage-session.md#implemented-prim-tree) and a [property list](stage-session.md#implemented-properties).
 
 ## Core invariants
 
