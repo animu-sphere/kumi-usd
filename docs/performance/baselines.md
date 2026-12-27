@@ -13,6 +13,57 @@ Each entry records:
 - known differences between the compared configurations;
 - where the raw data and the command to reproduce it are kept.
 
+## 2026-12-27: prim tree and properties
+
+**In short:** selecting and scrolling took 3 to 5 ms at the median, whether the tree had 1,000 or 100,000 rows. What reads the rows again grows with their number: with 100,000 prims below one expanded parent, expanding it took 0.16 s and any change on the stage 0.42 s.
+
+Milliseconds from the input until the frame that shows its effect is submitted: p50, with p95 and p99 in parentheses, over 30 samples in three runs, or 9 for opening. With so few samples, p99 is the largest one.
+
+| Step | 1,000 prims | 10,000 prims | 100,000 prims |
+| --- | --- | --- | --- |
+| Open the stage | 89.6 (107.1, 107.1) | 184.6 (196.9, 196.9) | 1296.7 (1351.0, 1351.0) |
+| Expand the parent of all prims | 5.4 (7.3, 12.7) | 15.6 (19.4, 19.6) | 160.7 (173.0, 178.4) |
+| Collapse it | 4.3 (5.4, 6.4) | 5.5 (6.3, 6.6) | 19.2 (21.0, 29.2) |
+| Select a prim | 4.0 (5.6, 5.8) | 4.4 (6.1, 6.6) | 4.7 (6.4, 7.1) |
+| Scroll the tree by one notch | 2.8 (3.5, 3.7) | 3.9 (4.5, 4.5) | 3.7 (4.1, 4.4) |
+| Scroll it to its end | 3.9 (4.4, 4.5) | 4.1 (4.5, 4.5) | 4.1 (4.6, 4.9) |
+| Set an attribute on the stage | 4.7 (5.8, 6.9) | 36.4 (40.5, 41.6) | 417.7 (476.4, 659.5) |
+| Search, without a match | 3.8 (4.3, 4.5) | 6.3 (7.3, 7.8) | 36.5 (127.3, 133.3) |
+| Search, with 1000 matches or more | 5.0 (6.6, 6.8) | 7.1 (8.2, 8.6) | 22.1 (28.4, 30.4) |
+| End the search | 5.6 (6.3, 6.5) | 17.1 (19.4, 20.0) | 165.0 (187.9, 196.3) |
+| Show 5,001 properties | 26.6 (29.1, 29.3) | 27.2 (29.3, 29.4) | 27.5 (28.8, 29.5) |
+| Scroll them by one notch | 6.1 (7.6, 8.8) | 6.4 (7.9, 9.1) | 6.6 (8.6, 9.4) |
+| Change the time, with one of them animated | 12.4 (13.8, 14.3) | 11.9 (13.6, 15.7) | 11.2 (14.0, 15.5) |
+
+A frame without input took 0.7 to 0.9 ms at the median, with the tree collapsed or expanded.
+
+**What the results do and do not show**
+
+- Most of the time passes before the frame, while the command runs and the panels take the new state. The exceptions are opening, where the frame makes a new renderer and took 1.08 s of the 1.30 s at 100,000 prims, and a change on the stage, where it took 0.25 s of the 0.42 s. After a change, that frame also [measures the stage's bounds again](../architecture/stage-session.md#implemented-camera). How its time divides between that and Hydra was not measured.
+- A change on the stage reads every row again, also when it cannot affect the tree, as here. This is the slowest step after opening, and matters once stages are edited or animated from outside.
+- Searching 100,000 prims without a match took 43 to 130 ms until the panels had their new state in the first run, and 25 to 45 ms in the other two. Why was not examined.
+
+**Conditions**
+
+| | |
+| --- | --- |
+| KumiUSD | The commit that adds this entry; Release, MSVC 19.40 (v143) |
+| Others | OpenUSD 26.08 and Kumihimo 0.11.2 (`15d0950241bf3eff2394d033bac42f5d4200685d`); Storm |
+| Machine | Ryzen 9 7950X, NVIDIA RTX A5000 with driver 597.16, Windows 11 Pro 10.0.26300 |
+| Power | Balanced plan; clocks not fixed |
+| Validation layers | Off |
+| Window | 1280×720 without vsync |
+| Scenes | From [`make_scene.py`](../../benchmarks/interaction/make_scene.py): one parent with 1,000, 10,000 or 100,000 empty prims, and a prim with 5,001 attributes. Nothing in them draws. SHA-256 `397ac7c05c2b49981a7b3c408116575e3b887de625a94a61c5c12306d820580c`, `9457870be21b4ace30ca0d374aa2897cb63415bcb5e670494b26414b6e40e9ca` and `a9a0fe7605fd3645aa2bdab6c9868dc4eed9728028a124ce0c375fbb73e7c558` |
+| Sampling | In each run, two warmup samples, then 10 of each step, or 3 of opening. The runs of the scenes were interleaved |
+
+**Correctness.** Every sample was checked for the state that its step leads to, such as the selection, the number of rows or matches, and the shown value. The image was not compared; the native tests do that on the fixture.
+
+Input was sent to the window's own message handler, so the time that Windows takes to deliver it, and the time from submission until the screen shows the frame, are missing. Opening started from the command, without the menu and the dialog.
+
+Not measured: transfers and waits, memory, deep hierarchies, stages with geometry, composition or payloads, production stages, usdview, Merlin and other machines.
+
+**Reproduce** with `python benchmarks/interaction/run.py <empty directory>`, after [building](../guides/build.md#interaction-benchmark). The times of every sample are in [`2026-12-27-rtx-a5000.json`](../../benchmarks/interaction/results/2026-12-27-rtx-a5000.json).
+
 ## 2026-12-27: usdview and KumiUSD
 
 **In short:** with the same Merlin GPU copy, KumiUSD's frames were 0.7 to 0.9 ms shorter than usdview's. That halves the frame time of a trivial scene, but is about 10% of a heavy one. Compared with Merlin's CPU fallback, GPU copy makes a large difference in either host. With Storm and the heavy scene, usdview on OpenGL was faster than KumiUSD.

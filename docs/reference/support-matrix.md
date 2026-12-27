@@ -46,9 +46,13 @@ Not exercised: production or large scenes, textures, transparency, the stage's o
 
 Not exercised: production stages, layers other than `.usda`, value clips, asset resolvers other than the default, and files on a network.
 
+## Whole workflow
+
+Opening a stage from the menu, searching, selecting, inspecting, framing and resetting the view, one after the other and by input to the window only, is Validated by the native tests above, with Storm and Merlin, on 2026-12-27. The stage was the fixture, all input was injected, and the file dialog was replaced by a given path.
+
 ## Prim tree
 
-The [prim tree](../architecture/stage-session.md#implemented-prim-tree) is Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window, on 2026-12-27. Expanding, selecting one or several prims by pointer and keyboard, searching and scrolling were exercised. The largest stage had 20,000 prims below one parent. All input was injected.
+The [prim tree](../architecture/stage-session.md#implemented-prim-tree) is Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window, on 2026-12-27. Expanding, selecting one or several prims by pointer and keyboard, searching and scrolling were exercised. The largest stage in the tests had 20,000 prims below one parent, and in the [measurements](../performance/baselines.md#2026-12-27-prim-tree-and-properties) 100,000. All input was injected.
 
 Not exercised: production stages, a real wheel or keyboard, an IME, and pasting into the search, which has no clipboard yet.
 

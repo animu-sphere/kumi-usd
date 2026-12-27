@@ -1,6 +1,6 @@
 # Backlog
 
-Milestones after [M1](current.md), in intended order. Each one also sends issues, reproductions and benchmarks to Kumihimo. Versions and dates are not fixed.
+Milestones that are not started, in intended order. [Current work](current.md) has the active one. Each one also sends issues, reproductions and benchmarks to Kumihimo. Versions and dates are not fixed.
 
 | Milestone | Scope | Exit criteria |
 | --- | --- | --- |
@@ -12,6 +12,7 @@ Milestones after [M1](current.md), in intended order. Each one also sends issues
 
 | Decision | Needed by | How to decide |
 | --- | --- | --- |
+| Cost of a stage change on large stages | M2 | [Measured](../performance/baselines.md#2026-12-27-prim-tree-and-properties): every change reads all rows and the bounds again. Find what a notice allows to keep |
 | GPU picking and AOV access | M2 | Depends on renderer capabilities. Test on-demand readback and its latency |
 | Verifying external textures alongside UI replay | M2 | Design a scene verification contract separate from UI replay |
 | Agent transport | M3 | Implement the shared operation contract first, then choose among MCP, RPC and others |
