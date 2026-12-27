@@ -28,7 +28,7 @@ Window layout, theme and other preferences belong to the workspace, not the sess
 | Part | Code |
 | --- | --- |
 | Opens a stage, turns OpenUSD's errors into diagnostics, and records that the stage changed | [`OpenedStage`](../../libs/usd/opened_stage.hpp) |
-| Holds the session: stage, selection, time, playback and revision | [`Workbench`](../../libs/workbench/workbench.hpp) |
+| Holds the session: stage, selection, camera, time, playback and revision | [`Workbench`](../../libs/workbench/workbench.hpp) |
 
 - **One session at a time.** Opening a stage replaces the session. Revisions keep increasing across sessions, so a revision alone tells which stage it belongs to.
 - **Changes are settled** once in each frame, and before each command. A batch gives one revision. A selected prim that no longer exists is dropped with a diagnostic, which the application so far prints to the console.
@@ -38,7 +38,7 @@ Window layout, theme and other preferences belong to the workspace, not the sess
 
 The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers this without a window, GPU or Kumihimo. The native tests also check that a change on the stage reaches the screen.
 
-Not implemented: the camera, which is still fixed when the window opens; instances and properties in the selection; a playback range other than the stage's; load rules, population masks, progress and cancellation; and projections other than the prim tree and the properties.
+Not implemented: instances and properties in the selection; a playback range other than the stage's; load rules, population masks, progress and cancellation; and projections other than the prim tree and the properties.
 
 ## Implemented: prim tree
 
@@ -70,6 +70,24 @@ The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the rows
 - **What is missing is said:** an attribute without a value, one whose value is blocked, and a relationship without targets each say so. Connections are shown with the attribute.
 
 The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../../tests/ui/ui_test.cpp) cover the rows and the panel without a window or GPU, and the native tests check that the window shows them.
+
+## Implemented: camera
+
+| Part | Code |
+| --- | --- |
+| Holds and moves the free camera, and measures what prims draw | [`FreeCamera`](../../libs/workbench/camera.hpp) |
+| Holds the camera in use: the free one, or the path of a camera prim | [`Workbench`](../../libs/workbench/workbench.hpp) |
+| Turns the mouse and the F key into commands | [`CameraInput`](../../libs/ui/camera_input.hpp) |
+
+- **The mouse works as in usdview.** With Alt, the left button orbits, the middle button or Control with the left one pans, and the right button zooms. The wheel zooms, and F frames the selection. A press without Alt does nothing yet; usdview picks with it.
+- **Moving a camera prim's view does not edit the prim.** A free camera takes over from the same view, with the prim's lens, and turns around the point the prim focuses on. If the prim has no focus distance, usdview turns around the camera itself; KumiUSD uses the point beside the stage's center.
+- **Framing fits a sphere** around the bounds at the current time into the view, and keeps the direction. If the selected prims draw nothing, the command is refused.
+- **A reset returns to the view the stage opened with,** including its direction, and keeps the selection. usdview keeps the direction and clears the selection.
+- **Clipping planes follow the stage's bounds,** which are measured when a view first needs them, and again after a change on the stage or a reset. Time alone does not measure them again, so there are margins for what moves. Close to the camera, what lies nearer than 1% of the distance to the point it looks at is clipped.
+- A camera prim that no longer exists is replaced by a free camera, with a diagnostic.
+- The UI gets each event first. A drag starts only on the scene, not on a control over it, and lasts until its button is released or the window loses the mouse.
+
+The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the camera and its commands, and [`ui`](../../tests/ui/ui_test.cpp) the mouse and keys, without a window or GPU. The native tests check that the window passes on the buttons, Alt and the wheel, and that a pan moves the pixels by as much as the pointer.
 
 ## Following stage changes
 

@@ -1,12 +1,15 @@
 // Exercises the stage session through its commands, without a window, GPU or UI.
 #include <workbench/workbench.hpp>
 #pragma warning(push, 0)
+#include <pxr/base/gf/frustum.h>
 #include <pxr/base/tf/errorMark.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/primSpec.h>
 #include <pxr/usd/usd/attribute.h>
 #include <pxr/usd/usd/prim.h>
+#include <pxr/usd/usdGeom/camera.h>
 #pragma warning(pop)
+#include <array>
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -32,11 +35,14 @@ void check_refused(Workbench& workbench, const Request& request,
     const auto revision = workbench.revision();
     const auto rows = workbench.prim_rows();
     const auto properties = workbench.property_rows();
+    const auto scene_camera = workbench.scene_camera();
+    const auto camera = stage ? workbench.camera() : GfCamera();
     const auto result = workbench.execute(request);
     check(result.outcome == Outcome::refused && !result.diagnostics.empty(), where);
     check(result.revision == revision && workbench.revision() == revision && workbench.stage() == stage &&
               workbench.selection() == selection && workbench.time() == time && workbench.playing() == playing &&
-              workbench.prim_rows() == rows && workbench.property_rows() == properties,
+              workbench.prim_rows() == rows && workbench.property_rows() == properties &&
+              workbench.scene_camera() == scene_camera && (!stage || workbench.camera() == camera),
           where);
 }
 
@@ -55,6 +61,11 @@ void declares_commands() {
     check(id(SearchPrims{}) == "prims.search" && kind(SearchPrims{}) == Kind::view_state);
     check(id(SetTime{}) == "time.set" && kind(SetTime{}) == Kind::view_state);
     check(id(SetPlaying{}) == "playback.set" && kind(SetPlaying{}) == Kind::view_state);
+    check(id(OrbitCamera{}) == "camera.orbit" && kind(OrbitCamera{}) == Kind::view_state);
+    check(id(PanCamera{}) == "camera.pan" && kind(PanCamera{}) == Kind::view_state);
+    check(id(ZoomCamera{}) == "camera.zoom" && kind(ZoomCamera{}) == Kind::view_state);
+    check(id(FrameSelection{}) == "camera.frame" && kind(FrameSelection{}) == Kind::view_state);
+    check(id(ResetCamera{}) == "camera.reset" && kind(ResetCamera{}) == Kind::view_state);
 }
 
 void opens(const std::string& fixture) {
@@ -409,6 +420,206 @@ void passes_time(const std::string& fixture) {
     check(workbench.playing() && !workbench.animating() && workbench.time() == 0);
 }
 
+// Where a square viewport shows a point: from -1 to 1 in x and y, and in depth between the clipping planes.
+GfVec3d shown(const Workbench& workbench, const GfVec3d& point) {
+    const auto frustum = workbench.camera().GetFrustum();
+    return (frustum.ComputeViewMatrix() * frustum.ComputeProjectionMatrix()).Transform(point);
+}
+
+bool close(const GfVec3d& a, const GfVec3d& b, double tolerance = 1e-5) { return GfIsClose(a, b, tolerance); }
+bool same_place(const GfVec3d& a, const GfVec3d& b) { return close({a[0], a[1], 0}, {b[0], b[1], 0}); }
+GfVec3d eye(const Workbench& workbench) { return workbench.camera().GetFrustum().GetPosition(); }
+GfVec3d direction(const Workbench& workbench) { return workbench.camera().GetFrustum().ComputeViewDirection(); }
+
+void moves_the_camera(const std::string& fixture) {
+    Workbench workbench;
+    check_refused(workbench, {OrbitCamera{}});
+    check_refused(workbench, {FrameSelection{}});
+    check_refused(workbench, {ResetCamera{}});
+    check_succeeds(workbench, {OpenStage{fixture}});
+
+    // At first the whole stage is in view, which reaches from (-3, -3, -1) to (3, 0.4, 0).
+    const GfVec3d center(0, -1.3, -0.5);
+    const auto fits = [&] {
+        for (const double x : {-3., 3.})
+            for (const double y : {-3., 0.4})
+                for (const double z : {-1., 0.}) {
+                    const auto at = shown(workbench, {x, y, z});
+                    if (GfMax(GfAbs(at[0]), GfAbs(at[1]), GfAbs(at[2])) >= 1) return false;
+                }
+        return true;
+    };
+    check(workbench.scene_camera().IsEmpty() && fits());
+    check(same_place(shown(workbench, center), {0, 0, 0}) && close(direction(workbench), {0, 0, -1}));
+    const auto first = workbench.camera();
+    const auto distance = (eye(workbench) - center).GetLength();
+
+    // It goes around the point it looks at.
+    check_succeeds(workbench, {OrbitCamera{90, 0}});
+    check(close(eye(workbench), center - GfVec3d(distance, 0, 0)) && fits());
+    check_succeeds(workbench, {OrbitCamera{-90, 30}});
+    check(std::abs(eye(workbench)[1] - center[1] - distance / 2) < 1e-6 && fits());
+    check(std::abs((eye(workbench) - center).GetLength() - distance) < 1e-6);
+    check_succeeds(workbench, {OrbitCamera{0, 330}});
+    check(close(eye(workbench), center + GfVec3d(0, 0, distance)));
+
+    // A pan by the visible height moves the middle to the edge of the view.
+    check_succeeds(workbench, {PanCamera{0, workbench.view_height(1) / 2}});
+    check(same_place(shown(workbench, center), {0, -1, 0}));
+    check_succeeds(workbench, {PanCamera{workbench.view_height(1) / 4, -workbench.view_height(1) / 2}});
+    check(same_place(shown(workbench, center), {-0.5, 0, 0}));
+    check(std::abs(workbench.view_height(2) - workbench.view_height(1)) < 1e-9);       // Wider shows more at the sides,
+    check(std::abs(workbench.view_height(0.5) - 2 * workbench.view_height(1)) < 1e-6); // and narrower above and below.
+
+    check_succeeds(workbench, {ResetCamera{}});
+    check(workbench.camera() == first && workbench.revision() == 1);
+    check_succeeds(workbench, {ZoomCamera{0.5}});
+    check(close(eye(workbench), center + GfVec3d(0, 0, distance / 2)));
+    // However far it goes, it can come back, and what it looks at is not clipped.
+    for (const double factor : {1e-9, 1e9}) {
+        for (int i = 0; i < 100; ++i) check_succeeds(workbench, {ZoomCamera{factor}});
+        const auto range = workbench.camera().GetClippingRange();
+        check(range.GetMin() > 0 && range.GetMin() < range.GetMax() && std::abs(shown(workbench, center)[2]) < 1);
+    }
+    for (const double wrong : {0., -1., std::numeric_limits<double>::quiet_NaN()})
+        check_refused(workbench, {ZoomCamera{wrong}});
+    check_refused(workbench, {OrbitCamera{std::numeric_limits<double>::infinity(), 0}});
+    check_refused(workbench, {PanCamera{0, std::numeric_limits<double>::quiet_NaN()}});
+
+    // Another stage starts anew.
+    check_succeeds(workbench, {OpenStage{fixture}});
+    check(workbench.camera() == first);
+}
+
+void frames(const std::string& fixture) {
+    Workbench workbench;
+    check_succeeds(workbench, {OpenStage{fixture}});
+    const auto first = workbench.camera();
+    check_succeeds(workbench, {OrbitCamera{20, 10}});
+    const auto before = direction(workbench);
+    check_succeeds(workbench, {SetTime{48}});
+    check_succeeds(workbench, {SelectPrims{{object}}});
+    check_succeeds(workbench, {FrameSelection{}});
+    // The object, where it is at this time, is in the middle and fills most of the view.
+    check(same_place(shown(workbench, {0.5, 0.2, 0}), {0, 0, 0}) && close(direction(workbench), before));
+    check(workbench.view_height(1) > 0.4 && workbench.view_height(1) < 0.8);
+    check_succeeds(workbench, {SelectPrims{{object, ground}}});
+    check_succeeds(workbench, {FrameSelection{}});
+    check(workbench.view_height(1) > 6);
+
+    // Neither draws anything.
+    check_succeeds(workbench, {SelectPrims{{SdfPath("/World/Materials")}}});
+    check_refused(workbench, {FrameSelection{}});
+    const auto stage = workbench.stage();
+    stage->SetEditTarget(stage->GetSessionLayer());
+    stage->GetPrimAtPath(object).SetActive(false);
+    check_succeeds(workbench, {SelectPrims{{object}}});
+    check_refused(workbench, {FrameSelection{}});
+
+    check_succeeds(workbench, {SelectPrims{}});
+    check_succeeds(workbench, {FrameSelection{}});
+    check(close(direction(workbench), before) && workbench.view_height(1) > 6);
+    check_succeeds(workbench, {OpenStage{fixture}});
+    check_succeeds(workbench, {ZoomCamera{3}});
+    check_succeeds(workbench, {FrameSelection{}});
+    check(workbench.camera() == first);
+
+    // A stage without anything to see can still be navigated.
+    const auto empty = SdfLayer::CreateAnonymous("empty.usda");
+    check_succeeds(workbench, {OpenStage{empty->GetIdentifier()}});
+    check_succeeds(workbench, {FrameSelection{}});
+    check_succeeds(workbench, {OrbitCamera{10, 10}});
+    check(std::isfinite(workbench.view_height(1)) && workbench.view_height(1) > 0);
+}
+
+// Every point stays where the camera prim showed it when a free camera takes over.
+void takes_over(Workbench& workbench, std::source_location where = std::source_location::current()) {
+    const std::array<GfVec3d, 4> points{GfVec3d(0, 0, 0), {0.5, 0, 0}, {0, 0.5, 0}, {0, 0, 0.5}};
+    std::vector<GfVec3d> before;
+    for (const auto& point : points) before.push_back(shown(workbench, point));
+    check_succeeds(workbench, {OrbitCamera{}}, where);
+    check(workbench.scene_camera().IsEmpty(), where);
+    for (std::size_t i = 0; i < points.size(); ++i) check(same_place(shown(workbench, points[i]), before[i]), where);
+}
+
+void looks_through_scene_cameras(const std::string& fixture) {
+    const SdfPath camera("/Camera");
+    Workbench workbench;
+    for (const char* wrong : {"/Nothing", "/World"}) {
+        const auto failed = workbench.execute({OpenStage{fixture, SdfPath(wrong)}});
+        check(failed.outcome == Outcome::failed && !workbench.stage());
+        check(failed.diagnostics.back().message.find(wrong) != std::string::npos);
+    }
+    check_succeeds(workbench, {OpenStage{fixture, camera}});
+    check(workbench.scene_camera() == camera && close(eye(workbench), {0, 0, 10}));
+    const auto first = workbench.camera();
+    check(std::abs(workbench.view_height(1) - 2) < 1e-6);
+    takes_over(workbench);
+    // It is orthographic, so a zoom scales what it shows.
+    check_succeeds(workbench, {ZoomCamera{0.5}});
+    check(std::abs(workbench.view_height(1) - 1) < 1e-6 && same_place(shown(workbench, {0.5, 0, 0}), {1, 0, 0}));
+    for (int i = 0; i < 100; ++i) check_succeeds(workbench, {ZoomCamera{1e-9}});
+    check_succeeds(workbench, {FrameSelection{}});
+    check(std::abs(workbench.view_height(1) - std::sqrt(6 * 6 + 3.4 * 3.4 + 1)) < 1e-4);
+    check(std::abs(shown(workbench, {0, 0, 0})[2]) < 1 && std::abs(shown(workbench, {0, -3, -1})[2]) < 1);
+    check_succeeds(workbench, {ResetCamera{}});
+    check(workbench.scene_camera() == camera && workbench.camera() == first);
+
+    // A camera that goes away is replaced, and a reset does not bring it back.
+    const auto stage = workbench.stage();
+    stage->SetEditTarget(stage->GetSessionLayer());
+    stage->GetPrimAtPath(camera).SetActive(false);
+    workbench.settle();
+    check(workbench.scene_camera().IsEmpty() && workbench.take_diagnostics().size() == 1);
+    check_succeeds(workbench, {ResetCamera{}});
+    check(workbench.scene_camera().IsEmpty() && close(direction(workbench), {0, 0, -1}));
+
+    // Turned in every direction, scaled, off center and animated, on a stage where Z is up.
+    const auto layer = SdfLayer::CreateAnonymous("cameras.usda");
+    check(layer->ImportFromString(R"(#usda 1.0
+(
+    upAxis = "Z"
+)
+def Cube "Cube"
+{
+}
+def Camera "Tilted"
+{
+    float horizontalAperture = 24
+    float verticalAperture = 18
+    float horizontalApertureOffset = 3
+    float focalLength = 35
+    float focusDistance = 4
+    double3 xformOp:translate.timeSamples = { 0: (3, -8, 5), 10: (4, -9, 6) }
+    float3 xformOp:rotateXYZ = (60, 15, 25)
+    float3 xformOp:scale = (2, 2, 2)
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+}
+def Camera "Down"
+{
+    double3 xformOp:translate = (0, 0, 9)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+)"));
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier(), SdfPath("/Tilted")}});
+    check_succeeds(workbench, {SetTime{10}});
+    check(close(eye(workbench), {4, -9, 6}));
+    const GfVec3d focus = eye(workbench) + direction(workbench) * 4;
+    takes_over(workbench);
+    check_succeeds(workbench, {OrbitCamera{50, 20}});
+    check(std::abs((eye(workbench) - focus).GetLength() - 4) < 1e-5);
+    check_succeeds(workbench, {FrameSelection{}});
+    check(same_place(shown(workbench, {0, 0, 0}), {0, 0, 0})); // In the middle, although the prim's aperture is not.
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier(), SdfPath("/Down")}});
+    takes_over(workbench);
+
+    // The free camera stands upright there too, and turns around the vertical.
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier()}});
+    check(close(direction(workbench), {0, 1, 0}) && shown(workbench, {0, 0, 1})[1] > 0);
+    check_succeeds(workbench, {OrbitCamera{90, 0}});
+    check(close(direction(workbench), {1, 0, 0}) && shown(workbench, {0, 0, 1})[1] > 0);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -425,6 +636,9 @@ int main(int argc, char** argv) {
         inspects(argv[1]);
         summarizes_values();
         passes_time(argv[1]);
+        moves_the_camera(argv[1]);
+        frames(argv[1]);
+        looks_through_scene_cameras(argv[1]);
         std::cout << "Workbench test passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

@@ -1,4 +1,5 @@
 // Operates the panels as a person does, with pointer, wheel, key and text events, without a window or GPU.
+#include <ui/camera_input.hpp>
 #include <ui/dispatch.hpp>
 #include <ui/prim_panel.hpp>
 #include <ui/property_panel.hpp>
@@ -12,6 +13,7 @@
 #include <pxr/usd/usd/prim.h>
 #pragma warning(pop)
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <iterator>
 #include <source_location>
@@ -36,13 +38,16 @@ authoring::LoadedView load_view(const std::string& name) {
 }
 
 struct Host {
-    Host() {
+    // Shows the panels side by side, or what `compose` makes.
+    explicit Host(std::function<authoring::Element(Host&)> compose = {}) {
         ui::take(default_fonts::register_default_fonts(fonts));
         runtime.emplace(authoring::RuntimeOptions{.viewport = {600, 400}, .text = &fonts, .composes_from_state = true});
         panel.emplace(*runtime, load_view("prims.kumihimo"),
                       [this](workbench::Command command) { requested.push_back(std::move(command)); });
         properties.emplace(*runtime, load_view("properties.kumihimo"));
-        ui::take(runtime->mount([this] {
+        (void)ui::take(runtime->command(authoring::Command("test.over", "Over").run([](authoring::Change&) {})));
+        ui::take(runtime->mount([this, compose] {
+            if (compose) return compose(*this);
             const auto half = [](authoring::Element element, const char* id) {
                 return authoring::Column({std::move(element)}, {.id = id, .style = {.width = Dimension::points(300)}});
             };
@@ -332,6 +337,97 @@ void shows_many_properties() {
     check(bool(host.runtime->semantic("properties-row-p14999")));
 }
 
+// The mouse moves the camera over the scene only, and a drag goes on wherever the pointer goes.
+void moves_the_camera(const std::string& fixture) {
+    // The panels on the left, and on the right a scene of 300 x 400 with a caption and a control over it.
+    Host host([](Host& self) {
+        const auto half = [](authoring::Element element) {
+            return authoring::Column({std::move(element)}, {.style = {.height = Dimension::points(200)}});
+        };
+        auto scene = authoring::ExternalTextureView(
+            "Viewport", "viewport",
+            {authoring::Text("caption", {.id = "caption",
+                                         .style = {.stack_horizontal = Align::start, .stack_vertical = Align::start}}),
+             authoring::Button(
+                 "Over", "test.over",
+                 {.node = {.id = "over", .style = {.stack_horizontal = Align::end, .stack_vertical = Align::end}}})},
+            {.node = {.id = "viewport", .style = {.width = Dimension::points(300)}}});
+        return authoring::Row({authoring::Column({half(self.panel->compose()), half(self.properties->compose())},
+                                                 {.id = "left", .style = {.width = Dimension::points(300)}}),
+                               std::move(scene)},
+                              {.style = {.height = Dimension::points(400)}});
+    });
+    const auto submit = [&](workbench::Command command) { host.requested.push_back(std::move(command)); };
+    ui::CameraInput camera(*host.runtime, "viewport", submit);
+    host.open(fixture);
+    const auto send = [&](auto event) {
+        const InputEvent input{std::chrono::microseconds(++host.time), std::move(event)};
+        camera.handle(input, ui::dispatch(*host.runtime, input), host.workbench);
+        host.settle();
+    };
+    const auto executed = [&] { return std::exchange(host.executed, {}); };
+    using Ids = std::vector<std::string>;
+    const auto position = [&] { return host.workbench.camera().GetTransform().ExtractTranslation(); };
+    constexpr Modifiers alt{.alt = true}, both{.control = true, .alt = true};
+    const Point middle{450, 200};
+    const auto drag = [&](PointerButton button, Modifiers modifiers, Point from, Point to) {
+        send(PointerDown{{1}, from, button, modifiers});
+        send(PointerMove{{1}, to, modifiers});
+        send(PointerUp{{1}, to, button, modifiers});
+        send(PointerMove{{1}, from, modifiers}); // Not part of the drag any more.
+        return executed();
+    };
+
+    const auto start = position();
+    check(drag(PointerButton::primary, alt, middle, {490, 180}) == Ids{"camera.orbit"});
+    check(position()[0] < start[0] && position()[1] < start[1]); // 10 degrees left and 5 down.
+    host.requested.push_back(workbench::ResetCamera{});
+    host.settle();
+    executed();
+    // The scene follows a pan: 100 of 400 units are a quarter of the height, but the view is fitted to the width.
+    const auto height = host.workbench.view_height(300. / 400);
+    check(height > host.workbench.view_height(1));
+    for (const auto& [button, modifiers] : {std::pair{PointerButton::middle, alt}, {PointerButton::primary, both}}) {
+        const auto before = position();
+        check(drag(button, modifiers, middle, {450, 300}) == Ids{"camera.pan"});
+        check(std::abs(position()[1] - before[1] - height / 4) < 1e-4 && std::abs(position()[0] - before[0]) < 1e-9);
+    }
+    // A drag may leave the scene, and only its own button ends it.
+    const auto size = host.workbench.view_height(1);
+    send(PointerDown{{1}, middle, PointerButton::secondary, alt});
+    send(PointerDown{{1}, middle, PointerButton::primary, alt});
+    send(PointerUp{{1}, middle, PointerButton::primary, alt});
+    send(PointerMove{{1}, {100, 200}, {}});
+    check(executed() == Ids{"camera.zoom"} && host.workbench.view_height(1) > size);
+    send(PointerCancel{{1}});
+    send(PointerMove{{1}, middle, {}});
+    check(executed().empty());
+
+    // Without Alt, from outside the scene and on a control over it, a press is not the camera's. A caption is no control.
+    check(drag(PointerButton::primary, {}, middle, {490, 180}).empty());
+    check(drag(PointerButton::middle, alt, {200, 390}, middle).empty());
+    check(drag(PointerButton::middle, alt, host.center("over"), middle).empty());
+    check(drag(PointerButton::middle, alt, host.center("caption"), middle) == Ids{"camera.pan"});
+
+    const auto distance = host.workbench.view_height(1);
+    send(Scroll{middle, {0, -48}});
+    check(executed() == Ids{"camera.zoom"} && std::abs(host.workbench.view_height(1) - distance * 0.88) < 1e-6);
+    send(Scroll{{200, 200}, {0, -48}});
+    send(Scroll{middle, {48, 0}});
+    check(executed().empty());
+
+    // F frames the selection, also from the tree, but types into the search.
+    host.click("prims-item-/World");
+    executed();
+    send(KeyDown{Key::f});
+    send(KeyDown{Key::f, {}, true});
+    send(KeyDown{Key::f, {.control = true}});
+    check(executed() == Ids{"camera.frame"});
+    host.click("prim-search");
+    send(KeyDown{Key::f});
+    check(executed().empty());
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -346,6 +442,7 @@ int main(int argc, char** argv) {
         survives_deep_stages();
         inspects(argv[1]);
         shows_many_properties();
+        moves_the_camera(argv[1]);
         std::cout << "UI test passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

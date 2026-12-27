@@ -9,7 +9,7 @@
 namespace kumiusd::win32 {
 
 // One top-level window. Normalizes OS input to Kumihimo events in logical units. Keys arrive as KeyDown, and what they
-// type as TextInput. The other mouse buttons, the clipboard and an inline IME composition are not handled yet; an IME
+// type as TextInput. The clipboard and an inline IME composition are not handled yet; an IME
 // composes in its own window and its result arrives as TextInput.
 class Window {
 public:
@@ -38,10 +38,13 @@ private:
     LRESULT handle_message(UINT, WPARAM, LPARAM);
     kumihimo::Point logical(LPARAM) const;
     template<class Event> void push(Event event);
+    void press(kumihimo::PointerButton, LPARAM);
+    void release(kumihimo::PointerButton, WPARAM, LPARAM);
     void type(wchar_t); // One UTF-16 unit of WM_CHAR.
 
     HWND handle_ = nullptr;
     bool closed_ = false, exposed_ = true, sizing_ = false;
+    bool captured_ = false;      // Gets the pointer outside the window too, while a button is down.
     wchar_t high_surrogate_ = 0; // Waits for the other half of its character.
     std::vector<kumihimo::InputEvent> input_;
     std::exception_ptr failure_; // An exception must not cross the OS's stack frames.

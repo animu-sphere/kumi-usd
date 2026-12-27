@@ -63,7 +63,7 @@ This is the part of the design that exists. It uses the chosen option above: Ope
 | Part | Code |
 | --- | --- |
 | Creates the Hgi through OpenUSD's plugin registry, lends its device and collects OpenUSD's errors | [`Device`](../../adapters/rendering/hgi_vulkan/device.hpp) |
-| Renders a stage with the chosen renderer plugin through `UsdImagingGLEngine`, from a scene camera or a free camera that frames the stage | [`SceneRenderer`](../../libs/hydra/scene_renderer.hpp) |
+| Renders a stage with the chosen renderer plugin through `UsdImagingGLEngine`, from the [session's camera](stage-session.md#implemented-camera) | [`SceneRenderer`](../../libs/hydra/scene_renderer.hpp) |
 | Copies Hydra's color output on the GPU into an image the UI may sample | [`SampledImage`](../../adapters/rendering/hgi_vulkan/sampled_image.hpp) |
 | Joins these, with one image per frame slot | [`Viewport`](../../apps/kumi-usd/viewport.hpp) |
 | Reports the path and the frame times in the status bar | [`FrameReport`](../../apps/kumi-usd/frame_report.hpp) |
@@ -80,7 +80,7 @@ This is the part of the design that exists. It uses the chosen option above: Ope
 - With Merlin, color is copied twice on the GPU: by Merlin into a texture of the Hgi, then by KumiUSD into the slot's image. Merlin also copies depth, prim ID and instance ID in every frame, which nothing reads yet: OpenUSD 26.08 [adds them](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdx/taskControllerSceneIndex.cpp) for every renderer except Storm. That makes four copies of 4 bytes per pixel in Merlin and one in KumiUSD. They [stay for now](#decision-the-extra-copies-stay).
 - The window draws only when something changed, the stage's time advances or the renderer has not converged, and nothing while minimized. Each drawn frame renders the scene again, even if only the UI changed.
 
-The tests `native.storm_scene_window` and `native.merlin_scene_window` run with synchronization validation on a [fixture](../../tests/fixtures/flat_shapes.usda) whose pixels can be calculated. They compare captured pixels with the expected colors after animated frames, three resizes and a restore from minimized, check the free camera, that a change on the stage is shown and that a still scene converges, and check that ordinary frames cause no capture readback, no wait for an idle device and one copy each by KumiUSD, and that each has its GPU times. With Merlin, the test also requires the `gpu-copy` mode without fallback, the expected number of copies and bytes, and no CPU upload, download or readback, and that Merlin's times belong to the right frame and fit inside KumiUSD's.
+The tests `native.storm_scene_window` and `native.merlin_scene_window` run with synchronization validation on a [fixture](../../tests/fixtures/flat_shapes.usda) whose pixels can be calculated. They compare captured pixels with the expected colors after animated frames, three resizes and a restore from minimized, check the free camera and moving it, that a change on the stage is shown and that a still scene converges, and check that ordinary frames cause no capture readback, no wait for an idle device and one copy each by KumiUSD, and that each has its GPU times. With Merlin, the test also requires the `gpu-copy` mode without fallback, the expected number of copies and bytes, and no CPU upload, download or readback, and that Merlin's times belong to the right frame and fit inside KumiUSD's.
 
 ### What the status bar reports
 

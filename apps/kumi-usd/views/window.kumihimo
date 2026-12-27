@@ -11,6 +11,8 @@ view Window {
     input gpu: string
     // Follows the workbench. The application turns a change by the user into a command.
     binding playing: bool
+    command camera.frame
+    command camera.reset
     binding prims_width: float
     binding prims_height: float
     // Text takes this color unless a panel gives it another.
@@ -28,6 +30,16 @@ view Window {
                 label: "Animate"
                 checked: bind(playing)
                 padding: 4 8
+            }
+            Button {
+                id: "frame-selection"
+                label: "Frame selection"
+                on activate: camera.frame
+            }
+            Button {
+                id: "reset-view"
+                label: "Reset view"
+                on activate: camera.reset
             }
         }
         HorizontalSplitPane {

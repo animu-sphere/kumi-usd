@@ -9,7 +9,7 @@ This page is the answer to "what works now?". Plans are in the [roadmap](../road
 | Unvalidated | Intended or possible. Not implemented or tried; no claim is made |
 | Out of scope | Not planned |
 
-KumiUSD opens a USD stage from the command line and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play and stop the stage's time range, and it reports the presentation path, waits and GPU times. Prims can be browsed, searched by name and selected in a tree, and the properties of the selected prim are listed with their values at the current time. There is no camera control yet.
+KumiUSD opens a USD stage from the command line and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play and stop the stage's time range, and it reports the presentation path, waits and GPU times. Prims can be browsed, searched by name and selected in a tree, and the properties of the selected prim are listed with their values at the current time. The camera can orbit, pan, zoom, frame the selection and return to the first view.
 
 ## Platforms
 
@@ -51,6 +51,12 @@ Not exercised: production stages, a real wheel or keyboard, an IME, and pasting 
 The [property list](../architecture/stage-session.md#implemented-properties) is Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window, on 2026-12-27. Attributes, relationships, connections, animated, missing and blocked values, an array of a million integers, malformed text and 5,000 properties on one prim were exercised.
 
 Not exercised: production stages, value clips, splines, and animated arrays that are large. Values cannot be copied or edited.
+
+## Camera
+
+The [camera](../architecture/stage-session.md#implemented-camera) is Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window, on 2026-12-27. Perspective and orthographic cameras, stages with Y and with Z up, taking over from camera prims, and the mouse buttons, wheel and F key were exercised. All input was injected.
+
+Not exercised: a real mouse, production stages, and the time it takes to measure the bounds of a large stage.
 
 ## Presentation paths
 

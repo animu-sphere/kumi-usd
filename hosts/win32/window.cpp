@@ -98,6 +98,19 @@ template<class Event> void Window::push(Event event) {
     input_.push_back({std::chrono::duration_cast<std::chrono::microseconds>(now), std::move(event)});
 }
 
+void Window::press(kumihimo::PointerButton button, LPARAM position) {
+    SetCapture(handle_);
+    captured_ = true;
+    push(kumihimo::PointerDown{mouse, logical(position), button, modifiers()});
+}
+
+void Window::release(kumihimo::PointerButton button, WPARAM held, LPARAM position) {
+    push(kumihimo::PointerUp{mouse, logical(position), button, modifiers()});
+    if (held & (MK_LBUTTON | MK_MBUTTON | MK_RBUTTON)) return;
+    captured_ = false; // Before the message that this sends.
+    ReleaseCapture();
+}
+
 void Window::type(wchar_t unit) {
     std::wstring text;
     if (IS_HIGH_SURROGATE(unit)) {
@@ -133,13 +146,31 @@ LRESULT Window::handle_message(UINT type, WPARAM w, LPARAM l) {
             push(PointerMove{mouse, logical(l), modifiers()});
             return 0;
         case WM_LBUTTONDOWN:
-            SetCapture(handle_);
-            push(PointerDown{mouse, logical(l), PointerButton::primary, modifiers()});
+            press(PointerButton::primary, l);
+            return 0;
+        case WM_MBUTTONDOWN:
+            press(PointerButton::middle, l);
+            return 0;
+        case WM_RBUTTONDOWN:
+            press(PointerButton::secondary, l);
             return 0;
         case WM_LBUTTONUP:
-            push(PointerUp{mouse, logical(l), PointerButton::primary, modifiers()});
-            ReleaseCapture();
+            release(PointerButton::primary, w, l);
             return 0;
+        case WM_MBUTTONUP:
+            release(PointerButton::middle, w, l);
+            return 0;
+        case WM_RBUTTONUP:
+            release(PointerButton::secondary, w, l);
+            return 0;
+        case WM_CAPTURECHANGED:
+            // Something else took the pointer, so the release will not arrive.
+            if (std::exchange(captured_, false)) push(PointerCancel{mouse});
+            return 0;
+        case WM_SYSCOMMAND:
+            // Releasing Alt, which is held to move the camera, would open the window's menu and take the next key.
+            if ((w & 0xfff0) == SC_KEYMENU && l == 0) return 0;
+            break;
         case WM_KILLFOCUS:
             push(PointerCancel{mouse});
             return 0;
