@@ -7,6 +7,8 @@ view Window {
     input inspector: element
     // The size of the rendered image, in pixels.
     input caption: string
+    // About the prim under the pointer, by lines; empty to show nothing.
+    input prim_info: string
     // The presentation path, CPU times and GPU times.
     input path: string
     input cpu: string
@@ -29,6 +31,19 @@ view Window {
     command menu.file
     command menu.edit
     command menu.camera
+    command menu.view
+    command menu.select
+    // Whether to show that information, and which prims a click in the view selects.
+    input prim_info_shown: bool
+    command pick.info
+    input picks_prims: bool
+    input picks_models: bool
+    input picks_instances: bool
+    input picks_prototypes: bool
+    command pick.prims
+    command pick.models
+    command pick.instances
+    command pick.prototypes
     // The same for the kinds of prims in the tree, which are checked while it shows them.
     input open_prim_menu: string
     command menu.show
@@ -118,6 +133,21 @@ view Window {
                         label: "Viewport menu"
                         open: open_view_menu
                         MenuBarMenu {
+                            key: view
+                            label: "View"
+                            on activate: menu.view
+                            MenuItem { key: info  label: "Show Rollover Prim Info"  shortcut: "Shift+I"  checked: prim_info_shown  on activate: pick.info }
+                        }
+                        MenuBarMenu {
+                            key: select
+                            label: "Select"
+                            on activate: menu.select
+                            MenuItem { key: prims  label: "Select Prims"  checked: picks_prims  radio: true  on activate: pick.prims }
+                            MenuItem { key: models  label: "Select Models"  checked: picks_models  radio: true  on activate: pick.models }
+                            MenuItem { key: instances  label: "Select Instances"  checked: picks_instances  radio: true  on activate: pick.instances }
+                            MenuItem { key: prototypes  label: "Select Prototypes"  checked: picks_prototypes  radio: true  on activate: pick.prototypes }
+                        }
+                        MenuBarMenu {
                             key: camera
                             label: "Camera"
                             on activate: menu.camera
@@ -140,6 +170,19 @@ view Window {
                             pointer_through: true
                             stack_horizontal: start
                             stack_vertical: start
+                        }
+                        if prim_info != "" {
+                            Text {
+                                id: "prim-info"
+                                text: prim_info
+                                margin: 8
+                                padding: 8
+                                background: #1F1F1FD9
+                                color: #FFFFFF
+                                pointer_through: true
+                                stack_horizontal: start
+                                stack_vertical: end
+                            }
                         }
                     }
                 }

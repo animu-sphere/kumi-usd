@@ -76,8 +76,8 @@ This is the part of the design that exists. It uses the chosen option above: Ope
 - Hgi queues its submissions. The copy flushes them, so rendering and the copy reach the shared queue before the UI pass of the same frame. All submissions come from the main thread.
 - Two frames are in flight. A slot, and the viewport image that belongs to it, is reused only after the slot's fence signals, which covers every consumer of that image.
 - Ordinary frames of KumiUSD itself wait for the slot's fence and the swapchain only. Merlin also waits on the CPU for its own rendering to complete in each frame. Recreating the swapchain waits for the device to become idle, which [stays](#decision-resize-keeps-waiting-for-an-idle-device).
-- KumiUSD reads nothing back and uploads no image, except when a capture is requested. Merlin reports its transfer mode, fallback reason, counters and times through Hydra's render statistics, which `SceneRenderer::statistics()` returns. KumiUSD counts its own copies and their bytes.
-- With Merlin, color is copied twice on the GPU: by Merlin into a texture of the Hgi, then by KumiUSD into the slot's image. Merlin also copies depth, prim ID and instance ID in every frame, which nothing reads yet: OpenUSD 26.08 [adds them](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdx/taskControllerSceneIndex.cpp) for every renderer except Storm. That makes four copies of 4 bytes per pixel in Merlin and one in KumiUSD. They [stay for now](#decision-the-extra-copies-stay).
+- KumiUSD reads nothing back and uploads no image, except for a capture and, through OpenUSD, for [picking and highlighting](#decision-picking-reads-the-gpu-on-demand). Merlin reports its transfer mode, fallback reason, counters and times through Hydra's render statistics, which `SceneRenderer::statistics()` returns. KumiUSD counts its own copies and their bytes.
+- With Merlin, color is copied twice on the GPU: by Merlin into a texture of the Hgi, then by KumiUSD into the slot's image. Merlin also copies depth, prim ID and instance ID in every frame, which only picking and highlighting read: OpenUSD 26.08 [adds them](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdx/taskControllerSceneIndex.cpp) for every renderer except Storm. That makes four copies of 4 bytes per pixel in Merlin and one in KumiUSD. They [stay for now](#decision-the-extra-copies-stay).
 - Another stage gets a new instance of the renderer. The old one goes at once, also while frames are in flight: those sample the slots' own images, and Hgi keeps what its commands use.
 - The window draws only when something changed, the stage's time advances or the renderer has not converged, and nothing while minimized. Each drawn frame renders the scene again, even if only the UI changed.
 
@@ -104,9 +104,31 @@ GPU times come from timestamps on the shared queue, and a time that was not meas
 M0 keeps both kinds of extra copy.
 
 - **Color, copied twice.** KumiUSD's copy is what makes the lifetime rule hold for every renderer, and it also turns the image upright and encodes sRGB. Only sampling the renderer's own image under a lease would remove it, which M0 [does not adopt](#decision-no-direct-sharing-in-m0).
-- **Depth and IDs, copied unread.** `UsdImagingGLEngine` offers no way to refuse them: OpenUSD 26.08 adds them whenever color is requested from a renderer other than Storm. Avoiding them would mean replacing the engine's task controller, for outputs that picking will need. usdview uses the same engine, so the M0 comparison is not skewed.
+- **Depth and IDs, mostly copied unread.** `UsdImagingGLEngine` offers no way to refuse them: OpenUSD 26.08 adds them whenever color is requested from a renderer other than Storm. Avoiding them would mean replacing the engine's task controller, for outputs that [picking](#decision-picking-reads-the-gpu-on-demand) needs. usdview uses the same engine, so the M0 comparison is not skewed.
 
 Reconsider this if a baseline shows that the copies matter. The cost of Merlin's copies has not been measured.
+
+### Decision: picking reads the GPU on demand
+
+A pick asks `UsdImagingGLEngine::TestIntersection` what the last image shows at one point, and waits for the answer. This is standard Hydra, so it works with every renderer, and it is what usdview does. Frames in which nothing is picked or highlighted read nothing back.
+
+| Renderer | How OpenUSD 26.08 answers | Median at 1280×720 and 2560×1440 |
+| --- | --- | --- |
+| Storm | [`HdxPickTask`](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdx/pickTask.cpp) draws the surroundings of the point again, with IDs, into a small image and reads that back. The cost follows the scene, not the viewport | 3.3 and 3.3 ms on a flat scene, 12.7 and 13.2 ms on 2048 spheres |
+| Merlin, and others | [`HdxPickFromRenderBufferTask`](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdx/pickFromRenderBufferTask.cpp) reads the depth and IDs of the whole last image back. The cost follows the viewport, not the scene | 49 and 215 ms on both scenes |
+
+[The baseline](../performance/baselines.md#2026-12-28-picking) has the conditions. A click bears both. The information about the prim under the pointer is read at most once in each turn of the main loop, and only after the pointer or the stage changed; Merlin downloads an image once at most, so further picks in a still image are quick.
+
+**Why Merlin takes long.** Merlin downloads through Hgi, and HgiVulkan 26.08 reads back into the [staging buffer that it uploads from](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hgiVulkan/buffer.cpp), which it allocates for sequential writes only. The CPU reads such memory slowly, and the measured time matches about 0.2 GB/s for three outputs of 4 bytes per pixel. That this memory is the cause follows from the code and the rate; it was not proven by a change. It is reported as [hydra-merlin#231](https://github.com/animu-sphere/hydra-merlin/issues/231).
+
+**Highlighting.** The selected prims are highlighted in half transparent yellow, as in usdview. Storm does it while drawing. For the others, [`HdxColorizeSelectionTask`](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdx/colorizeSelectionTask.cpp) reads the IDs back and uploads an image for every frame that has a highlight, which took 50 ms and 196 to 252 ms in the same measurement. So nothing is highlighted while time passes, as in usdview by default, and with a renderer other than Storm also not while the camera moves.
+
+- The highlight is always enabled in the render parameters, and only the selection changes. In 26.08 the task above never highlights anything if its first image was drawn with the highlight disabled.
+- The engine highlights only the prims that it knows below a selected one, so the selection is given to it again after each change of the stage, once it has taken in the change.
+- OpenUSD 26.08 ignores the index of a selected point instance and highlights the whole instancer, also in usdview.
+- With Storm, the validation layer 1.3.290 reports `SYNC-HAZARD-WRITE-AFTER-WRITE` when the buffer of the selection grows. HgiVulkan waits for the first copy with a timeline semaphore before it submits the second, and the layer 1.4.350 reports nothing. The native tests ignore exactly this report.
+
+Reconsider this if picking is needed in every frame, or if the renderer offers a readback of a region.
 
 ### Decision: no direct sharing in M0
 

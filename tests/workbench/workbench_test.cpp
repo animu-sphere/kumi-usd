@@ -77,6 +77,8 @@ void declares_commands() {
     check(id(LoadPrims{}) == "prims.load" && kind(LoadPrims{}) == Kind::external_access);
     check(id(SetVariant{}) == "variant.set" && kind(SetVariant{}) == Kind::edit);
     check(id(SelectPrims{}) == "selection.set" && kind(SelectPrims{}) == Kind::view_state);
+    check(id(SetPickMode{}) == "pick.mode" && kind(SetPickMode{}) == Kind::view_state);
+    check(id(ShowPrimInfo{}) == "pick.info" && kind(ShowPrimInfo{}) == Kind::view_state);
     check(id(SelectProperty{}) == "property.select" && kind(SelectProperty{}) == Kind::view_state);
     check(id(ExpandPrim{}) == "prims.expand" && kind(ExpandPrim{}) == Kind::view_state);
     check(id(SearchPrims{}) == "prims.search" && kind(SearchPrims{}) == Kind::view_state);
@@ -560,6 +562,159 @@ void selects(const std::string& fixture) {
     check_refused(workbench, {SelectPrims{{SdfPath()}}});
     check_succeeds(workbench, {SelectPrims{}});
     check(workbench.selection().empty());
+}
+
+// Two nested point instancers, a native instance that holds a point instancer, and models.
+constexpr auto instances = R"(#usda 1.0
+class "Shared" (
+    kind = "component"
+    assetInfo = {
+        string name = "shared"
+    }
+    variants = {
+        string look = "red"
+    }
+    prepend variantSets = "look"
+) {
+    def Mesh "Shape" (prepend apiSchemas = ["MaterialBindingAPI"])
+    {
+        point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+        float3[] extent = [(0, 0, 0), (1, 1, 0)]
+        rel material:binding = </Paint>
+        uniform token purpose = "proxy"
+    }
+    variantSet "look" = {
+        "red" {}
+    }
+}
+def Material "Paint" {}
+def Xform "Group" (kind = "group")
+{
+    def "Model" (references = </Shared>) {}
+}
+def PointInstancer "Outer"
+{
+    rel prototypes = </Outer/Inner>
+    int[] protoIndices = [0, 0, 0]
+    point3f[] positions = [(0, 0, 0), (100, 0, 0), (200, 0, 0)]
+    def PointInstancer "Inner"
+    {
+        rel prototypes = </Outer/Inner/Item>
+        int[] protoIndices = [0, 0]
+        point3f[] positions = [(0, 0, 0), (10, 0, 0)]
+        def "Item" (references = </Shared>) {}
+    }
+}
+class "Set"
+{
+    def PointInstancer "Dots"
+    {
+        rel prototypes = </Set/Dots/Dot>
+        int[] protoIndices = [0]
+        point3f[] positions = [(0, 0, 0)]
+        def Cube "Dot" {}
+    }
+}
+def Xform "Native" (
+    instanceable = true
+    references = </Set>
+) {}
+)";
+
+void picks() {
+    const auto layer = SdfLayer::CreateAnonymous("instances.usda");
+    check(layer->ImportFromString(instances));
+    Workbench workbench;
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier()}});
+    const auto picked = [&](const Hit& hit) {
+        std::string result;
+        for (const auto mode : {PickMode::prims, PickMode::models, PickMode::instances, PickMode::prototypes}) {
+            const auto found = pick(workbench.stage(), hit, mode);
+            check(found.has_value());
+            result += found->path.GetString() + (found->instance ? ":" + std::to_string(*found->instance) : "") + " ";
+        }
+        return result;
+    };
+    const SdfPath outer("/Outer"), inner("/Outer/Inner"), item("/Outer/Inner/Item/Shape"), shape("/Group/Model/Shape"),
+        dots("/Native/Dots");
+    const Hit nested{item, {{outer, 2}, {inner, 1}}};
+    check(picked({shape, {}}) == "/Group/Model/Shape /Group/Model /Group/Model/Shape /Group/Model/Shape ");
+    check(picked(nested) == "/Outer /Outer/Inner/Item /Outer:2 /Outer/Inner/Item/Shape:1 ");
+    check(picked({SdfPath("/Native/Dots/Dot"), {{dots, 0}}}) == "/Native /Native/Dots/Dot /Native /Native/Dots/Dot:0 ");
+    check(!pick(workbench.stage(), {SdfPath("/Gone"), {}}, PickMode::prims) &&
+          !pick(workbench.stage(), {}, PickMode::models));
+
+    // What is told about them.
+    const auto told = [&](const Hit& hit) {
+        std::string text;
+        for (const auto& line : describe(workbench.stage(), hit, 0)) text += line + "\n";
+        return text;
+    };
+    check(told({SdfPath("/Gone"), {}}).empty());
+    check(told({shape, {}}) == "/Group/Model/Shape (Mesh)\nModel: /Group/Model\nPurpose: proxy\n"
+                               "Single-sided, rightHanded\nPoints: 3, subdivision scheme: catmullClark\n"
+                               "Material: /Paint\nAsset name: shared\nVariant look: red\n");
+    check(told(nested).find("Instance 2 of 3 in /Outer\nInstance 1 of 2 in /Outer/Inner\n") != std::string::npos);
+    const auto dot = told({SdfPath("/Native/Dots/Dot"), {{dots, 0}}});
+    check(dot.find("No material\n") != std::string::npos &&
+          dot.find("Native instance: /Native\n") != std::string::npos);
+
+    // How a click changes the selection.
+    const auto click = [&](const std::optional<Hit>& hit, PickGesture gesture) {
+        if (auto command = workbench.select_picked(hit, gesture)) check_succeeds(workbench, {std::move(*command)});
+        std::string result;
+        for (const auto& path : workbench.selection()) {
+            result += path.GetString();
+            const auto found = workbench.selected_instances().find(path);
+            if (found != workbench.selected_instances().end())
+                for (const auto index : found->second) result += ":" + std::to_string(index);
+            result += " ";
+        }
+        return result;
+    };
+    const auto of_outer = [&](int index) { return Hit{item, {{outer, index}, {inner, 0}}}; };
+    using enum PickGesture;
+    check(click(nested, replace) == "/Outer " && click(Hit{shape, {}}, add) == "/Outer /Group/Model/Shape ");
+    check(click({}, add) == "/Outer /Group/Model/Shape " && click({}, toggle) == "/Outer /Group/Model/Shape ");
+    check(click(nested, add) == "/Outer /Group/Model/Shape " && click(nested, toggle) == "/Group/Model/Shape ");
+    check(click({}, replace).empty() && workbench.selection().empty());
+    check_succeeds(workbench, {SetPickMode{PickMode::instances}});
+    check(click(nested, replace) == "/Outer:2 " && click(of_outer(0), add) == "/Outer:0:2 ");
+    check(click(of_outer(0), toggle) == "/Outer:2 " && click(of_outer(1), toggle) == "/Outer:1:2 ");
+    check(click(of_outer(1), toggle) == "/Outer:2 " && click(nested, toggle).empty());
+    // The whole prim and its instances take each other's place.
+    check(click(nested, toggle) == "/Outer:2 ");
+    check_succeeds(workbench, {SetPickMode{PickMode::prims}});
+    check(click(nested, toggle) == "/Outer " && click(nested, toggle).empty() && click(nested, add) == "/Outer ");
+    check_succeeds(workbench, {SetPickMode{PickMode::instances}});
+    check(click(nested, toggle) == "/Outer:2 ");
+
+    // Framing goes to the instance, and to nothing if the time or a change left it out.
+    check_succeeds(workbench, {FrameSelection{}});
+    check(workbench.view_height(1) < 20);
+    check_refused(workbench, {SelectPrims{{outer}, {{inner, {0}}}}});
+    check_refused(workbench, {SelectPrims{{outer}, {{outer, {-1}}}}});
+    check_refused(workbench, {SelectPrims{{outer}, {{outer, {}}}}});
+    check_succeeds(workbench, {SelectPrims{{outer}, {{outer, {7}}}}});
+    check_refused(workbench, {FrameSelection{}});
+    check_succeeds(workbench, {SelectPrims{{outer}}});
+    check(workbench.selected_instances().empty());
+    check_succeeds(workbench, {FrameSelection{}});
+    check(workbench.view_height(1) > 100);
+
+    // The instances leave the selection with their prim, and the modes stay when another stage opens.
+    check(click(nested, replace) == "/Outer:2 ");
+    check_succeeds(workbench, {ShowPrimInfo{true}});
+    check_succeeds(workbench, {ReopenStage{}});
+    check(workbench.selected_instances().size() == 1);
+    workbench.stage()->SetEditTarget(workbench.stage()->GetSessionLayer());
+    check(workbench.stage()->GetPrimAtPath(outer).SetActive(false));
+    workbench.settle();
+    check(workbench.selection().size() == 1);
+    check_succeeds(workbench, {ShowPrimKinds{{.inactive = false}}});
+    check(workbench.selection().empty() && workbench.selected_instances().empty());
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier()}});
+    check(workbench.pick_mode() == PickMode::instances && workbench.prim_info());
 }
 
 void follows_changes(const std::string& fixture) {
@@ -1758,6 +1913,7 @@ int main(int argc, char** argv) {
         masks_the_population();
         reports_composition_errors();
         selects(argv[1]);
+        picks();
         follows_changes(argv[1]);
         keeps_what_did_not_change(argv[1]);
         agrees_with_a_new_reading();

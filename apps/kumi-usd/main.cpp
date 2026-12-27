@@ -7,6 +7,7 @@
 #include <ui/camera_input.hpp>
 #include <ui/dispatch.hpp>
 #include <ui/inspector_panel.hpp>
+#include <ui/pick_input.hpp>
 #include <ui/prim_panel.hpp>
 #include <ui/property_panel.hpp>
 #include <ui/timeline_panel.hpp>
@@ -105,6 +106,7 @@ struct Options {
     // A benchmark run writes its raw samples to this file and its last image beside it, as .ppm.
     std::filesystem::path benchmark;
     std::filesystem::path interaction_benchmark; // Also writes raw samples, of operating the panels.
+    std::filesystem::path pick_benchmark;        // And of picking and highlighting in the view.
     int viewport_width = 1280, viewport_height = 720, frames = 300;
     bool vsync = true;
 };
@@ -138,6 +140,18 @@ constexpr std::array prim_kinds{
     PrimKindItem{"prototypes", "Show prototype prims", &workbench::PrimKinds::prototypes},
     PrimKindItem{"undefined", "Show undefined prims", &workbench::PrimKinds::undefined},
     PrimKindItem{"abstract", "Show abstract prims", &workbench::PrimKinds::abstract},
+};
+
+// The items of the Select menu.
+struct PickModeItem {
+    const char *name, *label;
+    workbench::PickMode mode;
+};
+constexpr std::array pick_modes{
+    PickModeItem{"prims", "Select prims", workbench::PickMode::prims},
+    PickModeItem{"models", "Select models", workbench::PickMode::models},
+    PickModeItem{"instances", "Select instances", workbench::PickMode::instances},
+    PickModeItem{"prototypes", "Select prototypes", workbench::PickMode::prototypes},
 };
 
 class Application {
@@ -174,8 +188,12 @@ public:
                          [this](workbench::Command command) { requested.push_back(std::move(command)); });
         camera_input.emplace(*runtime, "viewport",
                              [this](workbench::Command command) { requested.push_back(std::move(command)); });
+        pick_input.emplace(
+            *runtime, "viewport", [this](double x, double y) { return pick(x, y); },
+            [this](workbench::Command command) { requested.push_back(std::move(command)); });
         auto view = load_view("window.kumihimo");
-        view.bind("top_height", runtime->state("top_height", 440.f));
+        top_height = runtime->state("top_height", 440.f);
+        view.bind("top_height", *top_height);
         view.bind("prims_width", runtime->state("prims_width", 400.f));
         view.bind("properties_width", runtime->state("properties_width", 600.f));
         const auto command = [&](const char* id, const char* label, std::function<void(authoring::Change&)> run,
@@ -218,6 +236,8 @@ public:
         menu("menu.edit", "Edit menu", "edit", open_menu);
         menu("menu.camera", "Camera menu", "camera", open_view_menu);
         menu("menu.show", "Show menu", "show", open_prim_menu);
+        menu("menu.view", "View menu", "view", open_view_menu);
+        menu("menu.select", "Select menu", "select", open_view_menu);
         view.value("open_menu", *open_menu).value("open_view_menu", *open_view_menu);
         view.value("open_prim_menu", *open_prim_menu);
         // Each shows or hides one kind of prims.
@@ -231,6 +251,18 @@ public:
                 requested.push_back(workbench::ShowPrimKinds{kinds});
             });
         }
+        for (std::size_t i = 0; i < pick_modes.size(); ++i) {
+            const auto& [name, label, mode] = pick_modes[i];
+            picks[i] = runtime->state(std::string("picks-") + name, workbench.pick_mode() == mode);
+            view.bind(std::string("picks_") + name, *picks[i]);
+            item((std::string("pick.") + name).c_str(), label,
+                 [this, mode = mode] { requested.push_back(workbench::SetPickMode{mode}); });
+        }
+        prim_info = runtime->state("prim-info", std::string());
+        prim_info_shown = runtime->state("prim-info-shown", workbench.prim_info());
+        view.value("prim_info", *prim_info).bind("prim_info_shown", *prim_info_shown);
+        item("pick.info", "Show rollover prim info",
+             [this] { requested.push_back(workbench::ShowPrimInfo{!workbench.prim_info()}); });
         view.value("caption", *caption).value("message", *message);
         view.value("path", (*status)[0]).value("cpu", (*status)[1]).value("gpu", (*status)[2]);
         view.element("prims", [this] { return prims->compose(); });
@@ -256,6 +288,7 @@ public:
             }
             const auto update = ui::dispatch(*runtime, event);
             camera_input->handle(event, update, workbench);
+            pick_input->handle(event, update, workbench);
             if (const auto* key = std::get_if<kumihimo::KeyDown>(&event.data))
                 if (const auto* command = shortcut(*key, update))
                     changed |= take(runtime->invoke(command, {}, kumihimo::CommandSource::keyboard)).replaced;
@@ -284,6 +317,9 @@ public:
         if (key.modifiers == control && key.key == Key::q) return "app.quit";
         if (key.modifiers == control && key.key == Key::r) return "stage.reload";
         if (key.modifiers == both && key.key == Key::r) return "stage.reopen";
+        // A text field takes it as a letter.
+        if (key.modifiers == kumihimo::Modifiers{.shift = true} && key.key == Key::i && !update.claimed)
+            return "pick.info";
         // A focused control takes Space for itself.
         if (key.modifiers == kumihimo::Modifiers{} && key.key == Key::space && !update.claimed)
             return "playback.toggle";
@@ -326,6 +362,7 @@ public:
         if (any) {
             show_loadable();
             show_prim_kinds();
+            show_picking();
             show_time();
         } else {
             changed |= inspector->show(workbench); // Another of its tabs may be chosen, which requests no command.
@@ -367,6 +404,55 @@ public:
         changed = true;
     }
 
+    // Checks the menu items for what a click selects, and for the information about the prim under the pointer.
+    void show_picking() {
+        const auto picked = [&](std::size_t i) { return workbench.pick_mode() == pick_modes[i].mode; };
+        bool same = prim_info_shown->read() == workbench.prim_info();
+        for (std::size_t i = 0; i < pick_modes.size(); ++i) same &= picks[i]->read() == picked(i);
+        if (same) return;
+        take(runtime->update([&](authoring::Change& change) {
+            change.set(*prim_info_shown, workbench.prim_info());
+            for (std::size_t i = 0; i < pick_modes.size(); ++i) change.set(*picks[i], picked(i));
+        }));
+        changed = true;
+    }
+
+    // What the last frame shows at a position in the viewport, from 0 to 1.
+    std::optional<workbench::Hit> pick(double x, double y) {
+        if (workbench.stage() != rendered) return {}; // The frame is of another stage.
+        auto hit = viewport.pick(x, y);
+        if (!hit) return {};
+        return workbench::Hit{std::move(hit->prim), std::move(hit->instancers)};
+    }
+
+    // Tells about the prim under the pointer. Call after a frame, whose image it reads.
+    void show_prim_info() {
+        std::string text;
+        for (const auto& line : pick_input->under_pointer(workbench)) text += (text.empty() ? "" : "\n") + line;
+        if (prim_info->read() == text) return;
+        take(runtime->update([&](authoring::Change& change) { change.set(*prim_info, text); }));
+        changed = true;
+    }
+
+    // Highlights the selected prims, except while time passes, as usdview does at first. The stage's root is not
+    // highlighted either. For renderers other than Storm, OpenUSD reads the IDs of every highlighted image back, which
+    // is slow enough to disturb a moving camera, so the highlight waits until it rests.
+    void highlight_selection() {
+        pxr::SdfPathVector paths;
+        if (!workbench.animating()) paths = workbench.selection();
+        std::erase(paths, pxr::SdfPath::AbsoluteRootPath());
+        const hydra::View view{workbench.camera(), workbench.scene_camera()};
+        const bool moved = std::exchange(highlighted_view, view) != view;
+        highlight_waits = moved && !paths.empty() && renderer != hydra::storm();
+        if (highlight_waits) paths.clear();
+        // A change of the stage can replace a prim, whose highlight is lost then.
+        const bool replaced = !paths.empty() && highlighted_revision != workbench.revision();
+        if (paths == highlighted && !replaced) return;
+        viewport.highlight(paths);
+        highlighted = std::move(paths);
+        highlighted_revision = workbench.revision();
+    }
+
     // Shows what depends on the time.
     void show_time() {
         changed |= properties->show(workbench);
@@ -380,9 +466,11 @@ public:
         if (workbench.stage() != rendered) {
             rendered = workbench.stage();
             viewport.open(rendered);
+            highlighted.clear();
             renderer_frame = 0;
             report.clear();
         }
+        highlight_selection();
         const auto started = presenter.begin();
         if (!started) return false;
         // The render time belongs to the same frame as the timings: the last one in this slot.
@@ -406,7 +494,7 @@ public:
             render = {viewport.cpu_render(), new_renderer_timings()};
         }
         presenter.end(runtime->frame(), logical, scale, capture);
-        changed = request.visible && !viewport.converged();
+        changed = request.visible && (!viewport.converged() || highlight_waits);
         return true;
     }
 
@@ -444,6 +532,7 @@ public:
                 reported = now;
             }
             if ((moving || changed) && !window.closed() && !frame()) changed = false; // Shown again by WM_SIZE.
+            show_prim_info();
             report_errors(hgi);
         }
     }
@@ -470,6 +559,15 @@ public:
     std::optional<ui::InspectorPanel> inspector;
     std::optional<ui::TimelinePanel> timeline;
     std::optional<ui::CameraInput> camera_input;
+    std::optional<ui::PickInput> pick_input;
+    std::array<std::optional<kumihimo::Signal<bool>>, pick_modes.size()> picks;
+    Text prim_info; // About the prim under the pointer, by lines.
+    std::optional<kumihimo::Signal<bool>> prim_info_shown;
+    std::optional<kumihimo::Signal<float>> top_height; // Of the panes with the prim tree and the viewport.
+    pxr::SdfPathVector highlighted;                    // What the viewport highlights, since this revision.
+    workbench::Revision highlighted_revision = 0;
+    std::optional<hydra::View> highlighted_view; // Of the last frame.
+    bool highlight_waits = false;                // For the next frame.
     std::chrono::steady_clock::time_point time_shown;
     std::vector<workbench::Command> requested; // By the UI, not executed yet.
     std::function<std::optional<std::filesystem::path>()> choose_stage = [this] { return ask_for_stage(); };
@@ -512,10 +610,16 @@ void expect(bool condition, const std::string& message) {
 void expect_no_errors(Application& app, const char* when) {
     // HgiVulkan 26.08 compiles compute shaders to SPIR-V 1.6, which states their size as LocalSizeId, but does not
     // enable the maintenance4 feature that this requires.
-    constexpr auto known = "VUID-RuntimeSpirv-LocalSizeId-06434";
+    constexpr auto local_size = "VUID-RuntimeSpirv-LocalSizeId-06434";
+    // Storm copies the buffer of a selection that grows and then writes to the copy. HgiVulkan waits in between, for a
+    // timeline semaphore. The validation layer 1.3.290 reports a hazard nevertheless, and 1.4.350 does not.
+    const auto grows = [](const std::string& error) {
+        return error.find("SYNC-HAZARD-WRITE-AFTER-WRITE") != std::string::npos &&
+               error.find("HdStVBOSimpleMemoryManager::_SimpleBufferArray::Reallocate") != std::string::npos;
+    };
     bool clean = true;
     for (const auto& error : app.hgi.take_errors())
-        if (error.find(known) == std::string::npos) {
+        if (error.find(local_size) == std::string::npos && !grows(error)) {
             std::cerr << error << '\n';
             clean = false;
         }
@@ -544,6 +648,13 @@ Color encode_srgb(double red, double green, double blue) {
 
 const auto& background = hydra::SceneRenderer::background;
 
+// A highlighted color of the fixture, whose shapes only emit light. Storm mixes the highlight with the color before it
+// adds the emission; for other renderers, OpenUSD mixes it with the image, in 8 bits.
+Color highlighted_color(const Application& app, double red, double green, double blue) {
+    if (app.renderer == hydra::storm()) return encode_srgb(red + 0.5, green + 0.5, blue);
+    return encode_srgb((red + 1) / 2, (green + 1) / 2, blue / 2);
+}
+
 // What tests/fixtures/flat_shapes.usda shows at a position in its camera's plane.
 Color fixture_color(double x, double y, double time) {
     const auto left = -0.7 + time / 48;
@@ -552,9 +663,9 @@ Color fixture_color(double x, double y, double time) {
     return encode_srgb(background[0], background[1], background[2]);
 }
 
-bool close(const Color& actual, const Color& expected) {
+bool close(const Color& actual, const Color& expected, int tolerance = 1) {
     for (std::size_t channel = 0; channel < 3; ++channel)
-        if (std::abs(int(actual[channel]) - int(expected[channel])) > 1) return false;
+        if (std::abs(int(actual[channel]) - int(expected[channel])) > tolerance) return false;
     return true;
 }
 
@@ -951,6 +1062,190 @@ void check_camera(Application& app) {
     require(app.workbench, workbench::ResetCamera{});
 }
 
+// Clicks at a position in the viewport, from 0 to 1.
+void click_scene(Application& app, double u, double v, WPARAM held = 0) {
+    const auto& content = app.request.content;
+    const auto at = MAKELPARAM(LONG((content.origin.x + u * content.size.width) * app.window.scale()),
+                               LONG((content.origin.y + v * content.size.height) * app.window.scale()));
+    std::array<BYTE, 256> keys{};
+    if (held & MK_SHIFT) keys[VK_SHIFT] = 0x80;
+    if (held & MK_CONTROL) keys[VK_CONTROL] = 0x80;
+    SetKeyboardState(keys.data());
+    SendMessageW(app.window.handle(), WM_LBUTTONDOWN, MK_LBUTTON | held, at);
+    SendMessageW(app.window.handle(), WM_LBUTTONUP, held, at);
+    SetKeyboardState(std::array<BYTE, 256>{}.data());
+    app.dispatch_input();
+    app.settle();
+}
+
+// A click selects what the scene shows there, which is then highlighted unless time passes. The information about a prim
+// follows the pointer.
+void check_picking(Application& app) {
+    const pxr::SdfPath object("/World/Object"), ground("/World/Ground");
+    const auto selects = [&](const pxr::SdfPathVector& paths) { return app.workbench.selection() == paths; };
+    const auto aspect = double(app.request.extent.width) / app.request.extent.height;
+    // At the first time code, the object is around x = -0.5 and y = 0.2 in the camera's plane.
+    const auto u = (1 - 0.5 / aspect) / 2;
+    const auto pixel = [&](double at_u, double at_v) {
+        win32::Capture capture;
+        expect(app.frame(&capture), "a highlight presents");
+        return viewport_pixel(app, capture, at_u, at_v);
+    };
+    const auto highlighted = [&](const Color& color, double red, double green, double blue) {
+        return close(color, highlighted_color(app, red, green, blue), 3);
+    };
+    const auto time = app.workbench.time();
+    require(app.workbench, workbench::SetPlaying{false});
+    require(app.workbench, workbench::SetTime{0});
+    app.settle();
+    expect(app.frame(), "a still scene presents");
+    click_scene(app, u, 0.4);
+    expect(selects({object}), "a click selects what it hits");
+    expect(highlighted(pixel(u, 0.4), 1, 0.3, 0.02) && close(pixel(0.5, 0.9), fixture_color(0, -0.8, 0)),
+           "the selected prim is highlighted, and no other");
+    click_scene(app, 0.5, 0.9, MK_SHIFT);
+    expect(selects({object, ground}), "Shift adds what is in front, not what lies behind it");
+    expect(highlighted(pixel(0.5, 0.9), 0.05, 0.4, 0.1), "all selected prims are highlighted");
+    click_scene(app, u, 0.4, MK_CONTROL);
+    expect(selects({ground}) && close(pixel(u, 0.4), fixture_color(-0.5, 0.2, 0)), "Control toggles");
+    require(app.workbench, workbench::SetPlaying{true});
+    expect(close(pixel(0.5, 0.9), fixture_color(0, -0.8, 0)), "nothing is highlighted while time passes");
+    require(app.workbench, workbench::SetPlaying{false});
+    expect(highlighted(pixel(0.5, 0.9), 0.05, 0.4, 0.1), "the highlight returns");
+
+    // The highlight survives the prim's replacement.
+    const auto stage = app.workbench.stage();
+    stage->SetEditTarget(stage->GetSessionLayer());
+    stage->GetPrimAtPath(ground).SetInstanceable(true);
+    app.settle();
+    expect(highlighted(pixel(0.5, 0.9), 0.05, 0.4, 0.1), "a changed prim stays highlighted");
+    stage->GetPrimAtPath(ground).ClearInstanceable();
+    app.settle();
+    click_scene(app, 0.5, 0.2, MK_SHIFT);
+    expect(selects({ground}), "Shift keeps the selection on the background");
+    click_scene(app, 0.5, 0.2);
+    expect(selects({}), "a click on the background clears the selection");
+    check_frame(app, initial_size);
+
+    const auto move = [&](double at_u, double at_v) {
+        const auto& content = app.request.content;
+        SendMessageW(app.window.handle(), WM_MOUSEMOVE, 0,
+                     MAKELPARAM(LONG((content.origin.x + at_u * content.size.width) * app.window.scale()),
+                                LONG((content.origin.y + at_v * content.size.height) * app.window.scale())));
+        app.dispatch_input();
+        app.show_prim_info();
+        return app.prim_info->read();
+    };
+    expect(move(u, 0.4).empty(), "nothing is told at first");
+    press(app, 'I', {VK_SHIFT});
+    expect(app.prim_info_shown->read(), "Shift+I shows the information");
+    expect(move(u, 0.4).starts_with("/World/Object (Mesh)") &&
+               app.prim_info->read().find("/World/Materials/Orange") != std::string::npos,
+           "the prim under the pointer is described");
+    expect(app.frame() && app.runtime->semantic("prim-info"), "the information is in the view");
+    expect(move(0.5, 0.2).empty(), "the background is not described");
+    choose(app, "view-menus-view", "info");
+    app.settle();
+    expect(move(u, 0.4).empty() && !app.prim_info_shown->read(), "the menu hides the information");
+    require(app.workbench, workbench::SetTime{time});
+    require(app.workbench, workbench::SetPlaying{true});
+    app.settle();
+    expect(app.frame(), "the scene presents after picking");
+}
+
+// Clicks on instances select by the mode of the Select menu.
+void check_picking_instances(Application& app, const Options& options) {
+    const auto directory =
+        std::filesystem::temp_directory_path() / (L"kumi-usd-picking-" + std::to_wstring(GetCurrentProcessId()));
+    std::filesystem::create_directory(directory);
+    const auto root = directory / "root.usda";
+    // From left to right: two point instances, and two native instances of a model that has a mesh.
+    std::ofstream(root, std::ios::binary) << R"(#usda 1.0
+def Camera "Camera"
+{
+    token projection = "orthographic"
+    float horizontalAperture = 40
+    float verticalAperture = 10
+    float2 clippingRange = (1, 20)
+    double3 xformOp:translate = (0, 0, 10)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+class "Model" (kind = "component")
+{
+    def Mesh "Shape"
+    {
+        int[] faceVertexCounts = [4]
+        int[] faceVertexIndices = [0, 1, 2, 3]
+        point3f[] points = [(-0.4, -0.4, 0), (0.4, -0.4, 0), (0.4, 0.4, 0), (-0.4, 0.4, 0)]
+        uniform token subdivisionScheme = "none"
+    }
+}
+def PointInstancer "Points"
+{
+    rel prototypes = </Points/Prototype>
+    int[] protoIndices = [0, 0]
+    point3f[] positions = [(-1.5, 0, 0), (-0.5, 0, 0)]
+    def "Prototype" (references = </Model>) {}
+}
+def Xform "Third" (
+    instanceable = true
+    references = </Model>
+)
+{
+    double3 xformOp:translate = (0.5, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+def Xform "Fourth" (
+    instanceable = true
+    references = </Model>
+)
+{
+    double3 xformOp:translate = (1.5, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+)";
+    const auto name = root.u8string();
+    require(app.workbench, workbench::OpenStage{std::string(name.begin(), name.end()), pxr::SdfPath("/Camera")});
+    app.settle();
+    expect(app.frame(), "a stage with instances presents");
+    // The camera shows four units from left to right, and more from bottom to top.
+    using Selection = std::pair<std::string, std::optional<int>>;
+    const auto picks = [&](double x) {
+        click_scene(app, (x + 2) / 4, 0.5);
+        const auto& selection = app.workbench.selection();
+        expect(selection.size() == 1, "a click selects one prim of the instances");
+        const auto& instances = app.workbench.selected_instances();
+        const auto found = instances.find(selection.front());
+        return Selection{selection.front().GetString(),
+                         found == instances.end() ? std::nullopt : std::optional(*found->second.begin())};
+    };
+    const auto check = [&](const char* mode, const std::array<Selection, 4>& expected) {
+        choose(app, "view-menus-select", mode);
+        app.settle();
+        expect(app.frame(), "the scene presents after a choice of what to select");
+        for (std::size_t i = 0; i < expected.size(); ++i) {
+            const auto actual = picks(double(i) - 1.5);
+            expect(actual == expected[i], std::string("in the mode ") + mode + ", instance " + std::to_string(i) +
+                                              " selects " + actual.first +
+                                              (actual.second ? " " + std::to_string(*actual.second) : ""));
+        }
+    };
+    check("instances", {Selection{"/Points", 0}, {"/Points", 1}, {"/Third", {}}, {"/Fourth", {}}});
+    check("models", {Selection{"/Points/Prototype", {}}, {"/Points/Prototype", {}}, {"/Third", {}}, {"/Fourth", {}}});
+    check("prototypes", {Selection{"/Points/Prototype/Shape", 0},
+                         {"/Points/Prototype/Shape", 1},
+                         {"/Third/Shape", {}},
+                         {"/Fourth/Shape", {}}});
+    check("prims", {Selection{"/Points", {}}, {"/Points", {}}, {"/Third", {}}, {"/Fourth", {}}});
+    expect(app.frame(), "a highlighted instance presents");
+
+    require(app.workbench, workbench::OpenStage{options.stage, pxr::SdfPath("/Camera")});
+    require(app.workbench, workbench::SetPlaying{true});
+    app.settle();
+    check_frame(app, initial_size);
+    std::filesystem::remove_all(directory);
+}
+
 // A change on the stage reaches the screen: the ground goes away.
 void check_stage_change(Application& app) {
     const auto stage = app.workbench.stage();
@@ -1060,7 +1355,7 @@ void check_loading(Application& app, const Options& options) {
         app.settle();
         win32::Capture capture;
         expect(app.frame(&capture), "a frame presents while loading");
-        return close(viewport_pixel(app, capture, 0.5, 0.9), color);
+        return close(viewport_pixel(app, capture, 0.5, 0.9), color, 3); // A highlight is rounded.
     };
     expect(shows(encode_srgb(1, 0.3, 0.02)), "without its ground, the payload shows what lies behind");
     expect(!app.loadable->read(), "without a selection, there is nothing to load");
@@ -1081,13 +1376,14 @@ void check_loading(Application& app, const Options& options) {
     choose(app, "menus-edit", "unload");
     expect(shows(fixture_color(0, 0.9, 0)), "an unloaded payload disappears");
     choose(app, "menus-edit", "load");
-    expect(shows(encode_srgb(1, 0.3, 0.02)), "a loaded payload appears");
+    expect(shows(highlighted_color(app, 1, 0.3, 0.02)), "a loaded payload appears, still selected");
 
     write(world, whole);
     // OpenUSD compares modification times in whole seconds on Windows.
     std::filesystem::last_write_time(world, std::filesystem::last_write_time(world) + std::chrono::seconds(2));
     press(app, 'R', {VK_CONTROL});
-    expect(shows(fixture_color(0, -0.8, 0)), "reloading shows what is on disk");
+    expect(shows(highlighted_color(app, 0.05, 0.4, 0.1)), "reloading shows what is on disk");
+    require(app.workbench, workbench::SelectPrims{});
     choose(app, "menus-file", "reload");
     app.settle();
     expect(app.workbench.stage() == stage && app.rendered == stage && app.message->read().empty(),
@@ -1139,18 +1435,19 @@ def "World" (
     const auto shows = [&](const Color& color) {
         win32::Capture capture;
         expect(app.frame(&capture), "a frame presents after a variant is chosen");
-        return close(viewport_pixel(app, capture, 0.5, 0.9), color);
+        return close(viewport_pixel(app, capture, 0.5, 0.9), color, 3);
     };
     app.settle();
     expect(app.frame(), "the stage with variants presents");
     click(app, "prims-item-/World");
     app.dispatch_input();
     app.settle();
-    expect(shows(fixture_color(0, -0.8, 0)), "the ground is shown at first");
+    expect(shows(highlighted_color(app, 0.05, 0.4, 0.1)), "the ground is shown at first");
     choose("hidden");
-    expect(shows(encode_srgb(1, 0.3, 0.02)), "without its ground, the stage shows what lies behind");
+    expect(shows(highlighted_color(app, 1, 0.3, 0.02)), "without its ground, the stage shows what lies behind");
     choose("(reset)");
-    expect(shows(fixture_color(0, -0.8, 0)) && app.message->read().empty(), "a reset shows what the files say");
+    expect(shows(highlighted_color(app, 0.05, 0.4, 0.1)) && app.message->read().empty(),
+           "a reset shows what the files say");
 
     require(app.workbench, workbench::OpenStage{options.stage, pxr::SdfPath("/Camera")});
     require(app.workbench, workbench::SetPlaying{true});
@@ -1174,7 +1471,7 @@ void check_workflow(Application& app, const Options& options) {
         presents(&capture);
         return close(viewport_pixel(app, capture, 0.5, 0.5), color);
     };
-    const auto ground = fixture_color(0, -1, 0), object = fixture_color(-0.5, 0.2, 0);
+    const auto ground = fixture_color(0, -1, 0);
 
     const auto stage = app.workbench.stage();
     choose(app, "menus-file", "open");
@@ -1196,7 +1493,16 @@ void check_workflow(Application& app, const Options& options) {
            "the properties are those of the selected prim");
 
     press(app, 'F', {});
-    expect(shows(object), "F brings the selected prim to the middle");
+    {
+        win32::Capture capture;
+        presents(&capture);
+        expect(app.renderer == hydra::storm() ||
+                   close(viewport_pixel(app, capture, 0.5, 0.5), encode_srgb(1, 0.3, 0.02)) && app.changed,
+               "a moving camera does without the highlight that is slow");
+        presents(&capture);
+        expect(close(viewport_pixel(app, capture, 0.5, 0.5), highlighted_color(app, 1, 0.3, 0.02), 3),
+               "F brings the selected prim to the middle, highlighted");
+    }
     click(app, "prim-search");
     press(app, VK_ESCAPE, {});
     presents();
@@ -1261,6 +1567,8 @@ void smoke(Options options) {
         check_properties(app);
         check_camera(app);
         check_stage_change(app);
+        check_picking(app);
+        check_picking_instances(app, options);
         check_opening(app, options);
         check_loading(app, options);
         check_variants(app, options);
@@ -1298,11 +1606,9 @@ void smoke(Options options) {
 
 // ---- Benchmark ---------------------------------------------------------------------------------------------------
 
-// Draws the stage's integer time codes in turn, as benchmarks/usdview_comparison/usdview_benchmark.py does in usdview.
-void benchmark(const Options& options) {
-    constexpr int warmup = 60;
-    Application app(options);
-    // The window's bars take an unknown height, so find the window's size from the viewport's.
+// Gives the viewport the requested size in pixels.
+void fit_viewport(Application& app, const Options& options) {
+    // The bars and the lower panes take the rest, so find the window's size from the viewport's.
     VkExtent2D window{std::uint32_t(options.viewport_width), std::uint32_t(options.viewport_height)};
     const auto matches = [&] {
         return int(app.request.extent.width) == options.viewport_width &&
@@ -1311,10 +1617,20 @@ void benchmark(const Options& options) {
     for (int i = 0; i < 4 && !matches(); ++i) {
         resize(app, window);
         if (!app.frame()) throw std::runtime_error("The window is not visible");
+        const auto higher = options.viewport_height - int(app.request.extent.height);
         window.width += options.viewport_width - int(app.request.extent.width);
-        window.height += options.viewport_height - int(app.request.extent.height);
+        window.height += higher;
+        const auto top = app.top_height->read() + higher / app.window.scale();
+        take(app.runtime->update([&](authoring::Change& change) { change.set(*app.top_height, top); }));
     }
     if (!matches()) throw std::runtime_error("The viewport cannot get the requested size on this desktop");
+}
+
+// Draws the stage's integer time codes in turn, as benchmarks/usdview_comparison/usdview_benchmark.py does in usdview.
+void benchmark(const Options& options) {
+    constexpr int warmup = 60;
+    Application app(options);
+    fit_viewport(app, options);
 
     std::ofstream file(options.benchmark);
     file << std::setprecision(6);
@@ -1551,6 +1867,77 @@ void interaction_benchmark(const Options& options) {
     if (!file) throw std::runtime_error("Cannot write the benchmark's results");
 }
 
+// Picks all over a still image, each time after a frame that the GPU may still draw, and then draws the image with and
+// without a highlight.
+void pick_benchmark(const Options& options) {
+    constexpr int warmup = 8, columns = 10, rows = 5;
+    Application app(options);
+    fit_viewport(app, options);
+    require(app.workbench, workbench::SetPlaying{false});
+    app.settle();
+    const auto ms = [](auto from, auto to) { return std::chrono::duration<double, std::milli>(to - from).count(); };
+    const auto now = [] { return std::chrono::steady_clock::now(); };
+    const auto draw = [&] {
+        app.window.poll(false);
+        if (!app.frame()) throw std::runtime_error("The window is not visible");
+    };
+
+    std::vector<double> picks, plain, highlighted;
+    std::map<std::string, int> hits; // By the prim and the outermost instance.
+    std::optional<workbench::Hit> hit;
+    for (int i = 0; i < warmup + options.frames; ++i) {
+        draw();
+        const int cell = i * 37 % (columns * rows); // All of them in turn, and far from the last.
+        const auto start = now();
+        const auto found = app.pick((cell % columns + 0.5) / columns, (cell / columns + 0.5) / rows);
+        const auto end = now();
+        if (found) hit = found;
+        if (i < warmup) continue;
+        picks.push_back(ms(start, end));
+        std::string name = "nothing";
+        if (found) {
+            name = found->prim.GetString();
+            if (!found->instancers.empty()) name += " " + std::to_string(found->instancers.front().second);
+        }
+        ++hits[name];
+    }
+    if (!hit) throw std::runtime_error("The benchmark hit nothing");
+    const auto frames = [&](std::vector<double>& samples) {
+        app.settle();
+        for (int i = 0; i < warmup; ++i) draw();
+        auto last = now();
+        for (int i = 0; i < options.frames; ++i) {
+            draw();
+            const auto end = now();
+            samples.push_back(ms(last, end));
+            last = end;
+        }
+    };
+    frames(plain);
+    require(app.workbench, workbench::SelectPrims{{hit->prim}});
+    frames(highlighted);
+    if (app.highlighted.empty()) throw std::runtime_error("The benchmark highlighted nothing");
+
+    std::ofstream file(options.pick_benchmark);
+    file << std::setprecision(6) << "{\n\"viewport\": [" << app.request.extent.width << "," << app.request.extent.height
+         << "],\n\"hits\": {";
+    const char* separator = "";
+    for (const auto& [name, count] : hits)
+        file << std::exchange(separator, ", ") << "\"" << name << "\": " << count; // Of the benchmark's own scenes.
+    file << "}";
+    const auto write = [&](const char* name, const std::vector<double>& samples) {
+        file << ",\n\"" << name << "\": [";
+        for (std::size_t i = 0; i < samples.size(); ++i) file << (i ? "," : "") << samples[i];
+        file << "]";
+    };
+    write("pick_ms", picks);
+    write("frame_ms", plain);
+    write("highlighted_frame_ms", highlighted);
+    file << "\n}\n";
+    report_errors(app.hgi);
+    if (!file) throw std::runtime_error("Cannot write the benchmark's results");
+}
+
 Options parse(const std::vector<std::string>& arguments) {
     const std::runtime_error usage(
         "Usage: kumi-usd [--camera <prim path>] [--unloaded] [--mask <prim path>[,<prim path>...]]\n"
@@ -1559,7 +1946,9 @@ Options parse(const std::vector<std::string>& arguments) {
         "       kumi-usd --benchmark <output.json> [--viewport <width>x<height>] [--frames <count>] [--no-vsync]\n"
         "                [--camera <prim path>] [--renderer <plugin ID>] <stage>\n"
         "       kumi-usd --interaction-benchmark <output.json> [--frames <count>] [--no-vsync]\n"
-        "                [--renderer <plugin ID>] <stage from benchmarks/interaction/make_scene.py>");
+        "                [--renderer <plugin ID>] <stage from benchmarks/interaction/make_scene.py>\n"
+        "       kumi-usd --pick-benchmark <output.json> [--viewport <width>x<height>] [--frames <count>] [--no-vsync]\n"
+        "                [--camera <prim path>] [--renderer <plugin ID>] <stage>");
     Options options;
     for (std::size_t i = 0; i < arguments.size(); ++i) {
         const auto& argument = arguments[i];
@@ -1583,6 +1972,8 @@ Options parse(const std::vector<std::string>& arguments) {
             options.benchmark = path_of(arguments[++i]);
         } else if (argument == "--interaction-benchmark" && !last) {
             options.interaction_benchmark = path_of(arguments[++i]);
+        } else if (argument == "--pick-benchmark" && !last) {
+            options.pick_benchmark = path_of(arguments[++i]);
         } else if (argument == "--viewport" && !last &&
                    sscanf_s(arguments[i + 1].c_str(), "%dx%d", &options.viewport_width, &options.viewport_height) ==
                        2 &&
@@ -1619,6 +2010,8 @@ int wmain(int argc, wchar_t** argv) {
             benchmark(options);
         else if (!options.interaction_benchmark.empty())
             interaction_benchmark(options);
+        else if (!options.pick_benchmark.empty())
+            pick_benchmark(options);
         else
             Application(options).run();
     } catch (const std::exception& error) {

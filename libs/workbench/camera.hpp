@@ -6,7 +6,9 @@
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/stage.h>
 #pragma warning(pop)
+#include <map>
 #include <optional>
+#include <set>
 
 namespace kumiusd::workbench {
 
@@ -15,8 +17,13 @@ struct Sphere {
     double radius = 1;
 };
 
+// Instances of prims by their index, where not the whole prim is meant.
+using Instances = std::map<pxr::SdfPath, std::set<int>>;
+
 // Around what the prims draw at a time, or nothing if they draw nothing that has an extent. Inactive prims are left out.
-std::optional<Sphere> bounds(const pxr::UsdStageRefPtr&, const pxr::SdfPathVector&, pxr::UsdTimeCode);
+// Of a point instancer in `instances`, only those count.
+std::optional<Sphere> bounds(const pxr::UsdStageRefPtr&, const pxr::SdfPathVector&, pxr::UsdTimeCode,
+                             const Instances& instances = {});
 
 // Whether a change of the property alone can change what bounds() gives. When in doubt, it can.
 bool may_change_bounds(const pxr::UsdStageRefPtr&, const pxr::SdfPath& property);

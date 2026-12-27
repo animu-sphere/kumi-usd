@@ -15,8 +15,9 @@ A stage session is the application's unit of work on one opened USD stage. It li
 | State | Notes |
 | --- | --- |
 | Stage | Root layer, session layer, load rules and population mask |
-| Selection | Identified by scene path, plus instance or property where needed. [Property selection](#implemented-inspector) is implemented, instances are not |
+| Selection | Identified by scene path, plus [point instances](#implemented-picking) or a [property](#implemented-inspector) where needed |
 | Prim tree | Expanded prims, the search and the kinds of prims to show |
+| Picking | What a click selects, and whether to tell about the prim under the pointer |
 | Time | Current time code, playback range and playback state |
 | Camera | The free camera, or the path of the scene camera in use |
 | Stage revision | Increases when stage content or composition changes |
@@ -38,7 +39,7 @@ Window layout, theme and other preferences belong to the workspace, not the sess
 
 The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers this without a window, GPU or Kumihimo. The native tests also check that a change on the stage reaches the screen.
 
-Not implemented: instances in the selection, progress and cancellation.
+Not implemented: progress and cancellation.
 
 ## Implemented: opening and reopening
 
@@ -163,7 +164,7 @@ So far, variants are the only edit.
 | Holds the camera in use: the free one, or the path of a camera prim | [`Workbench`](../../libs/workbench/workbench.hpp) |
 | Turns the mouse and the F key into commands | [`CameraInput`](../../libs/ui/camera_input.hpp) |
 
-- **The mouse works as in usdview.** With Alt, the left button orbits, the middle button or Control with the left one pans, and the right button zooms. The wheel zooms, and F frames the selection. A press without Alt does nothing yet; usdview picks with it.
+- **The mouse works as in usdview.** With Alt, the left button orbits, the middle button or Control with the left one pans, and the right button zooms. The wheel zooms, and F frames the selection. A left press without Alt [picks](#implemented-picking).
 - **Moving a camera prim's view does not edit the prim.** A free camera takes over from the same view, with the prim's lens, and turns around the point the prim focuses on. If the prim has no focus distance, usdview turns around the camera itself; KumiUSD uses the point beside the stage's center.
 - **Framing fits a sphere** around the bounds at the current time into the view, and keeps the direction. If the selected prims draw nothing, the command is refused.
 - **A reset returns to the view the stage opened with,** including its direction, and keeps the selection. usdview keeps the direction and clears the selection.
@@ -172,6 +173,32 @@ So far, variants are the only edit.
 - The UI gets each event first. A drag starts only on the scene, not on a control over it, and lasts until its button is released or the window loses the mouse.
 
 The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the camera and its commands, and [`ui`](../../tests/ui/ui_test.cpp) the mouse and keys, without a window or GPU. The native tests check that the window passes on the buttons, Alt and the wheel, and that a pan moves the pixels by as much as the pointer.
+
+## Implemented: picking
+
+| Part | Code |
+| --- | --- |
+| Finds what the last image shows at a point, and highlights prims | [`SceneRenderer`](../../libs/hydra/scene_renderer.hpp) |
+| Decides which prim a click selects, and describes the one under the pointer | [`pick` and `describe`](../../libs/workbench/picking.hpp) |
+| Turns the mouse into commands | [`PickInput`](../../libs/ui/pick_input.hpp) |
+
+- **A click selects as in usdview.** Shift adds, Control toggles, and a click on the background clears the selection. How the GPU is read is [decided](gpu-presentation.md#decision-picking-reads-the-gpu-on-demand) with the presentation.
+- **The Select menu chooses what a click selects,** and the choice outlives the stage:
+
+| Mode | Selects |
+| --- | --- |
+| Prims, the default | The prim that draws, or the outermost point instancer or native instance that it is in |
+| Models | The nearest model around it. Without one, the prim that draws |
+| Instances | As for prims, but of a point instancer only the instance |
+| Prototypes | The prim that draws, also in a prototype, with the index of the instance |
+
+- **Point instances are part of the selection.** The property list names them, and framing fits only them into the view, where usdview fits the whole instancer. They are dropped when the instancer is.
+- **The selection is highlighted,** except while time passes. The root of the stage is not. With a renderer other than Storm, the highlight also waits until the camera rests. OpenUSD highlights all instances of an instancer, even if one is selected.
+- **Shift+I shows what is under the pointer:** the prim and its type, its model, visibility, purpose, sidedness, points, material, instance, asset information and variants. It is read again when the pointer or the stage changes, not while a button is held.
+
+Not implemented: the right button, and a choice of the highlight's color or of when to highlight.
+
+The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the modes and descriptions, and [`ui`](../../tests/ui/ui_test.cpp) the mouse, without a window or GPU. The native tests click in the window on prims, point instances and native instances in every mode, and compare the highlighted pixels.
 
 ## Implemented: timeline
 

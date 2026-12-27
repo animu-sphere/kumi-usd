@@ -147,7 +147,16 @@ LRESULT Window::handle_message(UINT type, WPARAM w, LPARAM l) {
     using namespace kumihimo;
     switch (type) {
         case WM_MOUSEMOVE:
+            if (!leaving_ && !ignores_user) {
+                TRACKMOUSEEVENT track{sizeof(track), TME_LEAVE, handle_, 0};
+                leaving_ = TrackMouseEvent(&track) != FALSE;
+            }
             push(PointerMove{mouse, logical(l), modifiers()});
+            return 0;
+        case WM_MOUSELEAVE:
+            leaving_ = false;
+            // While a button is down, the window still gets the pointer.
+            if (!captured_) push(PointerCancel{mouse});
             return 0;
         case WM_LBUTTONDOWN:
             press(PointerButton::primary, l);

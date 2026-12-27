@@ -13,6 +13,39 @@ Each entry records:
 - known differences between the compared configurations;
 - where the raw data and the command to reproduce it are kept.
 
+## 2026-12-28: picking
+
+**In short:** a pick takes 3 to 13 ms with Storm, depending on the scene. With Merlin it takes 49 ms at 1280×720 and 215 ms at 2560×1440, because OpenUSD reads whole images back. A highlight costs Storm under 1 ms a frame, and Merlin about as much as a pick.
+
+Milliseconds: p50, with p95 and the maximum in parentheses, over 50 samples in one run.
+
+| Scene, viewport | Renderer | Pick | Frame | Frame with a highlight |
+| --- | --- | --- | --- | --- |
+| Flat, 1280×720 | Storm | 3.3 (3.9, 4.4) | 1.0 (1.1, 1.1) | 1.4 (1.5, 1.6) |
+| | Merlin | 48.8 (50.5, 51.2) | 1.0 (2.2, 2.4) | 50.4 (52.3, 53.1) |
+| Flat, 2560×1440 | Storm | 3.3 (3.9, 3.9) | 1.0 (1.1, 1.1) | 1.4 (1.6, 1.7) |
+| | Merlin | 215.5 (217.6, 218.3) | 1.0 (13.8, 14.1) | 195.7 (197.6, 198.3) |
+| Spheres, 1280×720 | Storm | 12.7 (14.1, 14.3) | 9.0 (9.4, 10.2) | 9.3 (9.8, 9.9) |
+| | Merlin | 49.4 (51.2, 51.7) | 7.6 (16.3, 16.6) | 53.8 (64.1, 67.7) |
+| Spheres, 2560×1440 | Storm | 13.2 (14.4, 14.6) | 9.8 (10.5, 10.8) | 10.5 (11.4, 17.5) |
+| | Merlin | 215.4 (218.2, 218.6) | 8.5 (9.3, 9.7) | 251.9 (257.3, 258.0) |
+
+- **A pick is timed right after a frame was submitted,** so it includes waiting for what the GPU still draws. Each pick is at another point of a 10×5 grid.
+- **Merlin's picks are the first in an image.** Further ones in the same image need no download; they were not measured.
+- **One run is not enough for a p99** or for differences below about 1 ms. The first pick, which compiles shaders with Storm, is in the warmup and was not measured.
+- [Why Merlin takes long](../architecture/gpu-presentation.md#decision-picking-reads-the-gpu-on-demand) is explained with the decision. usdview was not measured.
+
+| | |
+| --- | --- |
+| Versions | The KumiUSD commit that adds this entry, and the [pinned dependencies](../reference/dependencies.md) |
+| Machine | NVIDIA RTX A5000 with driver 597.16, Windows 11 Pro 10.0.26300. Clocks and power were not controlled |
+| Build | Release, without validation layers |
+| Scenes | Flat: [`flat_shapes.usda`](../../tests/fixtures/flat_shapes.usda). Spheres: 2048 instances from [`make_scene.py`](../../benchmarks/usdview_comparison/make_scene.py), SHA-256 `57d15bb67c6320354a9c3b0ab4beaa2b6763c9af2d6923051053327aa8c52113`. The time stands still, seen by the scene's camera |
+| Presentation | Without vertical synchronization, 8 warmup frames |
+| Correctness | Both renderers hit the same prim and instance at every point, and a highlight was active. The pixels of a highlight are checked by the native tests, not here |
+
+**Reproduce** with `python benchmarks/picking/run.py <empty directory>`, after [building](../guides/build.md#picking-benchmark). All samples are in [`2026-12-28-rtx-a5000.json`](../../benchmarks/picking/results/2026-12-28-rtx-a5000.json).
+
 ## 2026-12-27: prim tree with a type column
 
 **In short:** the prim tree became a striped table with the type of each prim. Selecting a prim now takes 10 to 11 ms at the median instead of 5, and expanding a parent of 100,000 prims 0.22 s instead of 0.15 s.

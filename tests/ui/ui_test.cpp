@@ -2,6 +2,7 @@
 #include <ui/camera_input.hpp>
 #include <ui/dispatch.hpp>
 #include <ui/inspector_panel.hpp>
+#include <ui/pick_input.hpp>
 #include <ui/prim_panel.hpp>
 #include <ui/property_panel.hpp>
 #include <ui/timeline_panel.hpp>
@@ -763,6 +764,105 @@ void moves_the_camera(const std::string& fixture) {
     check(executed().empty());
 }
 
+// Clicks in the scene select, and the pointer over it is told about, but only where no control is.
+void picks_in_the_scene(const std::string& fixture) {
+    // The panels on the left, and on the right a scene of 300 x 400 with a control over it.
+    Host host([](Host& self) {
+        const auto half = [](authoring::Element element) {
+            return authoring::Column({std::move(element)}, {.style = {.height = Dimension::points(200)}});
+        };
+        auto scene = authoring::ExternalTextureView(
+            "Viewport", "viewport",
+            {authoring::Button(
+                "Over", "test.over",
+                {.node = {.id = "over", .style = {.stack_horizontal = Align::end, .stack_vertical = Align::end}}})},
+            {.node = {.id = "viewport", .style = {.width = Dimension::points(300)}, .pointer_through = true}});
+        return authoring::Row({authoring::Column({half(self.panel->compose()), half(self.properties->compose())},
+                                                 {.id = "left", .style = {.width = Dimension::points(300)}}),
+                               std::move(scene)},
+                              {.style = {.height = Dimension::points(400)}, .pointer_through = true});
+    });
+    const SdfPath object("/World/Object"), ground("/World/Ground");
+    std::vector<std::pair<double, double>> picked;
+    std::optional<workbench::Hit> shown = workbench::Hit{object, {}};
+    ui::PickInput input(
+        *host.runtime, "viewport",
+        [&](double x, double y) {
+            picked.emplace_back(x, y);
+            return shown;
+        },
+        [&](workbench::Command command) { host.requested.push_back(std::move(command)); });
+    host.open(fixture);
+    const auto send = [&](auto event) {
+        const InputEvent sent{std::chrono::microseconds(++host.time), std::move(event)};
+        input.handle(sent, ui::dispatch(*host.runtime, sent), host.workbench);
+        host.settle();
+    };
+    const auto click = [&](Point at, Modifiers modifiers = {}, PointerButton button = PointerButton::primary) {
+        send(PointerDown{{1}, at, button, modifiers});
+        send(PointerUp{{1}, at, button, modifiers});
+    };
+    const auto& selection = host.workbench.selection();
+    click({375, 100});
+    check(picked == std::vector{std::pair{0.25, 0.25}} && selection == SdfPathVector{object});
+    check(host.summary() == "/World/Object");
+    shown->prim = ground;
+    click({375, 100}, {.shift = true});
+    check(selection == SdfPathVector{object, ground});
+    click({375, 100}, {.control = true});
+    check(selection == SdfPathVector{object} && picked.size() == 3);
+    // These are not for picking: the camera's, other buttons, a control over the scene, and the panel beside it.
+    click({375, 100}, {.alt = true});
+    click({375, 100}, {}, PointerButton::secondary);
+    click(host.center("over"));
+    click({150, 390});
+    check(picked.size() == 3 && selection == SdfPathVector{object});
+    shown.reset();
+    click({375, 100});
+    check(selection.empty() && picked.size() == 4);
+
+    // The panel names the instances.
+    host.requested.push_back(workbench::SelectPrims{{ground}, {{ground, {4}}}});
+    host.settle();
+    check(host.summary() == "/World/Ground, instance 4");
+    host.requested.push_back(workbench::SelectPrims{{ground}, {{ground, {0, 1, 2, 3, 4, 5, 6}}}});
+    host.settle();
+    check(host.summary() == "/World/Ground, instances 0, 1, 2, 3, 4, 5, ... (7)");
+
+    shown = workbench::Hit{object, {}};
+    picked.clear();
+    const auto told = [&] { return input.under_pointer(host.workbench); };
+    send(PointerMove{{1}, {450, 200}, {}});
+    check(told().empty() && picked.empty());
+    host.requested.push_back(workbench::ShowPrimInfo{true});
+    host.settle();
+    check(!told().empty() && told().front() == "/World/Object (Mesh)" && picked == std::vector{std::pair{0.5, 0.5}});
+    // It picks once for several moves, and again after a change of the stage.
+    send(PointerMove{{1}, {451, 200}, {}});
+    send(PointerMove{{1}, {452, 200}, {}});
+    check(!told().empty() && picked.size() == 2);
+    const auto stage = host.workbench.stage();
+    stage->SetEditTarget(stage->GetSessionLayer());
+    stage->DefinePrim(SdfPath("/World/Added"));
+    host.settle();
+    check(!told().empty() && picked.size() == 3);
+    // Not during a press, over a control, beside the scene, or once the pointer is gone.
+    send(PointerDown{{1}, {450, 200}, PointerButton::middle, {.alt = true}});
+    send(PointerMove{{1}, {460, 200}, {}});
+    check(told().empty());
+    send(PointerUp{{1}, {460, 200}, PointerButton::middle, {}});
+    send(PointerMove{{1}, {450, 200}, {}});
+    check(!told().empty());
+    send(PointerMove{{1}, host.center("over"), {}});
+    check(told().empty());
+    send(PointerMove{{1}, {450, 200}, {}});
+    check(!told().empty());
+    send(PointerCancel{{1}});
+    check(told().empty());
+    send(PointerMove{{1}, {150, 390}, {}});
+    check(told().empty());
+}
+
 // The slider, the fields and the arrow keys choose the time and the playback range.
 void operates_the_timeline(const std::string& fixture) {
     Host host([](Host& self) {
@@ -912,6 +1012,7 @@ int main(int argc, char** argv) {
         shows_kinds_of_prims();
         shows_many_properties();
         moves_the_camera(argv[1]);
+        picks_in_the_scene(argv[1]);
         operates_the_timeline(argv[1]);
         std::cout << "UI test passed\n";
     } catch (const std::exception& error) {

@@ -1,4 +1,5 @@
 #include <ui/dispatch.hpp>
+#include <algorithm>
 #include <iterator>
 #include <optional>
 
@@ -58,6 +59,16 @@ kumihimo::authoring::RuntimeUpdate dispatch(kumihimo::authoring::Runtime& runtim
                            std::make_move_iterator(update.executions.end()));
     next.diagnostics.insert(next.diagnostics.begin(), update.diagnostics.begin(), update.diagnostics.end());
     return next;
+}
+
+std::optional<kumihimo::Rect> content_box(const kumihimo::authoring::Runtime& runtime, std::string_view id) {
+    const auto& shown = runtime.presentation();
+    const auto node = shown.tree.find(id);
+    const auto box = std::ranges::find_if(shown.layout.boxes, [&](const auto& each) { return each.node == node; });
+    if (box == shown.layout.boxes.end()) return {};
+    const auto content = box->visual_content_box();
+    if (!(content.size.width > 0 && content.size.height > 0)) return {};
+    return content;
 }
 
 } // namespace kumiusd::ui

@@ -50,6 +50,7 @@ private:
 
     HWND handle_ = nullptr;
     bool closed_ = false, exposed_ = true, sizing_ = false;
+    bool leaving_ = false;       // Windows tells when the pointer leaves the window.
     bool captured_ = false;      // Gets the pointer outside the window too, while a button is down.
     wchar_t high_surrogate_ = 0; // Waits for the other half of its character.
     std::vector<kumihimo::InputEvent> input_;

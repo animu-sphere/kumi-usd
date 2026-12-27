@@ -7,6 +7,7 @@
 #include <pxr/imaging/glf/simpleMaterial.h>
 #include <pxr/imaging/hd/driver.h>
 #include <pxr/imaging/hd/tokens.h>
+#include <pxr/imaging/hdx/pickTask.h>
 #include <pxr/imaging/hdx/tokens.h>
 #include <pxr/imaging/hgi/hgi.h>
 #include <pxr/imaging/hgi/tokens.h>
@@ -15,6 +16,7 @@
 #pragma warning(pop)
 #include <algorithm>
 #include <stdexcept>
+#include <utility>
 #include <string>
 
 PXR_NAMESPACE_USING_DIRECTIVE
@@ -49,6 +51,14 @@ struct SceneRenderer::Impl {
 
     UsdStageRefPtr stage;
     UsdImagingGLEngine engine;
+    std::optional<SdfPathVector> highlight; // Not given to the engine yet.
+    // Of the last image, for picking in it.
+    struct Image {
+        GfFrustum frustum;
+        GfVec2i size;
+        UsdImagingGLRenderParams params;
+    };
+    std::optional<Image> image;
 };
 
 SceneRenderer::SceneRenderer(Hgi& hgi, UsdStageRefPtr stage, const TfToken& renderer) {
@@ -64,7 +74,8 @@ SceneRenderer::SceneRenderer(Hgi& hgi, UsdStageRefPtr stage, const TfToken& rend
     const TfToken tone_mapping("merlin:toneMapping");
     for (const auto& setting : engine.GetRendererSettingsList())
         if (setting.key == tone_mapping) engine.SetRendererSetting(tone_mapping, VtValue(std::string("none")));
-    engine.SetEnablePresentation(false); // The caller presents; Hydra would copy into an OpenGL framebuffer.
+    engine.SetSelectionColor({1, 1, 0, 0.5f}); // usdview's default.
+    engine.SetEnablePresentation(false);       // The caller presents; Hydra would copy into an OpenGL framebuffer.
 }
 
 SceneRenderer::~SceneRenderer() = default;
@@ -97,10 +108,36 @@ HgiTextureHandle SceneRenderer::render(int width, int height, UsdTimeCode time, 
     params.frame = time;
     params.clearColor = GfVec4f(background.data());
     params.colorCorrectionMode = HdxColorCorrectionTokens->disabled; // Keeps the output linear.
-    engine.Render(impl_->stage->GetPseudoRoot(), params);
+    // Always, with or without a selection: HdxColorizeSelectionTask 26.08 never finds one if its first image was drawn
+    // without this.
+    params.highlight = true;
+    impl_->image = {frustum, {width, height}, params};
+    const auto root = impl_->stage->GetPseudoRoot();
+    if (const auto highlight = std::exchange(impl_->highlight, std::nullopt)) {
+        engine.PrepareBatch(root, params); // The engine highlights only prims that it knows from the stage by then.
+        engine.SetSelected(*highlight);
+    }
+    engine.Render(root, params);
     const auto color = engine.GetAovTexture(HdAovTokens->color);
     if (!color) throw std::runtime_error("Hydra produced no color output");
     return color;
+}
+
+void SceneRenderer::highlight(const SdfPathVector& paths) { impl_->highlight = paths; }
+
+std::optional<Hit> SceneRenderer::pick(double x, double y) {
+    if (!impl_->image || !(x >= 0 && x < 1 && y >= 0 && y < 1)) return {};
+    const auto& [frustum, size, params] = *impl_->image;
+    // As in usdview: what is nearest to the center of a frustum around the pixel.
+    const auto around =
+        frustum.ComputeNarrowedFrustum(GfVec2d(2 * x - 1, 1 - 2 * y), GfVec2d(1. / size[0], 1. / size[1]));
+    UsdImagingGLEngine::IntersectionResultVector results;
+    if (!impl_->engine.TestIntersection({HdxPickTokens->resolveNearestToCenter}, around.ComputeViewMatrix(),
+                                        around.ComputeProjectionMatrix(), impl_->stage->GetPseudoRoot(), params,
+                                        &results) ||
+        results.empty())
+        return {};
+    return Hit{results.front().hitPrimPath, results.front().instancerContext};
 }
 
 bool SceneRenderer::converged() const { return impl_->engine.IsConverged(); }

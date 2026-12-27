@@ -161,15 +161,61 @@ Result Workbench::run(const SelectPrims& command) {
         if (!has_prim(path)) return refused("The stage has no prim at <" + path.GetString() + ">");
         if (std::find(selection.begin(), selection.end(), path) == selection.end()) selection.push_back(path);
     }
+    for (const auto& [path, indices] : command.instances) {
+        if (std::ranges::find(selection, path) == selection.end())
+            return refused("Instances of <" + path.GetString() + "> are to be selected, but not the prim");
+        if (indices.empty() || *indices.begin() < 0)
+            return refused("The instances of <" + path.GetString() + "> have no valid index");
+    }
     if (selection != session_.selection) drop_selected();
     if (!session_.property.empty()) select_property({});
     session_.selection = std::move(selection);
+    session_.instances = command.instances;
     bool revealed = false;
     for (const auto& path : session_.selection)
         for (auto parent = path.GetParentPath(); parent.IsAbsoluteRootOrPrimPath(); parent = parent.GetParentPath())
             revealed |= session_.browsing.expanded.insert(parent).second;
     // A search shows its own rows, and does not need to visit the stage again for this.
     if (revealed && session_.browsing.search.empty()) prim_rows_outdated_ = true;
+    return succeeded();
+}
+
+std::optional<SelectPrims> Workbench::select_picked(const std::optional<Hit>& hit, PickGesture gesture) const {
+    const auto picked = hit ? pick(stage(), *hit, pick_mode_) : std::nullopt;
+    if (!picked) return gesture == PickGesture::replace ? std::optional(SelectPrims{}) : std::nullopt;
+    const auto& [path, instance] = *picked;
+    SelectPrims next;
+    if (gesture != PickGesture::replace) next = {session_.selection, session_.instances};
+    const auto found = std::ranges::find(next.paths, path);
+    const auto of_prim = next.instances.find(path);
+    const bool some = of_prim != next.instances.end();
+    if (found == next.paths.end()) {
+        next.paths.push_back(path);
+        if (instance) next.instances[path] = {*instance};
+    } else if (gesture == PickGesture::add || instance.has_value() != some) {
+        // As in usdview, one instance takes the place of the whole prim, and the whole prim that of its instances.
+        if (instance)
+            next.instances[path].insert(*instance);
+        else
+            next.instances.erase(path);
+    } else {
+        // Toggles one of the instances, or deselects the prim. The last instance takes the prim along.
+        if (instance && of_prim->second.erase(*instance) == 0) of_prim->second.insert(*instance);
+        if (!instance || of_prim->second.empty()) {
+            next.instances.erase(path);
+            next.paths.erase(found);
+        }
+    }
+    return next;
+}
+
+Result Workbench::run(const SetPickMode& command) {
+    pick_mode_ = command.mode;
+    return succeeded();
+}
+
+Result Workbench::run(const ShowPrimInfo& command) {
+    prim_info_ = command.shown;
     return succeeded();
 }
 
@@ -212,6 +258,7 @@ Result Workbench::run(const ShowPrimKinds& command) {
     const auto hidden = std::erase_if(
         session_.selection, [&](const SdfPath& path) { return !shows(command.kinds, stage()->GetPrimAtPath(path)); });
     if (hidden == 0) return succeeded();
+    forget_instances();
     select_property({});
     drop_selected();
     return succeeded();
@@ -302,7 +349,8 @@ Result Workbench::run(const ZoomCamera& command) {
 
 Result Workbench::run(const FrameSelection&) {
     const auto& selection = session_.selection;
-    const auto sphere = selection.empty() ? stage_bounds() : bounds(stage(), selection, session_.time);
+    const auto sphere =
+        selection.empty() ? stage_bounds() : bounds(stage(), selection, session_.time, session_.instances);
     if (!sphere) return refused("The selected prims draw nothing that could be framed");
     auto camera = free_camera();
     camera.frame(*sphere);
@@ -397,8 +445,15 @@ void Workbench::forget_missing() {
         return true;
     });
     if (selected == 0) return;
+    forget_instances();
     drop_selected(); // Another number of selected prims can remain.
     select_property({});
+}
+
+void Workbench::forget_instances() {
+    std::erase_if(session_.instances, [this](const auto& of_prim) {
+        return std::ranges::find(session_.selection, of_prim.first) == session_.selection.end();
+    });
 }
 
 void Workbench::drop_selected() {

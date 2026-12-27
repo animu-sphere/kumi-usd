@@ -35,7 +35,7 @@ private:
     kumihimo::Signal<kumihimo::authoring::SharedRows<kumihimo::authoring::TableRow>> items_;
     kumihimo::Signal<std::string> selected_; // The name of the selected property. Empty for none.
     std::string shown_;                      // The one that the workbench had when it was last shown.
-    kumihimo::Signal<std::string> summary_;  // The prim's path, or why there is none.
+    kumihimo::Signal<std::string> summary_;  // The prim's path and selected instances, or why there is none.
 };
 
 } // namespace kumiusd::ui

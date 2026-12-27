@@ -24,7 +24,7 @@ The tests `workbench` and `ui` need no window or GPU. The native tests operate t
 | Viewport | Free camera; frame the selection; reset view | M1 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Viewport | View through a scene camera | M2 | |
 | Viewport | Camera masks and reticles | Unscheduled | |
-| Viewport | Picking by prim, model, instance and prototype; selection highlight; rollover info | M2 | |
+| Viewport | Picking by prim, model, instance and prototype; selection highlight; rollover info | M2 | Works, except that [all instances of a point instancer are highlighted](../architecture/gpu-presentation.md#decision-picking-reads-the-gpu-on-demand), as in usdview: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Viewport | Shading modes, complexity, purposes, lights, bounding boxes, background | M2 | |
 | Viewport | Color correction, including OpenColorIO | Unscheduled | |
 | Viewport | Save or copy the viewer image | M2 | |

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <kumihimo/ui/runtime.hpp>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -21,5 +22,8 @@ template<class T> T take(kumihimo::Result<T> result) {
 // Gives the runtime one event from the window. A key that no control takes then acts as what it means for focus: Tab
 // and the arrows move it, Enter and Space activate, and Escape cancels.
 kumihimo::authoring::RuntimeUpdate dispatch(kumihimo::authoring::Runtime&, const kumihimo::InputEvent&);
+
+// Where a control shows its content, such as the scene, in logical units. Nothing if it has no area.
+std::optional<kumihimo::Rect> content_box(const kumihimo::authoring::Runtime&, std::string_view id);
 
 } // namespace kumiusd::ui
