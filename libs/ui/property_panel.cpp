@@ -34,13 +34,13 @@ std::string summarize(const workbench::PropertyRows& rows, std::size_t selected)
 
 PropertyPanel::PropertyPanel(authoring::Runtime& runtime, authoring::LoadedView view)
     : runtime_(runtime), view_(std::move(view)),
-      records_(runtime.state("property-records", std::vector<authoring::ViewRecord>{})),
+      items_(runtime.state("property-items", authoring::share_rows(std::vector<authoring::TableRow>{}))),
       summary_(runtime.state("property-summary", std::string())) {
     // The runtime scrolls by itself; the command only accepts it.
     view_.command("properties.scroll",
                   take(runtime.command(
                       authoring::Command("properties.scroll", "Scroll properties").run([](authoring::Change&) {}))));
-    view_.list("rows", records_).value("summary", summary_);
+    view_.data("rows", authoring::Value<authoring::SharedRows<authoring::TableRow>>(items_)).value("summary", summary_);
     // The runtime supplies these to the view it mounts, but not to one placed in it.
     placed_.scroll_boxes([&runtime](std::string_view id) { return runtime.scroll(id); })
         .virtual_layouts([&runtime](std::string_view id) { return runtime.virtual_layout(id); });
@@ -52,11 +52,15 @@ bool PropertyPanel::show(const workbench::Workbench& workbench) {
     const auto rows = workbench.property_rows();
     const auto summary = summarize(*rows, workbench.selection().size());
     if (rows == rows_ && summary == summary_.read()) return false;
-    std::vector<authoring::ViewRecord> records;
-    for (const auto& row : rows->rows) records.push_back({{"name", row.name}, {"value", describe(row)}});
     const bool other = rows_ && rows->prim != rows_->prim;
     take(runtime_.update([&](authoring::Change& change) {
-        change.set(records_, std::move(records));
+        // Shared rows equal only their own copies, so the same ones again would be taken in as new.
+        if (!rows_ || rows->rows != rows_->rows) {
+            std::vector<authoring::TableRow> items;
+            // The cells are in the order of the view's columns.
+            for (const auto& row : rows->rows) items.push_back({.key = row.name, .cells = {row.name, describe(row)}});
+            change.set(items_, authoring::share_rows(std::move(items)));
+        }
         change.set(summary_, summary);
         if (other) change.scroll(table_id, {0, 0});
     }));

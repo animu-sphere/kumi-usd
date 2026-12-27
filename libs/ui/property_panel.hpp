@@ -4,7 +4,6 @@
 #include <kumihimo/ui/runtime.hpp>
 #include <memory>
 #include <string>
-#include <vector>
 
 namespace kumiusd::ui {
 
@@ -28,7 +27,7 @@ private:
     kumihimo::authoring::LoadedView view_;
     kumihimo::authoring::ViewScope placed_;
     std::shared_ptr<const workbench::PropertyRows> rows_; // What the workbench had when it was last shown.
-    kumihimo::Signal<std::vector<kumihimo::authoring::ViewRecord>> records_;
+    kumihimo::Signal<kumihimo::authoring::SharedRows<kumihimo::authoring::TableRow>> items_;
     kumihimo::Signal<std::string> summary_; // The prim's path, or why there is none.
 };
 
