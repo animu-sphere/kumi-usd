@@ -15,23 +15,36 @@ std::string median(std::vector<double> samples) {
     return text;
 }
 
+// Reads one statistic. False if it is missing or has another type.
+template<class Value> bool get(const pxr::VtDictionary& statistics, const char* key, Value& value) {
+    const auto found = statistics.find(key);
+    if (found == statistics.end() || !found->second.IsHolding<Value>()) return false;
+    value = found->second.UncheckedGet<Value>();
+    return true;
+}
+
 } // namespace
 
 std::optional<RendererTransfers> RendererTransfers::read(const pxr::VtDictionary& statistics) {
-    const auto get = [&](const char* key, auto& value) {
-        using Value = std::decay_t<decltype(value)>;
-        const auto found = statistics.find(key);
-        if (found == statistics.end() || !found->second.IsHolding<Value>()) return false;
-        value = found->second.UncheckedGet<Value>();
-        return true;
-    };
     RendererTransfers result;
-    if (get("hgi_transfer_mode", result.mode) && get("hgi_fallback_reason", result.fallback) &&
-        get("hgi_gpu_copy_count", result.copies) && get("hgi_gpu_copy_bytes", result.copied_bytes) &&
-        get("hgi_cpu_upload_count", result.cpu[0]) && get("hgi_cpu_download_count", result.cpu[1]) &&
-        get("cpu_readback_aov_count", result.cpu[2]))
+    if (get(statistics, "hgi_transfer_mode", result.mode) && get(statistics, "hgi_fallback_reason", result.fallback) &&
+        get(statistics, "hgi_gpu_copy_count", result.copies) &&
+        get(statistics, "hgi_gpu_copy_bytes", result.copied_bytes) &&
+        get(statistics, "hgi_cpu_upload_count", result.cpu[0]) &&
+        get(statistics, "hgi_cpu_download_count", result.cpu[1]) &&
+        get(statistics, "cpu_readback_aov_count", result.cpu[2]))
         return result;
     return std::nullopt;
+}
+
+std::optional<RendererTimings> RendererTimings::read(const pxr::VtDictionary& statistics) {
+    RendererTimings result;
+    std::uint64_t wait = 0, gpu = 0; // In nanoseconds.
+    if (!get(statistics, "timing_frame", result.frame) || !get(statistics, "completion_wait_ns", wait))
+        return std::nullopt;
+    result.cpu_wait = double(wait) / 1e6;
+    if (get(statistics, "gpu_execution_ns", gpu)) result.gpu = double(gpu) / 1e6;
+    return result;
 }
 
 std::string describe_path(const std::string& renderer, const std::optional<RendererTransfers>& transfers) {
@@ -46,14 +59,18 @@ std::string describe_path(const std::string& renderer, const std::optional<Rende
     return text + ") > GPU copy > UI";
 }
 
-void FrameReport::add(const win32::Presenter::Timings& timings, double cpu_render) {
-    cpu_render_.push_back(cpu_render);
+void FrameReport::add(const win32::Presenter::Timings& timings, const Render& render) {
+    cpu_hydra_.push_back(render.hydra);
     cpu_fence_.push_back(timings.cpu_fence_wait);
     cpu_swapchain_.push_back(timings.cpu_swapchain_wait);
     cpu_idle_.push_back(timings.cpu_idle_wait);
     const auto add_measured = [](Samples& samples, const std::optional<double>& value) {
         if (value) samples.push_back(*value);
     };
+    if (render.renderer) {
+        cpu_renderer_.push_back(render.renderer->cpu_wait);
+        add_measured(gpu_renderer_, render.renderer->gpu);
+    }
     add_measured(gpu_producer_, timings.gpu_producer);
     add_measured(gpu_copy_, timings.gpu_copy);
     add_measured(gpu_swapchain_, timings.gpu_swapchain_wait);
@@ -61,10 +78,11 @@ void FrameReport::add(const win32::Presenter::Timings& timings, double cpu_rende
 }
 
 std::array<std::string, 2> FrameReport::describe() const {
-    return {"CPU ms: Hydra " + median(cpu_render_) + "; waits: frame " + median(cpu_fence_) + ", swapchain " +
-                median(cpu_swapchain_) + ", device idle " + median(cpu_idle_),
-            "GPU ms: scene span " + median(gpu_producer_) + ", of which copy " + median(gpu_copy_) + "; UI " +
-                median(gpu_ui_) + "; wait: swapchain " + median(gpu_swapchain_)};
+    return {"CPU ms: Hydra " + median(cpu_hydra_) + ", of which renderer's wait " + median(cpu_renderer_) +
+                "; waits: frame " + median(cpu_fence_) + ", swapchain " + median(cpu_swapchain_) + ", device idle " +
+                median(cpu_idle_),
+            "GPU ms: scene span " + median(gpu_producer_) + ", of which renderer " + median(gpu_renderer_) + ", copy " +
+                median(gpu_copy_) + "; UI " + median(gpu_ui_) + "; wait: swapchain " + median(gpu_swapchain_)};
 }
 
 } // namespace kumiusd

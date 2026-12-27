@@ -5,7 +5,7 @@
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
-$revision = 'c8d5a6d731669fad4d491f8c65b5ee30809999ef'
+$revision = 'ed2df9fd741bb668bd0b5c6dd2a49f9093924dc7'
 
 $root = Split-Path $PSScriptRoot
 $source = Join-Path $root 'build/hydra-merlin/source'

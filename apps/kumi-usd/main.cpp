@@ -28,6 +28,7 @@
 #include <iterator>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace kumiusd;
@@ -185,9 +186,9 @@ public:
         const auto started = presenter.begin();
         if (!started) return false;
         // The render time belongs to the same frame as the timings: the last one in this slot.
-        auto& cpu_render = cpu_renders[started->slot];
-        if (presenter.completed() && cpu_render) report.add(*presenter.completed(), *cpu_render);
-        cpu_render.reset();
+        auto& render = renders[started->slot];
+        if (presenter.completed() && render) report.add(*presenter.completed(), *render);
+        last_completed = std::exchange(render, std::nullopt);
         const auto scale = window.scale();
         const auto extent = presenter.extent();
         const kumihimo::Size logical{float(extent.width) / scale, float(extent.height) / scale};
@@ -201,7 +202,7 @@ public:
             const auto image = viewport.render(presenter, *started, {request.extent.width, request.extent.height},
                                                pxr::UsdTimeCode(workbench.time()));
             take(runtime->bind_external_textures({{"viewport", image, request.extent}}));
-            cpu_render = viewport.cpu_render();
+            render = {viewport.cpu_render(), new_renderer_timings()};
         }
         presenter.end(runtime->frame(), logical, scale, capture);
         changed = request.visible && !viewport.converged();
@@ -211,7 +212,9 @@ public:
     // Shows the medians of the frames since the last call. The next frame presents them.
     void show_report() {
         const auto times = report.describe();
-        const auto path = describe_path(renderer, RendererTransfers::read(viewport.statistics()));
+        const auto statistics = viewport.statistics();
+        const auto path = describe_path(renderer, RendererTransfers::read(statistics));
+        reports_timings = RendererTimings::read(statistics).has_value();
         take(runtime->update([&](authoring::Change& change) {
             change.set((*status)[0], path);
             change.set((*status)[1], times[0]);
@@ -260,11 +263,23 @@ public:
     std::optional<kumihimo::Signal<std::string>> caption;
     std::optional<Status> status;
     FrameReport report; // Of the frames since the status was last shown.
-    std::array<std::optional<double>, win32::Presenter::frames_in_flight> cpu_renders; // Of each slot's last frame.
+    std::array<std::optional<FrameReport::Render>, win32::Presenter::frames_in_flight> renders; // Each slot's last.
+    std::optional<FrameReport::Render> last_completed; // Belongs to the presenter's completed().
+    bool reports_timings = true;      // The renderer does. Otherwise its statistics are not collected in every frame.
+    std::uint64_t renderer_frame = 0; // The last one whose timings were read.
     kumihimo::ExternalTextureRequest request; // The viewport's, as last presented.
     bool changed = true;
 
 private:
+    // What the renderer reports about the frame it just rendered, but nothing if it reused an earlier one.
+    std::optional<RendererTimings> new_renderer_timings() {
+        if (!reports_timings) return std::nullopt;
+        auto timings = RendererTimings::read(viewport.statistics());
+        reports_timings = timings.has_value();
+        if (timings && std::exchange(renderer_frame, timings->frame) == timings->frame) timings.reset();
+        return timings;
+    }
+
     kumihimo::ExternalTextureRequest viewport_request(float scale) const {
         auto requests = take(runtime->external_texture_requests(scale));
         if (requests.size() != 1) throw std::logic_error("The workbench shows exactly one viewport");
@@ -397,11 +412,13 @@ void check_merlin_copies(const Application& app, const RendererTransfers& before
            "Merlin copies each output once in every frame");
 }
 
-// Reports 60 ordinary frames, and checks that their GPU times were measured and are consistent.
-void check_report(Application& app) {
+// Reports 60 ordinary frames, and checks that their times were measured and are consistent. Merlin gives its own too.
+void check_report(Application& app, bool merlin) {
     app.report.clear();
     const auto before = app.presenter.counters();
     const auto copies = app.viewport.copies();
+    // The first frame that completes below was drawn before the last ones, which are still in flight.
+    auto merlin_frame = app.renderer_frame - win32::Presenter::frames_in_flight;
     for (int i = 0; i < 60; ++i) {
         app.workbench.advance(1.0 / 60);
         app.window.poll(false);
@@ -411,6 +428,15 @@ void check_report(Application& app) {
                "every completed frame has its GPU times");
         expect(*timings->gpu_copy > 0 && *timings->gpu_copy <= *timings->gpu_producer && *timings->gpu_ui > 0,
                "the copy is part of the producer's GPU time");
+        const auto& render = app.last_completed;
+        expect(render && render->renderer.has_value() == merlin, "Merlin, and only Merlin, reports its own times");
+        if (merlin) {
+            const auto& own = *render->renderer;
+            expect(own.frame == ++merlin_frame, "Merlin's times belong to the frame that completed");
+            expect(own.cpu_wait <= render->hydra, "Merlin waits inside the call that renders");
+            expect(own.gpu && *own.gpu > 0 && *own.gpu + *timings->gpu_copy <= *timings->gpu_producer,
+                   "Merlin's GPU time and the copy are parts of the producer's");
+        }
         expect(timings->cpu_idle_wait == 0, "ordinary frames do not wait for the device to become idle");
     }
     const auto& extent = app.request.extent;
@@ -564,7 +590,7 @@ void smoke(Options options) {
         expect(after.glyph_uploads <= before.glyph_uploads + win32::Presenter::frames_in_flight,
                "unchanged text uploads no glyphs");
         if (merlin) check_merlin_copies(app, *transfers, 60);
-        check_report(app);
+        check_report(app, merlin);
         check_playing(app);
         check_prims(app);
         check_stage_change(app);

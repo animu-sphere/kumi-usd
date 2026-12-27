@@ -20,23 +20,37 @@ struct RendererTransfers {
     static std::optional<RendererTransfers> read(const pxr::VtDictionary& statistics);
 };
 
+// How long a renderer took for its last frame, by its own account, in milliseconds.
+struct RendererTimings {
+    std::uint64_t frame = 0;   // Changes with every frame it renders.
+    double cpu_wait = 0;       // For its own rendering to complete.
+    std::optional<double> gpu; // Without copies of its images to Hydra. Empty if not measured.
+
+    // Reads the statistics that Merlin reports. Empty for a renderer that does not report them.
+    static std::optional<RendererTimings> read(const pxr::VtDictionary& statistics);
+};
+
 // Names the path that the images take from the renderer to the UI, and any fallback.
 std::string describe_path(const std::string& renderer, const std::optional<RendererTransfers>&);
 
 // Collects the timings of frames, and describes them by their medians.
 class FrameReport {
 public:
-    // `cpu_render` as Viewport::cpu_render().
-    void add(const win32::Presenter::Timings&, double cpu_render);
-    std::size_t frames() const { return cpu_render_.size(); }
+    // The rendering of a frame: `hydra` as Viewport::cpu_render(), and what the renderer reported.
+    struct Render {
+        double hydra = 0;
+        std::optional<RendererTimings> renderer;
+    };
+    void add(const win32::Presenter::Timings&, const Render&);
+    std::size_t frames() const { return cpu_hydra_.size(); }
     // Two lines: CPU, then GPU. A time that no frame measured is given as "not measured".
     std::array<std::string, 2> describe() const;
     void clear() { *this = {}; }
 
 private:
     using Samples = std::vector<double>;
-    Samples cpu_render_, cpu_fence_, cpu_swapchain_, cpu_idle_;
-    Samples gpu_producer_, gpu_copy_, gpu_swapchain_, gpu_ui_;
+    Samples cpu_hydra_, cpu_renderer_, cpu_fence_, cpu_swapchain_, cpu_idle_;
+    Samples gpu_producer_, gpu_renderer_, gpu_copy_, gpu_swapchain_, gpu_ui_;
 };
 
 } // namespace kumiusd
