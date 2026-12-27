@@ -8,7 +8,7 @@
 
 ![KumiUSD showing a chess set in front of a canal, with the white king selected: the prim tree on the left, the king's properties and composition arcs below, and the timeline and frame times at the bottom](docs/images/kumi-usd-chess-set.png)
 
-*The [Open Chess Set](https://github.com/usd-wg/assets/tree/main/full_assets/OpenChessSet) in KumiUSD, rendered by Hydra Merlin, with a piece picked in the view. [Credits](THIRD_PARTY_NOTICES.md)*
+*The [Open Chess Set](https://github.com/usd-wg/assets/tree/main/full_assets/OpenChessSet) in KumiUSD, rendered by [Hydra Merlin](https://github.com/animu-sphere/hydra-merlin), with a piece picked in the view. [Credits](THIRD_PARTY_NOTICES.md)*
 
 KumiUSD reimplements the main workflows of OpenUSD's `usdview` as a native desktop application. It is also a real workload for Kumihimo, a UI runtime for C++: what the application needs and Kumihimo lacks is [reported and fixed upstream](docs/requirements/kumihimo-desktop.md).
 
@@ -16,7 +16,7 @@ KumiUSD reimplements the main workflows of OpenUSD's `usdview` as a native deskt
 
 - **Frames stay on the GPU.** With Storm, and with Merlin's GPU copy, the image goes from the Hydra renderer to the window without passing through the CPU. The status bar says which path is in use and what it costs.
 - **Look inside the stage.** See where a value comes from: properties, metadata, layer stack and composition arcs of whatever is selected.
-- **Standard Hydra.** Storm and Hydra Merlin are loaded as ordinary renderer plugins.
+- **Standard Hydra.** Storm and [Hydra Merlin](https://github.com/animu-sphere/hydra-merlin) are loaded as ordinary renderer plugins.
 - **One set of commands.** The UI and the tests change the application only through structured commands. AI agents are to use the same ones; that is planned, not implemented.
 
 ## Status
