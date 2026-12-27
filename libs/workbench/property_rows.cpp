@@ -8,7 +8,10 @@
 #include <pxr/base/vt/visitValue.h>
 #include <pxr/usd/usd/attribute.h>
 #include <pxr/usd/usd/prim.h>
+#include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/sdf/primSpec.h>
 #include <pxr/usd/usd/relationship.h>
+#include <pxr/usd/usd/variantSets.h>
 #pragma warning(pop)
 #include <algorithm>
 #include <sstream>
@@ -86,6 +89,24 @@ void read_value(const UsdAttribute& attribute, double time, PropertyRow& row) {
     }
 }
 
+std::vector<VariantSetRow> read_variant_sets(const UsdPrim& prim) {
+    std::vector<VariantSetRow> result;
+    const auto sets = prim.GetVariantSets();
+    auto selections = sets.GetAllVariantSelections();
+    const auto spec = prim.GetStage()->GetSessionLayer()->GetPrimAtPath(prim.GetPath());
+    const auto in_session = [&](const std::string& name) {
+        return spec && spec->GetVariantSelections().count(name) > 0;
+    };
+    for (const auto& name : sets.GetNames()) {
+        const auto set = sets.GetVariantSet(name);
+        result.push_back({name, set.GetVariantNames(), set.GetVariantSelection(), in_session(name)});
+        selections.erase(name);
+    }
+    // As in usdview, also those that select nothing, because they can explain what is missing.
+    for (const auto& [name, selection] : selections) result.push_back({name, {}, selection, in_session(name)});
+    return result;
+}
+
 } // namespace
 
 PropertyRows read_property_rows(const UsdStageRefPtr& stage, const SdfPath& path, double time, Revision revision) {
@@ -93,6 +114,8 @@ PropertyRows read_property_rows(const UsdStageRefPtr& stage, const SdfPath& path
     const auto prim = stage && !path.IsEmpty() ? stage->GetPrimAtPath(path) : UsdPrim();
     if (!prim) return result;
     result.prim = path;
+    result.variant_sets = read_variant_sets(prim);
+    result.in_instance = prim.IsInstanceProxy() || prim.IsInPrototype();
     for (const auto& property : prim.GetProperties()) {
         PropertyRow row{.name = property.GetName().GetString()};
         SdfPathVector targets;

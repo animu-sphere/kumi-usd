@@ -45,7 +45,8 @@ struct Host {
         runtime.emplace(authoring::RuntimeOptions{.viewport = {600, 400}, .text = &fonts, .composes_from_state = true});
         panel.emplace(*runtime, load_view("prims.kumihimo"),
                       [this](workbench::Command command) { requested.push_back(std::move(command)); });
-        properties.emplace(*runtime, load_view("properties.kumihimo"));
+        properties.emplace(*runtime, load_view("properties.kumihimo"),
+                           [this](workbench::Command command) { requested.push_back(std::move(command)); });
         timeline.emplace(*runtime, load_view("timeline.kumihimo"),
                          [this](workbench::Command command) { requested.push_back(std::move(command)); });
         (void)ui::take(runtime->command(authoring::Command("test.over", "Over").run([](authoring::Change&) {})));
@@ -224,6 +225,123 @@ void follows_the_stage(const std::string& fixture) {
     stage->GetPrimAtPath(SdfPath("/World")).SetActive(false);
     host.settle();
     check(host.rows() == "Camera\n>World (inactive)\n");
+}
+
+void switches_variants() {
+    const auto layer = SdfLayer::CreateAnonymous("variants.usda");
+    check(layer->ImportFromString(R"(#usda 1.0
+def "Model" (
+    variants = {
+        string shape = "one"
+        string gone = "old"
+    }
+    prepend variantSets = ["shape", "size"]
+) {
+    variantSet "shape" = {
+        "one" {
+            double from_one = 1
+        }
+        "two" {
+            double from_two = 2
+        }
+    }
+    variantSet "size" = {
+        "big" {}
+    }
+}
+def "Other" (prepend variantSets = "shape") {
+    variantSet "shape" = {
+        "one" {}
+    }
+}
+def "Many" (prepend variantSets = ["a", "b", "c", "d", "e", "f", "last"]) {
+    variantSet "a" = {
+        "one" {}
+    }
+    variantSet "b" = {
+        "one" {}
+    }
+    variantSet "c" = {
+        "one" {}
+    }
+    variantSet "d" = {
+        "one" {}
+    }
+    variantSet "e" = {
+        "one" {}
+    }
+    variantSet "f" = {
+        "one" {}
+    }
+    variantSet "last" = {
+        "one" {}
+    }
+}
+def "Instance" (
+    instanceable = true
+    references = </Holder>
+) {}
+def "Holder" {
+    def "Inner" (prepend variantSets = "shape") {
+        variantSet "shape" = {
+        "one" {}
+    }
+    }
+}
+)"));
+    Host host;
+    host.open(layer->GetIdentifier());
+    const auto shown = [&](const char* id) { return host.runtime->semantic(id); };
+    const auto open = [&](const char* id) { return shown(id).value->expanded.value_or(false); };
+    check(!shown("variant-shape"));
+    host.click("prims-item-/Model");
+    check(shown("variant-shape").value->value == "one" && shown("variant-shape").value->name == "shape variant");
+    check(shown("variant-size").value->value == "(none)");
+    check(shown("variant-gone").value->name == "old (no such variant set)");
+
+    // By pointer. Only one list is open at a time.
+    host.executed.clear();
+    host.click("variant-shape");
+    check(open("variant-shape") && shown("variant-shape-option-two") && !shown("variant-shape-option-(reset)"));
+    host.click("variant-shape-option-two");
+    check(host.executed == std::vector<std::string>{"variant.set"} && !open("variant-shape"));
+    check(shown("variant-shape").value->value == "two" && host.value("from_two") == "2");
+
+    // By keyboard, back to what the files say. The box keeps the focus.
+    check(host.runtime->focused() == "variant-shape");
+    host.key(Key::enter);
+    check(open("variant-shape") && host.runtime->focused() == "variant-shape-option-two");
+    host.key(Key::down);
+    check(host.runtime->focused() == "variant-shape-option-(reset)");
+    host.key(Key::enter);
+    check(shown("variant-shape").value->value == "one" && host.value("from_one") == "1");
+    host.key(Key::enter);
+    host.key(Key::escape);
+    check(!open("variant-shape") && host.executed.size() == 2);
+
+    // Another prim starts with its lists closed.
+    host.click("variant-shape");
+    host.workbench.execute({workbench::SelectPrims{{SdfPath("/Other")}}});
+    host.settle();
+    check(shown("variant-shape").value->value == "(none)" && !open("variant-shape") && !shown("variant-size"));
+
+    // Many sets scroll, and leave room for the properties.
+    const auto scrolls = [&] { return bool(host.runtime->presentation().tree.find("variants-scrollbar")); };
+    check(!scrolls());
+    host.workbench.execute({workbench::SelectPrims{{SdfPath("/Many")}}});
+    host.settle();
+    check(scrolls() && host.box("properties-area").size.height > 100);
+    host.send(Scroll{host.center("variants"), {0, 1000}});
+    host.click("variant-last");
+    host.click("variant-last-option-one");
+    check(shown("variant-last").value->value == "one");
+
+    // What is in an instance cannot be edited.
+    host.workbench.execute({workbench::SelectPrims{{SdfPath("/Instance/Inner")}}});
+    host.settle();
+    check(!shown("variant-shape").value->enabled);
+    host.click("variant-shape");
+    check(!open("variant-shape"));
 }
 
 void shows_unloaded_prims() {
@@ -578,6 +696,7 @@ int main(int argc, char** argv) {
         searches(argv[1]);
         follows_the_stage(argv[1]);
         shows_unloaded_prims();
+        switches_variants();
         shows_many_prims();
         survives_deep_stages();
         inspects(argv[1]);

@@ -5,6 +5,9 @@
 #include <pxr/usd/sdf/changeBlock.h>
 #include <pxr/usd/sdf/fileFormat.h>
 #include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/usd/editContext.h>
+#include <pxr/usd/usd/prim.h>
+#include <pxr/usd/usd/variantSets.h>
 #pragma warning(pop)
 #include <algorithm>
 #include <set>
@@ -84,7 +87,7 @@ void OpenedStage::reload(std::vector<Diagnostic>& diagnostics) {
     update(stage_, errors, diagnostics);
 }
 
-void OpenedStage::set_loaded(const SdfPathSet& paths, bool loaded, std::vector<Diagnostic>& diagnostics) {
+void OpenedStage::change(const std::function<void()>& run, std::vector<Diagnostic>& diagnostics) {
     const auto problems = [this] {
         std::set<std::string> result;
         for (const auto& error : stage_->GetCompositionErrors()) result.insert(error->ToString());
@@ -92,10 +95,26 @@ void OpenedStage::set_loaded(const SdfPathSet& paths, bool loaded, std::vector<D
     };
     const auto before = problems();
     TfErrorMark errors;
-    stage_->LoadAndUnload(loaded ? paths : SdfPathSet(), loaded ? SdfPathSet() : paths);
+    run();
     take_errors(errors, Diagnostic::Severity::warning, diagnostics);
     for (const auto& problem : problems())
         if (!before.contains(problem)) diagnostics.push_back({Diagnostic::Severity::warning, problem});
+}
+
+void OpenedStage::set_loaded(const SdfPathSet& paths, bool loaded, std::vector<Diagnostic>& diagnostics) {
+    change([&] { stage_->LoadAndUnload(loaded ? paths : SdfPathSet(), loaded ? SdfPathSet() : paths); }, diagnostics);
+}
+
+bool OpenedStage::select_variant(const SdfPath& prim, const std::string& variant_set, const std::string& variant,
+                                 std::vector<Diagnostic>& diagnostics) {
+    bool selected = false;
+    change(
+        [&] {
+            const UsdEditContext session(stage_, stage_->GetSessionLayer());
+            selected = stage_->GetPrimAtPath(prim).GetVariantSet(variant_set).SetVariantSelection(variant);
+        },
+        diagnostics);
+    return selected;
 }
 
 void OpenedStage::on_changed(const UsdNotice::ObjectsChanged& notice) {

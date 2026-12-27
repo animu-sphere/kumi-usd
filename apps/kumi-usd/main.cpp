@@ -149,7 +149,8 @@ public:
                               runtime->state("status-gpu", std::string("GPU ms: not measured yet"))});
         prims.emplace(*runtime, load_view("prims.kumihimo"),
                       [this](workbench::Command command) { requested.push_back(std::move(command)); });
-        properties.emplace(*runtime, load_view("properties.kumihimo"));
+        properties.emplace(*runtime, load_view("properties.kumihimo"),
+                           [this](workbench::Command command) { requested.push_back(std::move(command)); });
         timeline.emplace(*runtime, load_view("timeline.kumihimo"),
                          [this](workbench::Command command) { requested.push_back(std::move(command)); });
         camera_input.emplace(*runtime, "viewport",
@@ -274,12 +275,12 @@ public:
     void execute_requested() {
         const bool any = !requested.empty();
         for (auto& command : std::exchange(requested, {})) {
-            const bool reads_files = workbench::kind(command) == workbench::Kind::external_access;
+            const bool slow = workbench::kind(command) != workbench::Kind::view_state;
             auto diagnostics = workbench.execute({std::move(command)}).diagnostics;
             for (auto& diagnostic : workbench.take_diagnostics()) diagnostics.push_back(std::move(diagnostic));
             show_diagnostics(diagnostics);
-            blocked |= reads_files;
-            if (reads_files) show_title();
+            blocked |= slow;
+            if (slow) show_title();
             changed = true;
         }
         changed |= prims->show(workbench);
@@ -1012,6 +1013,63 @@ void check_loading(Application& app, const Options& options) {
     std::filesystem::remove_all(directory);
 }
 
+// The properties let a person switch a variant, here one that hides the ground.
+void check_variants(Application& app, const Options& options) {
+    const auto directory =
+        std::filesystem::temp_directory_path() / (L"kumi-usd-variants-" + std::to_wstring(GetCurrentProcessId()));
+    std::filesystem::create_directory(directory);
+    std::filesystem::copy_file(path_of(options.stage), directory / "world.usda");
+    const auto root = directory / "root.usda";
+    std::ofstream(root, std::ios::binary) << R"(#usda 1.0
+def "Camera" (references = @./world.usda@</Camera>) {}
+def "World" (
+    references = @./world.usda@</World>
+    variants = {
+        string ground = "shown"
+    }
+    prepend variantSets = "ground"
+) {
+    variantSet "ground" = {
+        "hidden" {
+            over "Ground" (active = false) {}
+        }
+        "shown" {}
+    }
+}
+)";
+    const auto name = root.u8string();
+    require(app.workbench, workbench::OpenStage{std::string(name.begin(), name.end()), pxr::SdfPath("/Camera")});
+    const auto choose = [&](const char* option) {
+        for (const std::string id : {std::string("variant-ground"), std::string("variant-ground-option-") + option}) {
+            click(app, id);
+            app.dispatch_input();
+            app.settle();
+            expect(app.frame(), "a list of variants presents");
+        }
+    };
+    const auto shows = [&](const Color& color) {
+        win32::Capture capture;
+        expect(app.frame(&capture), "a frame presents after a variant is chosen");
+        return close(viewport_pixel(app, capture, 0.5, 0.9), color);
+    };
+    app.settle();
+    expect(app.frame(), "the stage with variants presents");
+    click(app, "prims-item-/World");
+    app.dispatch_input();
+    app.settle();
+    expect(shows(fixture_color(0, -0.8, 0)), "the ground is shown at first");
+    choose("hidden");
+    expect(shows(encode_srgb(1, 0.3, 0.02)), "without its ground, the stage shows what lies behind");
+    choose("(reset)");
+    expect(shows(fixture_color(0, -0.8, 0)) && app.message->read().empty(), "a reset shows what the files say");
+
+    require(app.workbench, workbench::OpenStage{options.stage, pxr::SdfPath("/Camera")});
+    require(app.workbench, workbench::SetPlaying{true});
+    app.settle();
+    check_frame(app, {1280, 720});
+    std::filesystem::remove_all(directory);
+}
+
 // What a person does with a stage that they do not know yet: open it, search for a prim, select it, read its properties
 // and look at it. Only input to the window, so every part of the application takes part.
 void check_workflow(Application& app, const Options& options) {
@@ -1116,6 +1174,7 @@ void smoke(Options options) {
         check_stage_change(app);
         check_opening(app, options);
         check_loading(app, options);
+        check_variants(app, options);
         check_workflow(app, options);
         check_frame(app, {1280, 720});
         expect_no_errors(app, "in steady frames");

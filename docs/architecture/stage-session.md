@@ -108,6 +108,30 @@ The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the rows
 
 The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../../tests/ui/ui_test.cpp) cover the rows and the panel without a window or GPU, and the native tests check that the window shows them.
 
+## Implemented: variants
+
+| Part | Code |
+| --- | --- |
+| Reads the variant sets of the selected prim, with its properties | [`read_property_rows`](../../libs/workbench/property_rows.hpp) |
+| Selects a variant in the session layer | [`OpenedStage::select_variant`](../../libs/usd/opened_stage.hpp), for the command of [`Workbench`](../../libs/workbench/workbench.hpp) |
+| Shows a box to choose from for each set, above the properties | [`PropertyPanel`](../../libs/ui/property_panel.hpp) |
+
+- **It shows what usdview shows:** every variant set of the prim with its variants and its selection, whether that is authored or a fallback, and also selections for sets that the prim does not have. A selection that no variant matches is shown as missing, where usdview shows an empty box.
+- **Switching is an [edit](#implemented-edits).** The selection in the session layer goes before all others. A box then also offers to reset, which removes it, so that the files decide again. usdview does this with its empty entry.
+- **What another variant does not have** is dropped from the selection, with a diagnostic. Problems that the variant brings, such as a missing reference, are reported as when [loading](#implemented-loading).
+- **More than four sets scroll,** so that they leave room for the properties.
+- **It costs as much as other changes of prims:** the bounds of the whole stage [are measured again](#implemented-following-stage-changes), on top of OpenUSD's own work. The time was not measured.
+
+The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../../tests/ui/ui_test.cpp) cover this without a window or GPU, by pointer and keyboard. The native tests switch a variant in the window and compare the pixels.
+
+## Implemented: edits
+
+- **People's edits go to the session layer,** whatever edit target the stage has. The files and their layers stay as they are, and nothing is saved. usdview also makes the session layer its edit target.
+- **[Reloading](#implemented-loading) keeps edits, and [reopening](#implemented-opening-and-reopening) drops them,** as in usdview. There is no undo yet.
+- **A prim in an instance cannot be edited,** because it shares its content with other instances; the command is refused and the control disabled. Edit the instance itself, or make it not instanceable in the file.
+
+So far, variants are the only edit.
+
 ## Implemented: camera
 
 | Part | Code |

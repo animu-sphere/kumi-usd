@@ -18,7 +18,11 @@ namespace kumiusd::workbench {
 // ---- Commands ----------------------------------------------------------------------------------------------------
 
 // What a command needs permission for.
-enum class Kind { view_state, external_access };
+enum class Kind {
+    view_state,
+    edit, // Changes the stage. So far only its session layer, which is never saved.
+    external_access,
+};
 
 // The stage is as on disk, also where OpenUSD still has its layers loaded.
 struct OpenStage {
@@ -53,6 +57,15 @@ struct LoadPrims {
     static constexpr Kind kind = Kind::external_access; // Payloads are files.
     pxr::SdfPathVector paths;
     bool loaded = true;
+};
+// Selects a variant in the session layer, over what the files say. An empty one removes the session's selection, so that
+// the files decide again. Refused for a prim in an instance, which shares its content with others.
+struct SetVariant {
+    static constexpr std::string_view id = "variant.set";
+    static constexpr Kind kind = Kind::edit;
+    pxr::SdfPath prim;
+    std::string variant_set;
+    std::string variant;
 };
 // Replaces the selection. An empty list clears it. Expands the ancestors of the selected prims in the prim tree.
 struct SelectPrims {
@@ -128,9 +141,9 @@ struct ResetCamera {
     static constexpr std::string_view id = "camera.reset";
     static constexpr Kind kind = Kind::view_state;
 };
-using Command = std::variant<OpenStage, ReopenStage, ReloadLayers, LoadPrims, SelectPrims, ExpandPrim, SearchPrims,
-                             SetTime, SetPlaying, StepTime, SetPlaybackRange, OrbitCamera, PanCamera, ZoomCamera,
-                             FrameSelection, ResetCamera>;
+using Command = std::variant<OpenStage, ReopenStage, ReloadLayers, LoadPrims, SetVariant, SelectPrims, ExpandPrim,
+                             SearchPrims, SetTime, SetPlaying, StepTime, SetPlaybackRange, OrbitCamera, PanCamera,
+                             ZoomCamera, FrameSelection, ResetCamera>;
 
 std::string_view id(const Command&);
 Kind kind(const Command&);
@@ -215,6 +228,7 @@ private:
     Result run(const ReopenStage&);
     Result run(const ReloadLayers&);
     Result run(const LoadPrims&);
+    Result run(const SetVariant&);
     Result run(const SelectPrims&);
     Result run(const ExpandPrim&);
     Result run(const SearchPrims&);
