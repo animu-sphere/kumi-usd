@@ -58,6 +58,6 @@ Not exercised: production stages, a real wheel or keyboard, an IME, and pasting 
 
 ## Renderers and plugins
 
-Storm and [Hydra Merlin](../integrations/openusd-plugins.md#hydra-merlin) 0.18.4 are Validated in the configuration above, within its limits. All others are Unvalidated. The candidates, and what must be checked before claiming support, are in [OpenUSD plugins and renderers](../integrations/openusd-plugins.md).
+Storm and [Hydra Merlin](../integrations/openusd-plugins.md#hydra-merlin) 0.18.5 are Validated in the configuration above, within its limits. All others are Unvalidated. The candidates, and what must be checked before claiming support, are in [OpenUSD plugins and renderers](../integrations/openusd-plugins.md).
 
 usdview workflows are tracked in [usdview parity](../requirements/usdview-parity.md).
