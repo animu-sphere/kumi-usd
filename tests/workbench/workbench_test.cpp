@@ -7,13 +7,20 @@
 #include <pxr/usd/sdf/primSpec.h>
 #include <pxr/usd/usd/attribute.h>
 #include <pxr/usd/usd/prim.h>
+#include <pxr/usd/usd/references.h>
+#include <pxr/usd/usd/relationship.h>
+#include <pxr/usd/usd/variantSets.h>
 #include <pxr/usd/usdGeom/camera.h>
+#include <pxr/usd/usdGeom/cube.h>
+#include <pxr/usd/usdGeom/imageable.h>
+#include <pxr/usd/usdGeom/xform.h>
 #pragma warning(pop)
 #include <array>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <limits>
 #include <random>
@@ -290,6 +297,186 @@ void follows_changes(const std::string& fixture) {
     stage->DefinePrim(SdfPath("/World/Late"));
     workbench.settle();
     check(workbench.revision() == 5);
+}
+
+// A change makes the workbench read again only what it can affect.
+void keeps_what_did_not_change(const std::string& fixture) {
+    Workbench workbench;
+    check_succeeds(workbench, {OpenStage{fixture}});
+    check_succeeds(workbench, {SelectPrims{{object}}});
+    const auto stage = workbench.stage();
+    stage->SetEditTarget(stage->GetSessionLayer());
+    const auto change = [&](const std::function<void()>& edit) {
+        const auto rows = workbench.prim_rows();
+        const auto properties = workbench.property_rows();
+        const auto* bounds = &workbench.stage_bounds();
+        const auto before = *bounds;
+        const auto revision = workbench.revision();
+        edit();
+        workbench.settle();
+        check(workbench.revision() == revision + 1);
+        const auto& after = workbench.stage_bounds();
+        return std::array{workbench.prim_rows() != rows, workbench.property_rows() != properties,
+                          after.center != before.center || after.radius != before.radius};
+    };
+    using Changed = std::array<bool, 3>; // The prim rows, the property rows and the bounds.
+    const auto attribute = [&](const SdfPath& prim, const char* name) {
+        return stage->GetPrimAtPath(prim).GetAttribute(TfToken(name));
+    };
+    const SdfPath added("/World/Added"), below("/World/Materials/Added");
+    const auto own = [&] { attribute(object, "doubleSided").Set(true); };
+    const auto other = [&] { attribute(ground, "doubleSided").Set(true); };
+    check(change(own) == Changed{false, true, false} && change(other) == Changed{false, false, false});
+    // The first value created the opinion; this one only changes it.
+    check(change([&] { attribute(object, "doubleSided").Set(false); }) == Changed{false, true, false});
+    check(change([&] { attribute(ground, "extent").Set(VtVec3fArray{{-9, -9, 0}, {9, 9, 0}}); }) ==
+          Changed{false, false, true});
+    check(change([&] { attribute(object, "visibility").Set(TfToken("invisible")); }) == Changed{false, true, false});
+    check(change([&] { stage->SetEndTimeCode(50); }) == Changed{false, false, false});
+    // Prims that come and go, below a prim with shown children and below one with hidden ones.
+    check(change([&] { stage->DefinePrim(added, TfToken("Scope")); }) == Changed{true, false, false});
+    check(change([&] { stage->DefinePrim(below); }) == Changed{false, false, false});
+    check(change([&] { stage->RemovePrim(added); }) == Changed{true, false, false});
+    check(change([&] { stage->GetPrimAtPath(ground).SetActive(false); }) == Changed{true, false, true});
+    check(change([&] { stage->GetPrimAtPath(SdfPath("/World")).SetMetadata(TfToken("kind"), TfToken("group")); }) ==
+          Changed{false, true, false});
+    // Another stage is another one, also with the same prims.
+    const auto rows = workbench.prim_rows();
+    check_succeeds(workbench, {OpenStage{fixture}});
+    check(workbench.prim_rows() != rows);
+}
+
+// After any edits, the workbench has what reading everything again gives.
+void agrees_with_a_new_reading() {
+    const auto layer = SdfLayer::CreateAnonymous("edited.usda");
+    check(layer->ImportFromString(R"(#usda 1.0
+def Xform "Source"
+{
+    def Cube "Shape" { }
+    def Xform "Inner"
+    {
+        def Cube "Deep" { }
+    }
+}
+def Xform "One" (
+    instanceable = true
+    references = </Source>
+)
+{
+}
+def Xform "Two" (
+    instanceable = true
+    references = </Source>
+)
+{
+}
+def Xform "Plain" (
+    variants = {
+        string size = "small"
+    }
+    prepend variantSets = "size"
+)
+{
+    variantSet "size" = {
+        "small" {
+            def Cube "Part"
+            {
+                double size = 1
+            }
+        }
+        "large" {
+            def Cube "Part"
+            {
+                double size = 40
+            }
+            def Cube "More" { }
+        }
+    }
+    def Cube "Cube"
+    {
+        rel friend = </Source>
+    }
+    def Scope "Empty" { }
+}
+def Material "Look"
+{
+    def Shader "Surface"
+    {
+        float inputs:ior = 1
+    }
+}
+)"));
+    Workbench workbench;
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier()}});
+    const auto stage = workbench.stage();
+    const std::vector<const char*> paths{
+        "/Source",     "/Source/Shape",   "/Source/Inner", "/Source/Inner/Deep", "/One",   "/One/Shape",
+        "/One/Inner",  "/One/Inner/Deep", "/Two",          "/Two/Shape",         "/Plain", "/Plain/Part",
+        "/Plain/More", "/Plain/Cube",     "/Plain/Empty",  "/Plain/New",         "/Look",  "/Look/Surface"};
+    std::mt19937 random(7);
+    const auto pick = [&](std::size_t count) { return std::size_t(random() % count); };
+    SdfPathSet expanded;
+    std::string search;
+    int compared = 0;
+    for (int i = 0; i < 1500; ++i) {
+        // Several edits can be settled at once.
+        for (auto edits = 1 + pick(3); edits > 0; --edits) {
+            const SdfPath path(paths[pick(paths.size())]);
+            auto prim = stage->GetPrimAtPath(path);
+            const auto action = pick(12);
+            if (action == 0 && path.GetName() == "New") {
+                UsdGeomCube::Define(stage, path);
+                continue;
+            }
+            if (!prim || prim.IsInstanceProxy()) continue;
+            const double number = double(1 + pick(20));
+            if (action == 1) prim.SetActive(pick(3) > 0);
+            if (action == 2)
+                if (const UsdGeomCube cube{prim}) cube.GetSizeAttr().Set(number);
+            if (action == 3)
+                if (const UsdGeomXform xform{prim}) {
+                    bool reset = false;
+                    const auto ops = xform.GetOrderedXformOps(&reset);
+                    (ops.empty() ? xform.AddTranslateOp() : ops.front()).Set(GfVec3d(number, 0, -number));
+                }
+            if (action == 4 && path.GetName() == "Plain")
+                prim.GetVariantSet("size").SetVariantSelection(pick(2) ? "small" : "large");
+            if (action == 5)
+                if (const UsdGeomImageable shown{prim})
+                    shown.GetVisibilityAttr().Set(TfToken(pick(2) ? "inherited" : "invisible"));
+            if (action == 6) prim.CreateAttribute(TfToken("note"), SdfValueTypeNames->Double).Set(number);
+            if (action == 7) prim.RemoveProperty(TfToken("note"));
+            if (action == 8) prim.SetInstanceable(pick(2) == 0);
+            if (action == 9 && path.GetName() == "New") stage->RemovePrim(path);
+            if (action == 10)
+                prim.CreateRelationship(TfToken("friend")).SetTargets({SdfPath(paths[pick(paths.size())])});
+            if (action == 11) prim.SetMetadata(TfToken("comment"), std::to_string(number));
+        }
+        workbench.settle();
+        std::erase_if(expanded, [&](const SdfPath& path) { return !stage->GetPrimAtPath(path); });
+        // A person looks around too.
+        const SdfPath path(paths[pick(paths.size())]);
+        if (pick(4) == 0 && stage->GetPrimAtPath(path)) {
+            check_succeeds(workbench, {SelectPrims{{path}}});
+            for (auto parent = path.GetParentPath(); parent.IsPrimPath(); parent = parent.GetParentPath())
+                expanded.insert(parent);
+        }
+        if (pick(20) == 0) {
+            search = search.empty() ? "e" : "";
+            check_succeeds(workbench, {SearchPrims{search}});
+        }
+
+        const auto selection = workbench.selection();
+        const auto selected = selection.empty() ? SdfPath() : selection.front();
+        check(*workbench.prim_rows() == read_prim_rows(stage, {.expanded = expanded, .search = search}, 0));
+        check(workbench.property_rows()->prim == selected &&
+              workbench.property_rows()->rows == read_property_rows(stage, selected, 0, 0).rows);
+        const auto kept = workbench.stage_bounds();
+        const auto measured = bounds(stage, {SdfPath::AbsoluteRootPath()}, 0).value_or(Sphere{});
+        check(GfIsClose(kept.center, measured.center, 1e-6) && std::abs(kept.radius - measured.radius) < 1e-6);
+        compared += workbench.prim_rows()->rows.size() > 4 && !workbench.selection().empty();
+    }
+    check(compared > 500);
 }
 
 void browses(const std::string& fixture) {
@@ -827,6 +1014,8 @@ int main(int argc, char** argv) {
         reports_composition_errors();
         selects(argv[1]);
         follows_changes(argv[1]);
+        keeps_what_did_not_change(argv[1]);
+        agrees_with_a_new_reading();
         browses(argv[1]);
         searches(argv[1]);
         shows_what_usdview_shows();

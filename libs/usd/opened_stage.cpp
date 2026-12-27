@@ -65,6 +65,16 @@ OpenedStage::OpenedStage(UsdStageRefPtr stage)
 
 OpenedStage::~OpenedStage() { TfNotice::Revoke(notice_); }
 
+void OpenedStage::on_changed(const UsdNotice::ObjectsChanged& notice) {
+    if (!changes_) changes_.emplace();
+    const auto add = [](SdfPathVector& paths, const UsdNotice::ObjectsChanged::PathRange& more) {
+        for (const auto& path : more) paths.push_back(path);
+    };
+    add(changes_->resynced, notice.GetResyncedPaths());
+    add(changes_->changed, notice.GetChangedInfoOnlyPaths());
+    add(changes_->assets, notice.GetResolvedAssetPathsResyncedPaths());
+}
+
 std::vector<std::string> stage_extensions() {
     const auto all = SdfFileFormat::FindAllFileFormatExtensions();
     std::vector<std::string> result(all.begin(), all.end());

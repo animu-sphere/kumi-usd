@@ -8,6 +8,7 @@
 #pragma warning(pop)
 #include <algorithm>
 #include <cmath>
+#include <unordered_set>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -65,7 +66,7 @@ Result Workbench::run(const OpenStage& command) {
     session_ = {
         .opened = std::move(opened), .first_camera = command.camera, .scene_camera = command.camera, .time = start};
     ++revision_;
-    prim_rows_.reset();
+    prim_rows_.reset(); // Even if the other stage has the same ones.
     property_rows_.reset();
     stage_bounds_.reset();
     free_camera_.reset();
@@ -78,7 +79,8 @@ Result Workbench::run(const ReopenStage&) {
     auto opened = usd::OpenedStage::open(path, diagnostics);
     if (!opened) return not_opened(path, std::move(diagnostics));
     session_.opened = std::move(opened);
-    renew();
+    ++revision_;
+    drop_outdated({.resynced = {SdfPath::AbsoluteRootPath()}});
     return succeeded(std::move(diagnostics));
 }
 
@@ -101,7 +103,7 @@ Result Workbench::run(const SelectPrims& command) {
         for (auto parent = path.GetParentPath(); parent.IsPrimPath(); parent = parent.GetParentPath())
             revealed |= session_.browsing.expanded.insert(parent).second;
     // A search shows its own rows, and does not need to visit the stage again for this.
-    if (revealed && session_.browsing.search.empty()) prim_rows_.reset();
+    if (revealed && session_.browsing.search.empty()) prim_rows_outdated_ = true;
     return succeeded();
 }
 
@@ -111,7 +113,7 @@ Result Workbench::run(const ExpandPrim& command) {
     const bool searching = !browsing.search.empty();
     auto& paths = searching ? browsing.collapsed : browsing.expanded;
     const bool listed = command.expanded != searching;
-    if (listed ? paths.insert(command.path).second : paths.erase(command.path) > 0) prim_rows_.reset();
+    if (listed ? paths.insert(command.path).second : paths.erase(command.path) > 0) prim_rows_outdated_ = true;
     return succeeded();
 }
 
@@ -120,7 +122,7 @@ Result Workbench::run(const SearchPrims& command) {
     if (command.text == browsing.search) return succeeded();
     browsing.search = command.text;
     browsing.collapsed.clear();
-    prim_rows_.reset();
+    prim_rows_outdated_ = true;
     return succeeded();
 }
 
@@ -206,14 +208,55 @@ Result Workbench::run(const ResetCamera&) {
 }
 
 void Workbench::settle() {
-    if (session_.opened && session_.opened->take_changed()) renew();
+    if (!session_.opened) return;
+    const auto changes = session_.opened->take_changes();
+    if (!changes) return;
+    ++revision_;
+    drop_outdated(*changes);
 }
 
-void Workbench::renew() {
-    ++revision_;
-    prim_rows_.reset();
-    property_rows_.reset();
-    stage_bounds_.reset();
+// What a notice says about each kind of change was checked in OpenUSD 26.08. Whatever can add, remove or reorder prims,
+// or change their type or whether they are active, resyncs them. A change to what instances share is also told by its
+// path in their prototype, but not by the paths of their proxies.
+void Workbench::drop_outdated(const usd::StageChanges& changes) {
+    const auto shared = [](const SdfPath& path) { return UsdPrim::IsPathInPrototype(path); };
+    const auto resyncs_prim = [](const SdfPath& path) { return path.IsAbsoluteRootOrPrimPath(); };
+
+    if (std::ranges::any_of(changes.resynced, resyncs_prim)) {
+        forget_missing();
+        stage_bounds_.reset();
+        // A prim has a row only if its parent has one or is the root. Its coming or going can also change that parent's.
+        std::unordered_set<SdfPath, SdfPath::Hash> parents;
+        for (const auto& path : changes.resynced) {
+            if (!resyncs_prim(path)) continue;
+            prim_rows_outdated_ |= path.IsAbsoluteRootPath() || path.IsRootPrimPath() || shared(path);
+            parents.insert(path.GetParentPath());
+        }
+        prim_rows_outdated_ =
+            prim_rows_outdated_ || !session_.browsing.search.empty() || !prim_rows_ ||
+            std::ranges::any_of(prim_rows_->rows, [&](const PrimRow& row) { return parents.contains(row.path); });
+    }
+
+    if (property_rows_ && !property_rows_->prim.IsEmpty()) {
+        const auto& prim = property_rows_->prim;
+        const auto of_prim = [&](const SdfPath& path) { return path.GetPrimPath() == prim || shared(path); };
+        const auto around_prim = [&](const SdfPath& path) { return prim.HasPrefix(path) || of_prim(path); };
+        if (std::ranges::any_of(changes.resynced, around_prim) || std::ranges::any_of(changes.changed, of_prim) ||
+            std::ranges::any_of(changes.assets, around_prim))
+            property_rows_.reset();
+    }
+
+    if (stage_bounds_) {
+        const auto matters = [&](const SdfPath& path) {
+            return path.IsPropertyPath() && may_change_bounds(stage(), path);
+        };
+        if (!changes.assets.empty() || std::ranges::any_of(changes.resynced, matters) ||
+            std::ranges::any_of(changes.changed, matters))
+            stage_bounds_.reset();
+    }
+}
+
+void Workbench::forget_missing() {
     if (!session_.scene_camera.IsEmpty() && !has_camera(stage(), session_.scene_camera)) {
         diagnostics_.push_back({Diagnostic::Severity::warning, "The camera at <" + session_.scene_camera.GetString() +
                                                                    "> no longer exists, so a free camera replaces it"});
@@ -222,12 +265,13 @@ void Workbench::renew() {
     const auto gone = [this](const SdfPath& path) { return !has_prim(path); };
     std::erase_if(session_.browsing.expanded, gone);
     std::erase_if(session_.browsing.collapsed, gone);
-    std::erase_if(session_.selection, [this](const SdfPath& path) {
+    const auto selected = std::erase_if(session_.selection, [this](const SdfPath& path) {
         if (has_prim(path)) return false;
         diagnostics_.push_back({Diagnostic::Severity::warning,
                                 "<" + path.GetString() + "> is no longer selected, because it no longer exists"});
         return true;
     });
+    if (selected > 0) property_rows_.reset(); // Another number of selected prims can remain.
 }
 
 bool Workbench::has_prim(const SdfPath& path) const {
@@ -260,8 +304,11 @@ GfCamera Workbench::camera() const {
 }
 
 std::shared_ptr<const PrimRows> Workbench::prim_rows() const {
-    if (!prim_rows_)
-        prim_rows_ = std::make_shared<const PrimRows>(read_prim_rows(stage(), session_.browsing, revision_));
+    if (prim_rows_ && !prim_rows_outdated_) return prim_rows_;
+    auto read = read_prim_rows(stage(), session_.browsing, revision_);
+    prim_rows_outdated_ = false;
+    // Whoever has the same rows already need not take them in again.
+    if (!prim_rows_ || read != *prim_rows_) prim_rows_ = std::make_shared<const PrimRows>(std::move(read));
     return prim_rows_;
 }
 

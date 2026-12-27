@@ -36,11 +36,16 @@ struct PrimRows {
     // A search stops here, so that a short text does not list a whole large stage.
     static constexpr std::size_t match_limit = 1000;
 
-    Revision revision = 0; // Of the stage they were read from.
+    Revision revision = 0; // Of the stage when they were read. Later changes that leave them as they are keep them.
     std::string search;
     std::vector<PrimRow> rows;
     std::size_t matches = 0; // Prims whose name contains the search; 0 while browsing.
     bool complete = true;    // False when there are more matches than the limit.
+
+    // Whether they show the same, whatever they were read from.
+    bool operator==(const PrimRows& other) const {
+        return search == other.search && rows == other.rows && matches == other.matches && complete == other.complete;
+    }
 };
 
 // Reads the prims that usdview shows by default: also inactive ones and those in instances, but no undefined or

@@ -11,7 +11,7 @@ Milestones that are not started, in intended order. [Current work](current.md) h
 
 | Decision | Needed by | How to decide |
 | --- | --- | --- |
-| Cost of a stage change on large stages | M2 | [Measured](../performance/baselines.md#2026-12-27-prim-tree-and-properties): every change reads all rows and the bounds again. Find what a notice allows to keep |
+| Cost of a change of prims on large stages | M2 | [Measured](../performance/baselines.md#2026-12-27-changes-on-the-stage): the bounds of the whole stage take most of it. Decide with real scenes whether that needs more than it has |
 | GPU picking and AOV access | M2 | Depends on renderer capabilities. Test on-demand readback and its latency |
 | Verifying external textures alongside UI replay | M2 | Design a scene verification contract separate from UI replay |
 | Agent transport | M3 | Implement the shared operation contract first, then choose among MCP, RPC and others |

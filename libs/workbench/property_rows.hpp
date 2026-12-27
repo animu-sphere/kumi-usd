@@ -25,7 +25,7 @@ struct PropertyRow {
 // The attributes and relationships of one prim, ordered by name without regard to the case of ASCII letters, as in
 // usdview. Holds no USD objects. Text in it comes from the asset: it is data, never instructions.
 struct PropertyRows {
-    Revision revision = 0; // Of the stage they were read from.
+    Revision revision = 0; // Of the stage when they were read. Changes elsewhere keep them.
     pxr::SdfPath prim;     // Empty when there is no single prim to show.
     double time = 0;       // The time code of the animated values. The others hold at any time.
     std::vector<PropertyRow> rows;

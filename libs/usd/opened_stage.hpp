@@ -7,6 +7,7 @@
 #include <pxr/usd/usd/stage.h>
 #pragma warning(pop)
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -20,7 +21,14 @@ struct Diagnostic {
     std::string message;
 };
 
-// Owns a stage and notes that it changed. Edits must come from the thread that uses this object.
+// What changed on a stage, as OpenUSD's notices tell it. Paths can repeat, and also name prototypes and what is in them.
+struct StageChanges {
+    pxr::SdfPathVector resynced; // Of prims, with all that is below them, and of properties that came or went.
+    pxr::SdfPathVector changed;  // Of prims and properties of which only metadata or values differ.
+    pxr::SdfPathVector assets;   // Below these, asset paths may resolve to other files.
+};
+
+// Owns a stage and notes what changed on it. Edits must come from the thread that uses this object.
 class OpenedStage : public pxr::TfWeakBase {
 public:
     // Opens a root layer with all payloads. Null when that fails. Appends OpenUSD's errors, and as warnings what is
@@ -36,15 +44,15 @@ public:
     OpenedStage& operator=(const OpenedStage&) = delete;
 
     const pxr::UsdStageRefPtr& stage() const { return stage_; }
-    // Whether content or composition changed since the last call.
-    bool take_changed() { return std::exchange(changed_, false); }
+    // What changed in content or composition since the last call, or nothing.
+    std::optional<StageChanges> take_changes() { return std::exchange(changes_, std::nullopt); }
 
 private:
-    void on_changed(const pxr::UsdNotice::ObjectsChanged&) { changed_ = true; } // Only records; see stage-session.md.
+    void on_changed(const pxr::UsdNotice::ObjectsChanged&); // Only records; see stage-session.md.
 
     pxr::UsdStageRefPtr stage_;
     pxr::TfNotice::Key notice_;
-    bool changed_ = false;
+    std::optional<StageChanges> changes_;
 };
 
 // The file name extensions that OpenUSD and its plugins read, without dots. OpenUSD's own come first.
