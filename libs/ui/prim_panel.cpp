@@ -12,8 +12,7 @@ using workbench::PrimRow;
 
 namespace {
 
-constexpr auto tree_id = "prims", search_id = "prim-search";
-constexpr auto select_command = "prims.select", toggle_command = "prims.toggle", search_command = "prims.edit_search";
+constexpr auto tree_id = "prims"; // In the view.
 
 // Makes tree items of the rows from `at` on that have the depth, with their descendants.
 std::vector<authoring::TreeItem> tree_items(const std::vector<PrimRow>& rows, std::size_t& at, std::size_t depth) {
@@ -21,20 +20,14 @@ std::vector<authoring::TreeItem> tree_items(const std::vector<PrimRow>& rows, st
     while (at < rows.size() && rows[at].depth == depth) {
         const auto& row = rows[at++];
         authoring::TreeItem item{.key = row.path.GetString(),
-                                 .label = row.path.GetName() + (row.active ? "" : " (inactive)"),
-                                 .action = select_command};
+                                 .label = row.path.GetName() + (row.active ? "" : " (inactive)")};
         // Kumihimo rejects deeper trees, so what lies deeper is left out.
         if (depth == kumihimo::max_document_depth) {
             while (at < rows.size() && rows[at].depth > depth) ++at;
         } else if (row.branch) {
-            item.toggle_action = toggle_command;
             item.expanded = row.expanded;
+            item.unloaded_children = !row.expanded;
             if (row.expanded) item.children = tree_items(rows, at, depth + 1);
-            // Kumihimo takes an item for a branch only if it has children. This one stands for those that are not
-            // read yet, and is never shown. No prim path ends with a slash. Remove it when Kumihimo resolves
-            // https://github.com/animu-sphere/kumihimo/issues/635.
-            else
-                item.children = {{.key = item.key + "/", .label = "Not read", .action = select_command}};
         }
         items.push_back(std::move(item));
     }
@@ -57,47 +50,32 @@ std::string describe(const workbench::PrimRows& rows) {
 
 } // namespace
 
-PrimPanel::PrimPanel(authoring::Runtime& runtime, Submit submit)
-    : runtime_(runtime), submit_(std::move(submit)),
+PrimPanel::PrimPanel(authoring::Runtime& runtime, authoring::LoadedView view, Submit submit)
+    : runtime_(runtime), view_(std::move(view)), submit_(std::move(submit)),
       items_(runtime.state("prim-items", authoring::share_rows(std::vector<authoring::TreeItem>{}))),
       selected_(runtime.state("prim-selection", std::vector<std::string>{})),
-      search_(runtime.state("prim-search", take(runtime.text_edit_state("")))),
-      summary_(runtime.state("prim-summary", std::string())),
-      // The runtime scrolls by itself; the command only accepts it.
-      scroll_(
-          take(runtime.command(authoring::Command("prims.scroll", "Scroll prims").run([](authoring::Change&) {})))) {
-    take(runtime.command(
-        authoring::Command(select_command, "Select prim").run([this](authoring::Change& change) { select(change); })));
-    take(runtime.command(
-        authoring::Command(toggle_command, "Expand or collapse prim").run([this](authoring::Change& change) {
-            toggle(change);
-        })));
-    take(runtime.command(authoring::Command(search_command, "Search prims").run([this](authoring::Change& change) {
-        const auto* edited = change.edited();
-        if (!edited) return;
-        change.set(search_, *edited);
-        if (edited->text != search_.read().text)
-            change.on_accept([this, text = edited->text] { submit_(workbench::SearchPrims{text}); });
-    })));
+      search_(runtime.state("prim_search", take(runtime.text_edit_state("")))),
+      summary_(runtime.state("prim-summary", std::string())) {
+    const auto command = [&](const char* id, const char* label, std::function<void(authoring::Change&)> run) {
+        view_.command(id, take(runtime.command(authoring::Command(id, label).run(std::move(run)))));
+    };
+    command("prims.select", "Select prim", [this](authoring::Change& change) { select(change); });
+    command("prims.toggle", "Expand or collapse prim", [this](authoring::Change& change) { toggle(change); });
+    // The runtime scrolls by itself; the command only accepts it.
+    command("prims.scroll", "Scroll prims", [](authoring::Change&) {});
+    (void)runtime.on_accept(search_, [this](const kumihimo::TextEditState& edited) {
+        if (rows_ && edited.text != rows_->search) submit_(workbench::SearchPrims{edited.text});
+    });
+    view_.data("rows", authoring::Value<authoring::SharedRows<authoring::TreeItem>>(items_))
+        .list("selection", selected_)
+        .value("summary", summary_)
+        .bind("search", search_);
+    // The runtime supplies these to the view it mounts, but not to one placed in it.
+    placed_.scroll_boxes([&runtime](std::string_view id) { return runtime.scroll(id); })
+        .virtual_layouts([&runtime](std::string_view id) { return runtime.virtual_layout(id); });
 }
 
-authoring::Element PrimPanel::compose() const {
-    using kumihimo::Dimension;
-    std::vector<authoring::Element> parts{authoring::SearchBox(
-        "Search prims", search_, search_command, {.node = {.id = search_id}, .placeholder = "Search prims by name"})};
-    if (!summary_.read().empty()) parts.push_back(authoring::Text(summary_, {.id = "prim-summary"}));
-    const auto scroll = runtime_.scroll(tree_id).value_or(authoring::ScrollBox{});
-    parts.push_back(authoring::Row(
-        {authoring::TreeView(
-             "Prims", authoring::MultipleSelection{selected_.read()}, items_.read(),
-             {.node = {.id = tree_id, .style = {.width = Dimension::points(0), .grow = 1.f}},
-              .virtual_rows = authoring::VirtualRows{.layout = runtime_.virtual_layout(tree_id), .estimate = 24}}),
-         authoring::VerticalScrollbar("Scroll prims", scroll.viewport.height, scroll.geometry, scroll_,
-                                      {.node = {.id = "prims-scrollbar"}, .target = tree_id})},
-        {.id = "prims-area", .style = {.height = Dimension::points(0), .grow = 1.f}}));
-    return authoring::Column(std::move(parts),
-                             {.id = "prim-panel", .style = {.padding = kumihimo::Edges{8, 8, 8, 8}, .gap = 8.f}});
-}
+authoring::Element PrimPanel::compose() const { return take(view_.compose(placed_)); }
 
 bool PrimPanel::show(const workbench::Workbench& workbench) {
     const auto rows = workbench.prim_rows();
@@ -115,8 +93,10 @@ bool PrimPanel::show(const workbench::Workbench& workbench) {
                 keys.push_back(row.path.GetString());
     // Selecting several rows must not scroll away from the one that was clicked.
     const bool reveal = !keys.empty() && (searched || (selected && selection.size() == 1));
+    const bool changed = rows != rows_;
+    rows_ = rows; // Before the update, which must not take the workbench's own search for an edit.
     take(runtime_.update([&](authoring::Change& change) {
-        if (rows != rows_) {
+        if (changed) {
             std::size_t at = 0;
             change.set(items_, authoring::share_rows(tree_items(rows->rows, at, 1)));
             change.set(summary_, describe(*rows));
@@ -126,33 +106,16 @@ bool PrimPanel::show(const workbench::Workbench& workbench) {
         // Something other than typing changed the search, such as opening another stage.
         if (edited) change.set(search_, take(runtime_.text_edit_state(rows->search)));
     }));
-    rows_ = rows;
     selection_ = workbench.selection();
     return true;
 }
 
-bool PrimPanel::take_input(const kumihimo::InputEvent& event) {
-    using namespace kumihimo;
+void PrimPanel::observe(const kumihimo::InputEvent& event) {
     std::visit(
         [this](const auto& data) {
             if constexpr (requires { data.modifiers; }) modifiers_ = data.modifiers;
         },
         event.data);
-    if (search_.read().text.empty()) return false;
-    if (const auto* key = std::get_if<KeyDown>(&event.data);
-        key && key->key == Key::escape && key->modifiers == Modifiers{} && runtime_.focused() == search_id) {
-        submit_(workbench::SearchPrims{});
-        return true;
-    }
-    // The runtime focuses the box for a press on its clear part, but leaves clearing to the application.
-    if (const auto* press = std::get_if<PointerDown>(&event.data); press && press->button == PointerButton::primary) {
-        const auto shown = runtime_.presentation();
-        const auto clear = shown.tree.find(std::string(search_id) + "-clear");
-        const auto& boxes = shown.layout.boxes;
-        const auto box = std::ranges::find_if(boxes, [&](const LayoutBox& each) { return each.node == clear; });
-        if (clear && box != boxes.end() && box->contains(press->position)) submit_(workbench::SearchPrims{});
-    }
-    return false;
 }
 
 void PrimPanel::select(const authoring::Change& change) {
