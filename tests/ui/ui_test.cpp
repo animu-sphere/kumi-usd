@@ -1,6 +1,7 @@
 // Operates the panels as a person does, with pointer, wheel, key and text events, without a window or GPU.
 #include <ui/camera_input.hpp>
 #include <ui/dispatch.hpp>
+#include <ui/inspector_panel.hpp>
 #include <ui/prim_panel.hpp>
 #include <ui/property_panel.hpp>
 #include <ui/timeline_panel.hpp>
@@ -42,20 +43,23 @@ struct Host {
     // Shows the panels side by side, or what `compose` makes.
     explicit Host(std::function<authoring::Element(Host&)> compose = {}) {
         ui::take(default_fonts::register_default_fonts(fonts));
-        runtime.emplace(authoring::RuntimeOptions{.viewport = {600, 400}, .text = &fonts, .composes_from_state = true});
+        runtime.emplace(authoring::RuntimeOptions{.viewport = {900, 400}, .text = &fonts, .composes_from_state = true});
         panel.emplace(*runtime, load_view("prims.kumihimo"),
                       [this](workbench::Command command) { requested.push_back(std::move(command)); });
         properties.emplace(*runtime, load_view("properties.kumihimo"),
                            [this](workbench::Command command) { requested.push_back(std::move(command)); });
+        inspector.emplace(*runtime, load_view("inspector.kumihimo"),
+                          [this](workbench::Command command) { requested.push_back(std::move(command)); });
         timeline.emplace(*runtime, load_view("timeline.kumihimo"),
                          [this](workbench::Command command) { requested.push_back(std::move(command)); });
         (void)ui::take(runtime->command(authoring::Command("test.over", "Over").run([](authoring::Change&) {})));
         ui::take(runtime->mount([this, compose] {
             if (compose) return compose(*this);
-            const auto half = [](authoring::Element element, const char* id) {
+            const auto third = [](authoring::Element element, const char* id) {
                 return authoring::Column({std::move(element)}, {.id = id, .style = {.width = Dimension::points(300)}});
             };
-            return authoring::Row({half(panel->compose(), "left"), half(properties->compose(), "right")},
+            return authoring::Row({third(panel->compose(), "left"), third(properties->compose(), "middle"),
+                                   third(inspector->compose(), "right")},
                                   {.style = {.height = Dimension::points(400)}});
         }));
     }
@@ -71,6 +75,8 @@ struct Host {
         check(!panel->show(workbench));
         properties->show(workbench);
         check(!properties->show(workbench));
+        inspector->show(workbench);
+        check(!inspector->show(workbench));
         timeline->show(workbench);
         check(!timeline->show(workbench));
     }
@@ -105,14 +111,16 @@ struct Host {
         send(PointerDown{{1}, at, PointerButton::primary, modifiers});
         send(PointerUp{{1}, at, PointerButton::primary, modifiers});
     }
-    // The visible rows from top to bottom, with > before a selected one.
+    // The visible rows from top to bottom, with > before a selected one. Leaves out the stage's root unless it is.
     std::string rows() const {
         std::string result;
         const auto area = box("prims");
         for (const auto& node : runtime->inspection().semantics.nodes) {
-            if (node.role != SemanticRole::tree_item) continue;
+            // The rows of the properties have the same role.
+            if (node.role != SemanticRole::tree_item || !node.id.value_or("").starts_with("prims-item-")) continue;
             const auto bounds = node.visible_bounds(runtime->presentation().layout);
             if (bounds.size.height <= 0 || bounds.origin.y >= area.origin.y + area.size.height) continue;
+            if (node.name == "root" && !node.selected.value_or(false)) continue;
             result += (node.selected.value_or(false) ? ">" : "") + node.name + "\n";
         }
         return result;
@@ -131,6 +139,7 @@ struct Host {
     std::optional<authoring::Runtime> runtime;
     std::optional<ui::PrimPanel> panel;
     std::optional<ui::PropertyPanel> properties;
+    std::optional<ui::InspectorPanel> inspector;
     std::optional<ui::TimelinePanel> timeline;
     std::vector<workbench::Command> requested;
     std::vector<std::string> executed; // IDs, since they were last cleared.
@@ -180,7 +189,7 @@ void browses(const std::string& fixture) {
     host.key(Key::left);
     check(host.runtime->focused() == "prims-item-/World" && host.rows() == "Camera\nWorld\n");
     host.key(Key::home);
-    check(host.runtime->focused() == "prims-item-/Camera");
+    check(host.runtime->focused() == "prims-item-/");
 }
 
 void searches(const std::string& fixture) {
@@ -319,22 +328,34 @@ def "Holder" {
     host.key(Key::escape);
     check(!open("variant-shape") && host.executed.size() == 2);
 
+    // They belong to the prim, so a property has none.
+    host.click("properties-item-from_one");
+    check(host.workbench.property() == "from_one" && !shown("variant-shape"));
+    host.requested.push_back(workbench::SelectProperty{});
+    host.settle();
+    check(bool(shown("variant-shape")));
+
     // Another prim starts with its lists closed.
     host.click("variant-shape");
     host.workbench.execute({workbench::SelectPrims{{SdfPath("/Other")}}});
     host.settle();
     check(shown("variant-shape").value->value == "(none)" && !open("variant-shape") && !shown("variant-size"));
 
-    // Many sets scroll, and leave room for the properties.
+    // Many sets scroll, and leave room for the metadata.
     const auto scrolls = [&] { return bool(host.runtime->presentation().tree.find("variants-scrollbar")); };
     check(!scrolls());
     host.workbench.execute({workbench::SelectPrims{{SdfPath("/Many")}}});
     host.settle();
-    check(scrolls() && host.box("properties-area").size.height > 100);
+    check(scrolls() && host.box("metadata-area").size.height > 100);
     host.send(Scroll{host.center("variants"), {0, 1000}});
     host.click("variant-last");
     host.click("variant-last-option-one");
     check(shown("variant-last").value->value == "one");
+
+    // A prim without any has no room for them.
+    host.workbench.execute({workbench::SelectPrims{{SdfPath("/Instance")}}});
+    host.settle();
+    check(!scrolls() && !shown("variant-last"));
 
     // What is in an instance cannot be edited.
     host.workbench.execute({workbench::SelectPrims{{SdfPath("/Instance/Inner")}}});
@@ -369,8 +390,8 @@ void shows_many_prims() {
     Host host;
     host.open(layer->GetIdentifier());
     host.click("prims-toggle-/Group");
-    check(host.workbench.prim_rows()->rows.size() == count + 1);
-    check(host.runtime->semantic("prims").value->item_count == std::uint64_t(count + 1));
+    check(host.workbench.prim_rows()->rows.size() == count + 2);
+    check(host.runtime->semantic("prims").value->item_count == std::uint64_t(count + 2));
     check(host.runtime->inspection().semantics.nodes.size() < 100);
     check(host.rows().starts_with("Group\nPrim0\nPrim1\n"));
 
@@ -397,13 +418,13 @@ void survives_deep_stages() {
     host.open(layer->GetIdentifier());
     host.requested.push_back(workbench::SelectPrims{{path}});
     host.settle();
-    check(host.workbench.prim_rows()->rows.size() == 300);
+    check(host.workbench.prim_rows()->rows.size() == 301);
     check(host.runtime->semantic("prims").value->item_count == std::uint64_t(max_tree_depth));
     // The deepest prim that the tree has room for is shown when it is selected.
-    while (path.GetPathElementCount() > max_tree_depth) path = path.GetParentPath();
+    while (path.GetPathElementCount() >= max_tree_depth) path = path.GetParentPath();
     host.requested.push_back(workbench::SelectPrims{{path}});
     host.settle();
-    check(host.rows().ends_with(">P" + std::to_string(max_tree_depth - 1) + "\n"));
+    check(host.rows().ends_with(">P" + std::to_string(max_tree_depth - 2) + "\n"));
 }
 
 void inspects(const std::string& fixture) {
@@ -448,7 +469,78 @@ void inspects(const std::string& fixture) {
     check(offset() == 0 && host.value("accelerations") == "(no value)");
 
     select({"/World/Ground", "/World/Object"});
-    check(host.summary() == "2 prims selected" && !host.runtime->semantic("properties-row-doubleSided"));
+    check(host.summary() == "2 prims selected" && !host.runtime->semantic("properties-item-doubleSided"));
+}
+
+// The tabs beside the properties show the selected prim, or the one property that is selected.
+void explains_the_selection(const std::string& fixture) {
+    Host host;
+    host.open(fixture);
+    const auto shown = [&](const std::string& id) { return bool(host.runtime->semantic(id)); };
+    const auto cell = [&](const char* table, int row, const char* column) {
+        const auto found = host.runtime->semantic(authoring::table_cell_id(table, std::to_string(row), column));
+        return found ? found.value->value.value_or("") : "(no such cell)";
+    };
+    const auto select = [&](const char* path) {
+        host.requested.push_back(workbench::SelectPrims{{SdfPath(path)}});
+        host.settle();
+    };
+    using Ids = std::vector<std::string>;
+    check(shown("metadata") && !shown("layers") && !shown("composition"));
+    select("/World/Object");
+    check(cell("metadata", 0, "name") == "[object type]" && cell("metadata", 0, "value") == "Prim");
+    check(cell("metadata", 5, "name") == "typeName" && cell("metadata", 5, "value") == "Mesh");
+
+    // A property is selected by pointer and by keyboard, and another prim ends that.
+    host.executed.clear();
+    host.click("properties-item-doubleSided");
+    check(host.executed == Ids{"property.select"} && host.workbench.property() == "doubleSided");
+    check(host.runtime->semantic("properties-item-doubleSided").value->selected == true);
+    check(cell("metadata", 0, "value") == "Attribute" && cell("metadata", 1, "value") == "/World/Object.doubleSided");
+    host.key(Key::up);
+    host.key(Key::enter);
+    check(!host.workbench.property().empty() && host.workbench.property() < "doubleSided");
+    check(cell("metadata", 1, "value") == "/World/Object." + host.workbench.property());
+    select("/World/Ground");
+    check(host.workbench.property().empty() && cell("metadata", 2, "value") == "/World/Ground");
+
+    // Only the tab that is open has its rows, and shows what was selected meanwhile.
+    host.click("inspector-tab-layers");
+    check(!shown("metadata") && cell("layers", 0, "path") == "/World/Ground");
+    select("/World/Object");
+    check(cell("layers", 0, "layer") == "flat_shapes.usda" && cell("layers", 0, "path") == "/World/Object");
+    check(cell("layers", 0, "value").find("typeName: Mesh") != std::string::npos);
+    check(cell("layers", 0, "offset") == "(no such cell)"); // Its time is the stage's.
+    host.requested.push_back(workbench::SelectProperty{"xformOp:translate"});
+    host.settle();
+    check(cell("layers", 0, "value") == "2 time samples");
+
+    host.click("inspector-tab-composition");
+    check(cell("composition", 0, "layer") == "flat_shapes.usda" && cell("composition", 0, "arc") == "root");
+    check(cell("composition", 0, "path") == "/World/Object" && cell("composition", 0, "opinion") == "yes");
+    host.key(Key::home); // The tab has the focus.
+    check(shown("metadata") && cell("metadata", 1, "value") == "/World/Object.xformOp:translate");
+
+    // The stage's root has the layers of the whole stage. A longer list scrolls, and another object starts at the top.
+    const auto layer = SdfLayer::CreateAnonymous("layers.usda");
+    SdfCreatePrimInLayer(layer, SdfPath("/Prim"))->SetSpecifier(SdfSpecifierDef);
+    std::vector<SdfLayerRefPtr> sublayers;
+    for (int i = 0; i < 40; ++i) {
+        sublayers.push_back(SdfLayer::CreateAnonymous("sub.usda"));
+        layer->InsertSubLayerPath(sublayers.back()->GetIdentifier());
+    }
+    layer->SetSubLayerOffset(SdfLayerOffset(10), 0);
+    host.open(layer->GetIdentifier());
+    host.click("inspector-tab-layers");
+    host.click("prims-item-/");
+    check(host.rows() == ">root\nPrim\n" && cell("layers", 0, "layer") == "~session~");
+    check(cell("layers", 2, "layer") == "    sub.usda" && cell("layers", 2, "offset") == "10, 1");
+    check(cell("layers", 2, "path") == "(no such cell)");
+    host.send(Scroll{host.center("layers"), {0, 500}});
+    const auto offset = [&] { return host.runtime->scroll("layers")->geometry.offset.y; };
+    check(offset() > 0);
+    select("/Prim");
+    check(offset() == 0 && cell("layers", 0, "path") == "/Prim");
 }
 
 // Only the rows near the visible ones are made, and any text in a value is only shown.
@@ -477,7 +569,7 @@ void shows_many_properties() {
     const auto table = host.box("properties");
     check(cell.size.height > 40 && cell.origin.x + cell.size.width <= table.origin.x + table.size.width + 0.5f);
     ui::take(host.runtime->update([](authoring::Change& change) { change.reveal_item("properties", "p14999"); }));
-    check(bool(host.runtime->semantic("properties-row-p14999")));
+    check(bool(host.runtime->semantic("properties-item-p14999")));
 }
 
 // The mouse moves the camera over the scene only, and a drag goes on wherever the pointer goes.
@@ -700,6 +792,7 @@ int main(int argc, char** argv) {
         shows_many_prims();
         survives_deep_stages();
         inspects(argv[1]);
+        explains_the_selection(argv[1]);
         shows_many_properties();
         moves_the_camera(argv[1]);
         operates_the_timeline(argv[1]);

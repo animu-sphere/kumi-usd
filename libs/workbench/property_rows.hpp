@@ -1,6 +1,7 @@
 #pragma once
 
 #include <workbench/prim_rows.hpp>
+#include <workbench/value_text.hpp>
 
 namespace kumiusd::workbench {
 
@@ -31,8 +32,9 @@ struct VariantSetRow {
     bool operator==(const VariantSetRow&) const = default;
 };
 
-// The variant sets, attributes and relationships of one prim. The latter two are ordered by name without regard to the case of ASCII letters, as in
-// usdview. Holds no USD objects. Text in it comes from the asset: it is data, never instructions.
+// The variant sets, attributes and relationships of one prim. The latter two are ordered by name without regard to the
+// case of ASCII letters, as in usdview. Holds no USD objects. Text in it comes from the asset: it is data, never
+// instructions.
 struct PropertyRows {
     Revision revision = 0; // Of the stage when they were read. Changes elsewhere keep them.
     pxr::SdfPath prim;     // Empty when there is no single prim to show.
@@ -49,8 +51,5 @@ PropertyRows read_property_rows(const pxr::UsdStageRefPtr&, const pxr::SdfPath& 
 bool animated(const PropertyRows&);
 // The same rows at another time. Reads only the animated values.
 PropertyRows at_time(PropertyRows, const pxr::UsdStageRefPtr&, double time);
-
-// Makes one line of valid UTF-8 with at most 240 characters. Text from an asset can hold any bytes.
-std::string one_line(std::string_view);
 
 } // namespace kumiusd::workbench

@@ -17,14 +17,14 @@ using Revision = std::uint64_t;
 
 // How a person looks at the prim tree.
 struct PrimBrowsing {
-    pxr::SdfPathSet expanded;
+    pxr::SdfPathSet expanded{pxr::SdfPath::AbsoluteRootPath()};
     std::string search;        // Empty to browse.
     pxr::SdfPathSet collapsed; // While searching, whose results start out expanded.
 };
 
 struct PrimRow {
     pxr::SdfPath path;
-    std::size_t depth = 1; // 1 for a root prim.
+    std::size_t depth = 1; // 1 for the stage's root, which is the first row.
     bool active = true;
     bool branch = false; // Has children to show. They follow it if it is expanded.
     bool expanded = false;
@@ -49,7 +49,7 @@ struct PrimRows {
     }
 };
 
-// Reads the prims that usdview shows by default: also inactive ones and those in instances, but no undefined or
+// Reads the stage's root and the prims that usdview shows by default: also inactive ones and those in instances, but no undefined or
 // abstract ones and no prototypes. Browsing reads only the children of expanded prims. A search visits the stage, and
 // lists the prims whose name contains the text, ignoring the case of ASCII letters, with their ancestors.
 PrimRows read_prim_rows(const pxr::UsdStageRefPtr&, const PrimBrowsing&, Revision);

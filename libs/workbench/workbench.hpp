@@ -2,6 +2,7 @@
 
 #include <usd/opened_stage.hpp>
 #include <workbench/camera.hpp>
+#include <workbench/composition_rows.hpp>
 #include <workbench/prim_rows.hpp>
 #include <workbench/property_rows.hpp>
 #pragma warning(push, 0)
@@ -67,11 +68,18 @@ struct SetVariant {
     std::string variant_set;
     std::string variant;
 };
-// Replaces the selection. An empty list clears it. Expands the ancestors of the selected prims in the prim tree.
+// Replaces the selection. An empty list clears it. Expands the ancestors of the selected prims in the prim tree. Always
+// clears the selected property. The stage's root can be selected like a prim.
 struct SelectPrims {
     static constexpr std::string_view id = "selection.set";
     static constexpr Kind kind = Kind::view_state;
     pxr::SdfPathVector paths;
+};
+// Selects a property of the one selected prim, or with an empty name none, so that the prim itself is inspected.
+struct SelectProperty {
+    static constexpr std::string_view id = "property.select";
+    static constexpr Kind kind = Kind::view_state;
+    std::string name;
 };
 // Shows or hides the children of a prim in the prim tree. While searching, this applies to that search only.
 struct ExpandPrim {
@@ -141,9 +149,9 @@ struct ResetCamera {
     static constexpr std::string_view id = "camera.reset";
     static constexpr Kind kind = Kind::view_state;
 };
-using Command = std::variant<OpenStage, ReopenStage, ReloadLayers, LoadPrims, SetVariant, SelectPrims, ExpandPrim,
-                             SearchPrims, SetTime, SetPlaying, StepTime, SetPlaybackRange, OrbitCamera, PanCamera,
-                             ZoomCamera, FrameSelection, ResetCamera>;
+using Command = std::variant<OpenStage, ReopenStage, ReloadLayers, LoadPrims, SetVariant, SelectPrims, SelectProperty,
+                             ExpandPrim, SearchPrims, SetTime, SetPlaying, StepTime, SetPlaybackRange, OrbitCamera,
+                             PanCamera, ZoomCamera, FrameSelection, ResetCamera>;
 
 std::string_view id(const Command&);
 Kind kind(const Command&);
@@ -189,6 +197,8 @@ public:
     // Null before the first stage is opened. For reading and rendering; people's changes go through commands.
     pxr::UsdStageRefPtr stage() const { return session_.opened ? session_.opened->stage() : nullptr; }
     const pxr::SdfPathVector& selection() const { return session_.selection; } // Without duplicates.
+    // The name of the selected property, of the one selected prim. Empty for none.
+    const std::string& property() const { return session_.property; }
     // Whether LoadPrims would accept the selected prims.
     bool selection_loadable() const;
     // The rows of the prim tree. A new object only when they changed. Changes that are not settled yet are left out.
@@ -196,6 +206,12 @@ public:
     // The properties of the selected prim, without rows unless exactly one is selected, as in usdview. Gives a new object
     // only when that prim, the selection or, for a prim with animated values, the time changed. Call settle() first.
     std::shared_ptr<const PropertyRows> property_rows() const;
+    // About the selected property or, without one, the selected prim, and without rows unless exactly one prim is
+    // selected. Each is read when it is first asked for, and gives a new object only when that selection or something
+    // that it may depend on changed, which for the latter two is anything on the stage. Call settle() first.
+    std::shared_ptr<const MetadataRows> metadata_rows() const;
+    std::shared_ptr<const LayerRows> layer_rows() const;
+    std::shared_ptr<const CompositionRows> composition_rows() const;
     // The camera prim that the stage is viewed through. Empty for the free camera.
     const pxr::SdfPath& scene_camera() const { return session_.scene_camera; }
     // The view at the current time, before it is fitted to a viewport. Needs a stage. Call settle() first.
@@ -216,6 +232,7 @@ private:
     struct Session {
         std::unique_ptr<usd::OpenedStage> opened;
         pxr::SdfPathVector selection;
+        std::string property; // Of the only prim in the selection. Empty for none.
         PrimBrowsing browsing;
         pxr::SdfPath first_camera; // To return to.
         pxr::SdfPath scene_camera; // In use, unless empty.
@@ -230,6 +247,7 @@ private:
     Result run(const LoadPrims&);
     Result run(const SetVariant&);
     Result run(const SelectPrims&);
+    Result run(const SelectProperty&);
     Result run(const ExpandPrim&);
     Result run(const SearchPrims&);
     Result run(const SetTime&);
@@ -245,6 +263,10 @@ private:
     void drop_outdated(const usd::StageChanges&);
     // Forgets the prims that no longer exist.
     void forget_missing();
+    // Drops what was read about the selection.
+    void drop_selected();
+    // The path of the selected property, or of the only selected prim. Empty without either.
+    pxr::SdfPath inspected() const;
     // The end of a command that could not open a stage. Reading files again may have changed the current one.
     Result not_opened(const std::string& path, std::vector<usd::Diagnostic>);
     bool has_prim(const pxr::SdfPath&) const;
@@ -259,6 +281,10 @@ private:
     mutable std::shared_ptr<const PrimRows> prim_rows_;         // The last ones. Null before the first.
     mutable bool prim_rows_outdated_ = false;                   // They must be read again.
     mutable std::shared_ptr<const PropertyRows> property_rows_; // Null when they must be read again.
+    // Likewise. The composition is that of the prim, so it stays when only the selected property changes.
+    mutable std::shared_ptr<const MetadataRows> metadata_rows_;
+    mutable std::shared_ptr<const LayerRows> layer_rows_;
+    mutable std::shared_ptr<const CompositionRows> composition_rows_;
     // Measuring a stage can be slow, so these wait until a view needs them. The bounds are those at the time when they
     // were measured. Without a free camera, the next view frames the stage.
     mutable std::optional<Sphere> stage_bounds_;

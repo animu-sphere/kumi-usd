@@ -18,7 +18,7 @@ The tests `workbench` and `ui` need no window or GPU. The native tests operate t
 | Prim tree | Show or hide inactive, prototype, undefined and abstract prims | M2 | |
 | Prim tree | Activate and deactivate; visibility overrides in the session | Unscheduled | |
 | Properties | List attributes and relationships with values at the current time | M1 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
-| Properties | Metadata, layer stack and composition of the selection | M2 | |
+| Properties | Metadata, layer stack and composition of the selection | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Properties | Large array and spline values | M2 | |
 | Variants | See and switch variant selections | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Viewport | Free camera; frame the selection; reset view | M1 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |

@@ -9,8 +9,8 @@
 
 namespace kumiusd::ui {
 
-// The variant sets of the selected prim, and its attributes and relationships with their values at the current time.
-// Shows the workbench's state, and requests commands to switch variants. Rows are identified by property name.
+// The attributes and relationships of the selected prim with their values at the current time. Shows the workbench's
+// state, and requests a command to select a property. Rows are identified by property name.
 class PropertyPanel {
 public:
     using Submit = std::function<void(workbench::Command)>;
@@ -27,24 +27,14 @@ public:
     bool show(const workbench::Workbench&);
 
 private:
-    // What there is to choose from. The compositions read only this.
-    struct Variants {
-        std::vector<workbench::VariantSetRow> sets;
-        bool editable = false;
-        bool operator==(const Variants&) const = default;
-    };
-    kumihimo::authoring::Element compose_variants() const;
-    void choose(kumihimo::authoring::Change&);
-
     kumihimo::authoring::Runtime& runtime_;
     kumihimo::authoring::LoadedView view_;
     Submit submit_;
     kumihimo::authoring::ViewScope placed_;
     std::shared_ptr<const workbench::PropertyRows> rows_; // What the workbench had when it was last shown.
     kumihimo::Signal<kumihimo::authoring::SharedRows<kumihimo::authoring::TableRow>> items_;
-    kumihimo::Signal<Variants> variants_;
-    kumihimo::Signal<std::string> open_;     // The variant set whose list is open. Empty for none.
-    kumihimo::Signal<bool> variants_scroll_; // There are more than fit.
+    kumihimo::Signal<std::string> selected_; // The name of the selected property. Empty for none.
+    std::string shown_;                      // The one that the workbench had when it was last shown.
     kumihimo::Signal<std::string> summary_;  // The prim's path, or why there is none.
 };
 

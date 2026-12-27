@@ -1,11 +1,6 @@
 #include <workbench/property_rows.hpp>
 #pragma warning(push, 0)
 #include <pxr/base/tf/stringUtils.h>
-#include <pxr/base/tf/unicodeUtils.h>
-#include <pxr/base/vt/array.h>
-#include <pxr/base/vt/streamOut.h>
-#include <pxr/base/vt/typeHeaders.h>
-#include <pxr/base/vt/visitValue.h>
 #include <pxr/usd/usd/attribute.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/sdf/layer.h>
@@ -14,75 +9,19 @@
 #include <pxr/usd/usd/variantSets.h>
 #pragma warning(pop)
 #include <algorithm>
-#include <sstream>
-#include <string_view>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
 namespace kumiusd::workbench {
 
-std::string one_line(std::string_view text) {
-    constexpr std::size_t limit = 240;
-    std::ostringstream result;
-    std::size_t length = 0;
-    for (const auto character : TfUtf8CodePointView(text)) {
-        if (length++ == limit) {
-            result << "...";
-            break;
-        }
-        const auto code = character.AsUInt32();
-        if (code < 0x20 || (code >= 0x7f && code < 0xa0) || code == 0x2028 || code == 0x2029)
-            result << ' ';
-        else
-            result << character;
-    }
-    return result.str();
-}
-
 namespace {
-
-constexpr std::size_t shown_whole = 6, shown_end = 3; // Elements of an array, and at each end of a larger one.
-
-template<class T> std::string describe(const T& value) {
-    std::ostringstream text;
-    VtStreamOut(value, text);
-    return one_line(text.str());
-}
-std::string describe(bool value) { return value ? "true" : "false"; } // VtStreamOut writes a number.
-std::string describe(const std::string& value) { return one_line(value); }
-std::string describe(const TfToken& value) { return one_line(value.GetString()); }
-
-// Looks only at the elements it shows, however many there are.
-template<class Elements> std::string describe_elements(const Elements& elements) {
-    const std::size_t size = elements.size();
-    std::string text;
-    for (std::size_t i = 0; i < size; ++i) {
-        if (i) text += ", ";
-        if (size > shown_whole && i == shown_end) {
-            text += "..., ";
-            i = size - shown_end;
-        }
-        text += describe(elements[i]);
-    }
-    return text;
-}
-
-struct Describe {
-    std::string type; // The attribute's, without its brackets.
-
-    template<class T> std::string operator()(const T& value) const { return describe(value); }
-    template<class T> std::string operator()(const VtArray<T>& array) const {
-        return one_line(type + "[" + std::to_string(array.size()) + "]" +
-                        (array.empty() ? "" : ": [" + describe_elements(array) + "]"));
-    }
-};
 
 void read_value(const UsdAttribute& attribute, double time, PropertyRow& row) {
     VtValue value;
     row.value.clear();
     if (attribute.Get(&value, time)) {
         row.state = PropertyRow::State::value;
-        row.value = VtVisitValue(value, Describe{attribute.GetTypeName().GetScalarType().GetAsToken().GetString()});
+        row.value = describe(value, attribute.GetTypeName().GetScalarType().GetAsToken().GetString());
     } else {
         const bool blocked = attribute.GetResolveInfo(time).ValueIsBlocked();
         row.state = blocked ? PropertyRow::State::blocked : PropertyRow::State::none;
@@ -127,7 +66,7 @@ PropertyRows read_property_rows(const UsdStageRefPtr& stage, const SdfPath& path
             row.relationship = true;
             relationship.GetTargets(&targets);
         }
-        row.targets = one_line(describe_elements(targets));
+        row.targets = describe(targets);
         result.rows.push_back(std::move(row));
     }
     std::ranges::stable_sort(result.rows, {}, [](const PropertyRow& row) { return TfStringToLowerAscii(row.name); });

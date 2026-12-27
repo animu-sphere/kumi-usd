@@ -6,6 +6,7 @@
 #include <hgi_vulkan/device.hpp>
 #include <ui/camera_input.hpp>
 #include <ui/dispatch.hpp>
+#include <ui/inspector_panel.hpp>
 #include <ui/prim_panel.hpp>
 #include <ui/property_panel.hpp>
 #include <ui/timeline_panel.hpp>
@@ -125,18 +126,21 @@ authoring::LoadedView load_view(const char* file) {
     return take(authoring::Runtime::load_view(read_file(executable_directory() / "views" / file), file));
 }
 
+constexpr VkExtent2D initial_size{1280, 840}; // Of the window's content, without a display scale.
+
 class Application {
 public:
     explicit Application(const Options& options)
         : payloads(options.payloads),
           workbench(open_workbench({options.stage, options.camera, options.payloads, options.mask})),
-          window(L"KumiUSD", 1280, 720), device{hgi.instance(), hgi.physical_device(), hgi.device(),
-                                                hgi.graphics_queue(), hgi.graphics_queue_family()},
+          window(L"KumiUSD", initial_size.width, initial_size.height),
+          device{hgi.instance(), hgi.physical_device(), hgi.device(), hgi.graphics_queue(),
+                 hgi.graphics_queue_family()},
           renderer(options.renderer.GetString()), rendered(workbench.stage()),
           viewport(hgi, device, rendered, options.renderer),
           presenter(device, window.handle(), executable_directory() / "shaders", fonts, options.vsync) {
         kumihimo::set_font_roles(theme, take(kumihimo::default_fonts::register_default_fonts(fonts)));
-        runtime.emplace(authoring::RuntimeOptions{.viewport = {1280, 720}, // Resized by frame().
+        runtime.emplace(authoring::RuntimeOptions{.viewport = {1280, 840}, // Resized by frame().
                                                   .text = &fonts,
                                                   .theme = &theme,
                                                   .composes_from_state = true});
@@ -151,13 +155,16 @@ public:
                       [this](workbench::Command command) { requested.push_back(std::move(command)); });
         properties.emplace(*runtime, load_view("properties.kumihimo"),
                            [this](workbench::Command command) { requested.push_back(std::move(command)); });
+        inspector.emplace(*runtime, load_view("inspector.kumihimo"),
+                          [this](workbench::Command command) { requested.push_back(std::move(command)); });
         timeline.emplace(*runtime, load_view("timeline.kumihimo"),
                          [this](workbench::Command command) { requested.push_back(std::move(command)); });
         camera_input.emplace(*runtime, "viewport",
                              [this](workbench::Command command) { requested.push_back(std::move(command)); });
         auto view = load_view("window.kumihimo");
-        view.bind("prims_width", runtime->state("prims_width", 360.f));
-        view.bind("prims_height", runtime->state("prims_height", 300.f));
+        view.bind("top_height", runtime->state("top_height", 440.f));
+        view.bind("prims_width", runtime->state("prims_width", 400.f));
+        view.bind("properties_width", runtime->state("properties_width", 600.f));
         const auto command = [&](const char* id, const char* label, std::function<void(authoring::Change&)> run,
                                  authoring::Value<bool> enabled = true) {
             view.command(id, take(runtime->command(
@@ -200,10 +207,12 @@ public:
         view.value("path", (*status)[0]).value("cpu", (*status)[1]).value("gpu", (*status)[2]);
         view.element("prims", [this] { return prims->compose(); });
         view.element("properties", [this] { return properties->compose(); });
+        view.element("inspector", [this] { return inspector->compose(); });
         view.element("timeline", [this] { return timeline->compose(); });
         take(runtime->mount(view));
         prims->show(workbench);
         properties->show(workbench);
+        inspector->show(workbench);
         timeline->show(workbench);
         window.redraw = [this] { frame(); };
         show_title();
@@ -287,6 +296,8 @@ public:
         if (any) {
             show_loadable();
             show_time();
+        } else {
+            changed |= inspector->show(workbench); // Another of its tabs may be chosen, which requests no command.
         }
     }
 
@@ -316,6 +327,7 @@ public:
     // Shows what depends on the time.
     void show_time() {
         changed |= properties->show(workbench);
+        changed |= inspector->show(workbench);
         changed |= timeline->show(workbench);
         time_shown = std::chrono::steady_clock::now();
     }
@@ -411,6 +423,7 @@ public:
     std::optional<kumihimo::Signal<bool>> loadable; // Whether a selected prim is.
     std::optional<ui::PrimPanel> prims;
     std::optional<ui::PropertyPanel> properties;
+    std::optional<ui::InspectorPanel> inspector;
     std::optional<ui::TimelinePanel> timeline;
     std::optional<ui::CameraInput> camera_input;
     std::chrono::steady_clock::time_point time_shown;
@@ -521,7 +534,7 @@ void check_frame(Application& app, VkExtent2D size, std::array<double, 2> pan = 
     int checked = 0, object = 0;
     // Samples stay clear of the caption at the top left and of the shapes' edges.
     for (const double v : {0.2, 0.35, 0.45, 0.65, 0.9})
-        for (double u = 0.02; u < 1; u += 0.02) {
+        for (double u = 0.01; u < 0.995; u += 0.01) {
             const auto x = (2 * u - 1) * aspect + pan[0], y = 1 - 2 * v + pan[1];
             const auto expected = fixture_color(x, y, app.workbench.time());
             bool interior = true;
@@ -704,7 +717,7 @@ void check_timeline(Application& app) {
         app.settle();
         expect(app.workbench.time() == time, "the timeline sets the time");
         expect(take(app.runtime->semantic("frame")).value == authoring::format_number(time), "the field shows it");
-        check_frame(app, {1280, 720});
+        check_frame(app, initial_size);
     };
     require(app.workbench, workbench::SetPlaying{false});
     app.settle();
@@ -779,7 +792,7 @@ void check_prims(Application& app) {
     expect(offset() == 0 && wheel(-1) > 0 && wheel(1) < 0, "the wheel scrolls the prim tree");
     require(app.workbench, workbench::SelectPrims{});
     app.settle();
-    resize(app, {1280, 720});
+    resize(app, initial_size);
     expect(app.frame(), "the window presents again");
 }
 
@@ -798,9 +811,23 @@ void check_properties(Application& app) {
         const auto bounds = take(app.runtime->semantic(id)).visible_bounds(app.runtime->presentation().layout);
         return bounds.origin.x + bounds.size.width;
     };
-    for (const char* id : {"prims", "properties"})
-        expect(app.request.content.origin.x - right(id) < 40, "the side panels fill the width beside the viewport");
+    expect(app.request.content.origin.x - right("prims") < 40, "the tree fills the width beside the viewport");
     expect(value("doubleSided") == "false", "the window shows the selected prim's properties");
+    const auto first_layer = [&] {
+        return take(app.runtime->semantic(authoring::table_cell_id("layers", "0", "value"))).value.value_or("");
+    };
+    click(app, "inspector-tab-layers");
+    app.dispatch_input();
+    app.settle();
+    expect(app.frame(), "the layers present");
+    expect(first_layer().find("typeName: Mesh") != std::string::npos, "the window shows the selected prim's layers");
+    click(app, "properties-item-accelerations");
+    app.dispatch_input();
+    app.settle();
+    expect(app.frame() && app.workbench.property() == "accelerations", "a click selects a property");
+    click(app, "inspector-tab-metadata");
+    app.dispatch_input();
+    app.settle();
     take(app.runtime->update([](authoring::Change& change) { change.reveal_item("properties", "xformOp:translate"); }));
     for (const auto& [code, text] : {std::pair{0.0, "(-0.5, 0, 0)"}, {48.0, "(0.5, 0, 0)"}}) {
         require(app.workbench, workbench::SetTime{code});
@@ -839,7 +866,7 @@ void check_camera(Application& app) {
     expect(app.workbench.scene_camera().IsEmpty(), "a drag takes over from the scene's camera");
     // The fixture's camera shows two units from bottom to top, and the scene follows the pointer.
     const auto unit = 2 / double(app.request.extent.height);
-    check_frame(app, {1280, 720}, {-60 * unit, -20 * unit});
+    check_frame(app, initial_size, {-60 * unit, -20 * unit});
 
     const auto height = app.workbench.view_height(1);
     auto at = center(app, "caption"); // Which leaves its input to the scene.
@@ -857,7 +884,7 @@ void check_camera(Application& app) {
     expect(app.workbench.view_height(1) > height, "a drag zooms out, until the mouse is lost");
     choose(app, "view-menus-camera", "reset");
     expect(app.workbench.scene_camera() == prim, "a menu resets the view");
-    check_frame(app, {1280, 720});
+    check_frame(app, initial_size);
     choose(app, "view-menus-camera", "frame");
     expect(app.workbench.scene_camera().IsEmpty() && app.workbench.view_height(1) > 6, "a menu frames the stage");
     require(app.workbench, workbench::ResetCamera{});
@@ -934,18 +961,18 @@ void check_opening(Application& app, const Options& options) {
     reopen();
     expect(app.message->read().empty() && app.workbench.scene_camera() == pxr::SdfPath("/Camera"),
            "reopening keeps the camera");
-    check_frame(app, {1280, 720});
+    check_frame(app, initial_size);
     std::filesystem::remove_all(directory);
     press(app, 'R', {VK_CONTROL, VK_SHIFT});
     presents();
     expect(!app.message->read().empty(), "a stage that is gone cannot be reopened");
-    check_frame(app, {1280, 720});
+    check_frame(app, initial_size);
 
     app.choose_stage = choose;
     require(app.workbench, workbench::OpenStage{options.stage, pxr::SdfPath("/Camera")});
     require(app.workbench, workbench::SetPlaying{true});
     app.settle();
-    check_frame(app, {1280, 720});
+    check_frame(app, initial_size);
 }
 
 // The Edit menu loads and unloads the selected prim, and the File menu reads the layers again, in the same renderer.
@@ -1004,12 +1031,12 @@ void check_loading(Application& app, const Options& options) {
     app.settle();
     expect(app.workbench.stage() == stage && app.rendered == stage && app.message->read().empty(),
            "reloading keeps the stage");
-    check_frame(app, {1280, 720});
+    check_frame(app, initial_size);
 
     require(app.workbench, workbench::OpenStage{options.stage, pxr::SdfPath("/Camera")});
     require(app.workbench, workbench::SetPlaying{true});
     app.settle();
-    check_frame(app, {1280, 720});
+    check_frame(app, initial_size);
     std::filesystem::remove_all(directory);
 }
 
@@ -1066,7 +1093,7 @@ def "World" (
     require(app.workbench, workbench::OpenStage{options.stage, pxr::SdfPath("/Camera")});
     require(app.workbench, workbench::SetPlaying{true});
     app.settle();
-    check_frame(app, {1280, 720});
+    check_frame(app, initial_size);
     std::filesystem::remove_all(directory);
 }
 
@@ -1147,7 +1174,7 @@ void smoke(Options options) {
         expect_validation(app);
 
         app.window.poll(false);
-        check_frame(app, {1280, 720});
+        check_frame(app, initial_size);
         // Overlapping frames, with the object moving, and no readback.
         const bool merlin = options.renderer == "HdMerlinRendererPlugin";
         std::optional<RendererTransfers> transfers;
@@ -1176,7 +1203,7 @@ void smoke(Options options) {
         check_loading(app, options);
         check_variants(app, options);
         check_workflow(app, options);
-        check_frame(app, {1280, 720});
+        check_frame(app, initial_size);
         expect_no_errors(app, "in steady frames");
         // A still scene converges, so that an idle window can sleep.
         for (int i = 0; i < 30 && app.changed; ++i) app.frame();
@@ -1369,7 +1396,7 @@ void interaction_benchmark(const Options& options) {
             app.requested.push_back(workbench::OpenStage{options.stage});
             app.execute_requested();
         },
-        [&] { return rows() == 2 && app.message->read().empty(); });
+        [&] { return rows() == 3 && app.message->read().empty(); });
 
     app.frame();
     const auto toggle = center(app, "prims-toggle-/Many"), many = center(app, "prims-item-/Many"),
@@ -1377,14 +1404,14 @@ void interaction_benchmark(const Options& options) {
                search = center(app, "prim-search"), table = center(app, "properties");
     const auto expand = [&](bool expanded) {
         return [&, expanded] {
-            if ((rows() > 2) != expanded) press_at(toggle);
+            if ((rows() > 3) != expanded) press_at(toggle);
         };
     };
     const auto selecting = [&](POINT at) { return [&, at] { press_at(at); }; };
-    measure("frame, collapsed", count, nothing, nothing, [&] { return rows() == 2; });
-    measure("expand", count, expand(false), expand(true), [&] { return rows() > 2; });
+    measure("frame, collapsed", count, nothing, nothing, [&] { return rows() == 3; });
+    measure("expand", count, expand(false), expand(true), [&] { return rows() > 3; });
     const auto all = rows();
-    measure("collapse", count, expand(true), expand(false), [&] { return rows() == 2; });
+    measure("collapse", count, expand(true), expand(false), [&] { return rows() == 3; });
     expand(true)();
     app.dispatch_input();
     app.settle();
@@ -1428,7 +1455,7 @@ void interaction_benchmark(const Options& options) {
         [&] { return app.workbench.prim_rows()->matches == 0; });
     measure(
         "search with many matches", count, end_search, [&] { type(L"p"); },
-        [&] { return app.workbench.prim_rows()->matches == std::min(all - 2, workbench::PrimRows::match_limit); });
+        [&] { return app.workbench.prim_rows()->matches == std::min(all - 3, workbench::PrimRows::match_limit); });
     measure(
         "end the search", count,
         [&] {
@@ -1457,7 +1484,7 @@ void interaction_benchmark(const Options& options) {
             return take(app.runtime->semantic(authoring::table_cell_id("properties", "animated", "value"))).value ==
                    std::to_string(int(time));
         });
-    file << ",\n\"prims\": " << all << ", \"properties\": " << listed << "\n}\n";
+    file << ",\n\"prims\": " << all - 1 << ", \"properties\": " << listed << "\n}\n";
     report_errors(app.hgi);
     if (!file) throw std::runtime_error("Cannot write the benchmark's results");
 }

@@ -15,7 +15,7 @@ A stage session is the application's unit of work on one opened USD stage. It li
 | State | Notes |
 | --- | --- |
 | Stage | Root layer, session layer, load rules and population mask |
-| Selection | Identified by scene path, plus instance or property where needed |
+| Selection | Identified by scene path, plus instance or property where needed. [Property selection](#implemented-inspector) is implemented, instances are not |
 | Prim tree | Expanded prims and the search |
 | Time | Current time code, playback range and playback state |
 | Camera | The free camera, or the path of the scene camera in use |
@@ -38,7 +38,7 @@ Window layout, theme and other preferences belong to the workspace, not the sess
 
 The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers this without a window, GPU or Kumihimo. The native tests also check that a change on the stage reaches the screen.
 
-Not implemented: instances and properties in the selection; progress and cancellation; and projections other than the prim tree and the properties.
+Not implemented: instances in the selection, progress and cancellation.
 
 ## Implemented: opening and reopening
 
@@ -86,7 +86,7 @@ The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../
 | Shows the rows in a Kumihimo tree, and turns input into commands | [`PrimPanel`](../../libs/ui/prim_panel.hpp), laid out by [`prims.kumihimo`](../../apps/kumi-usd/views/prims.kumihimo) |
 
 - **Browsing reads only the children of expanded prims,** and whether each of those has children. The rows are read again only after [a change that can affect them](#implemented-following-stage-changes).
-- **It shows what usdview shows by default:** also inactive prims and those in instances, but no undefined or abstract prims and no prototypes. Unlike usdview, it has no row for the pseudo-root.
+- **It shows what usdview shows by default:** also inactive prims and those in instances, but no undefined or abstract prims and no prototypes. The first row is the root of the stage, which holds its metadata and layers. The search is below the tree, as in usdview.
 - **A search visits the stage** on the main thread. It lists the prims whose name contains the text, ignoring the case of ASCII letters, with their ancestors, and stops after 1000 matches, which the panel says.
 - **Selecting a prim expands its ancestors,** so it is in the tree once a search ends.
 - Kumihimo realizes only the rows near the visible ones. It rejects trees deeper than 256 levels, so the panel leaves out what lies deeper; the rows still have it.
@@ -104,9 +104,27 @@ The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the rows
 - **It lists what is authored on the prim or built into its schemas,** ordered by name as in usdview, and also as in usdview only while exactly one prim is selected. Unlike usdview, it leaves out primvars inherited from ancestors and values that usdview computes, such as the world bounding box.
 - **Values are those at the current time.** When only the time changes, just the attributes that may vary over time are read again. While the stage plays, the application updates the panel at most ten times a second; usdview does not update it at all until playback stops.
 - **Every value is one bounded line.** An array shows its type, its size and up to six elements, and only those are formatted. OpenUSD still resolves the whole array. Text is cut after 240 characters, and control characters and malformed UTF-8 are replaced.
+- **One property can be selected,** by pointer or keyboard, which the [inspector](#implemented-inspector) then shows. Selecting prims ends that, and so does the end of the property, with a diagnostic.
 - **What is missing is said:** an attribute without a value, one whose value is blocked, and a relationship without targets each say so. Connections are shown with the attribute.
 
 The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../../tests/ui/ui_test.cpp) cover the rows and the panel without a window or GPU, and the native tests check that the window shows them.
+
+## Implemented: inspector
+
+| Part | Code |
+| --- | --- |
+| Reads the metadata, layers and composition of an object to rows, without USD objects | [`composition_rows.hpp`](../../libs/workbench/composition_rows.hpp) |
+| Holds the selected property, and keeps the rows until something changes them | [`Workbench`](../../libs/workbench/workbench.hpp) |
+| Shows them in the tabs Meta Data, Layer Stack and Composition, at the bottom right | [`InspectorPanel`](../../libs/ui/inspector_panel.hpp), laid out by [`inspector.kumihimo`](../../apps/kumi-usd/views/inspector.kumihimo) |
+
+The tabs show the selected property, or else the selected prim, and nothing while several prims are selected.
+
+- **Meta Data** lists the composed metadata, after the kind of object, the applied schemas and the path. The [variants](#implemented-variants) of a prim are above it, as in usdview.
+- **Layer Stack** lists each layer's opinion from strong to weak, with its path, its value or number of time samples and, only if one differs from the stage's time, the layers' offset and scale. For the root of the stage it lists the layers of the stage instead. Unlike usdview, that list includes the session layer, and says which sublayers are muted or missing.
+- **Composition** lists what OpenUSD's prim index holds: each arc with its layers and its path, indented below the one that brought it in, and whether the layer has an opinion. An opinion that does not count, as behind a relocation, is marked as unused. The session layer has a row only if it has an opinion. For a property, it shows its prim.
+- **Only the open tab is read.** Every value is one bounded line, as in the [property list](#implemented-properties).
+
+The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the rows, and [`ui`](../../tests/ui/ui_test.cpp) the tabs by pointer and keyboard, without a window or GPU. The native tests check that the window shows a prim's layers and selects a property by a click.
 
 ## Implemented: variants
 
@@ -114,12 +132,12 @@ The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../
 | --- | --- |
 | Reads the variant sets of the selected prim, with its properties | [`read_property_rows`](../../libs/workbench/property_rows.hpp) |
 | Selects a variant in the session layer | [`OpenedStage::select_variant`](../../libs/usd/opened_stage.hpp), for the command of [`Workbench`](../../libs/workbench/workbench.hpp) |
-| Shows a box to choose from for each set, above the properties | [`PropertyPanel`](../../libs/ui/property_panel.hpp) |
+| Shows a box to choose from for each set, above the metadata | [`InspectorPanel`](../../libs/ui/inspector_panel.hpp) |
 
 - **It shows what usdview shows:** every variant set of the prim with its variants and its selection, whether that is authored or a fallback, and also selections for sets that the prim does not have. A selection that no variant matches is shown as missing, where usdview shows an empty box.
 - **Switching is an [edit](#implemented-edits).** The selection in the session layer goes before all others. A box then also offers to reset, which removes it, so that the files decide again. usdview does this with its empty entry.
 - **What another variant does not have** is dropped from the selection, with a diagnostic. Problems that the variant brings, such as a missing reference, are reported as when [loading](#implemented-loading).
-- **More than four sets scroll,** so that they leave room for the properties.
+- **More than two sets scroll,** so that they leave room for the metadata. They are not shown while a property is selected.
 - **It costs as much as other changes of prims:** the bounds of the whole stage [are measured again](#implemented-following-stage-changes), on top of OpenUSD's own work. The time was not measured.
 
 The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../../tests/ui/ui_test.cpp) cover this without a window or GPU, by pointer and keyboard. The native tests switch a variant in the window and compare the pixels.
@@ -181,6 +199,8 @@ USD reports changes through notices. The session collects them, settles them at 
 | --- | --- |
 | Rows of the prim tree | A resync of a root prim or of one whose parent has a row. During a search, a resync of any prim. If the new rows are the same, the former ones stay, so that the panel has nothing to do |
 | Properties of the selected prim | A resync of the prim or of an ancestor, and any change of the prim or its properties |
+| Metadata of the selected prim or property | As its properties, and for the root of the stage a change of the root |
+| Layer stack and composition of the selection | Any change, because OpenUSD names only some prims when a layer is muted or an empty sublayer is added |
 | Bounds of the stage | A resync of any prim, and a change of a property that can place, hide, pose or shape what draws |
 
 - **A resync** is OpenUSD's word for a possible change of structure. In 26.08, changing a prim's type, kind, active state, instancing, variants or value clips resyncs it, and setting a value or other metadata does not.
