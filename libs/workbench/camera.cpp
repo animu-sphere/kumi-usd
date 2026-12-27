@@ -6,10 +6,15 @@
 #include <pxr/base/gf/rotation.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usdGeom/bboxCache.h>
+#include <pxr/usd/usdGeom/boundable.h>
+#include <pxr/usd/usdGeom/imageable.h>
 #include <pxr/usd/usdGeom/tokens.h>
+#include <pxr/usd/usd/typed.h>
 #pragma warning(pop)
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
+#include <string_view>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -35,6 +40,23 @@ std::optional<Sphere> bounds(const UsdStageRefPtr& stage, const SdfPathVector& p
     const auto radius = range.IsEmpty() ? 0 : range.GetSize().GetLength() / 2;
     if (!(radius > 0) || !std::isfinite(radius)) return {};
     return Sphere{range.GetMidpoint(), radius};
+}
+
+bool may_change_bounds(const UsdStageRefPtr& stage, const SdfPath& property) {
+    const auto prim = stage->GetPrimAtPath(property.GetPrimPath());
+    if (!prim) return true;
+    const std::string_view name = property.GetNameToken().GetString();
+    const auto starts = [&](std::initializer_list<std::string_view> prefixes) {
+        return std::ranges::any_of(prefixes, [&](auto prefix) { return name.starts_with(prefix); });
+    };
+    // The extent of what draws can be computed from any property, by a plugin too, so only what colors it is left out.
+    if (prim.IsA<UsdGeomBoundable>())
+        return !starts({"material:binding", "primvars:displayColor", "primvars:displayOpacity"});
+    // Of the prims around it, what places, hides or poses it, or gives its extent.
+    if (prim.IsA<UsdGeomImageable>() || !prim.IsA<UsdTyped>())
+        return starts({"xformOp", "visibility", "purpose", "extentsHint", "skel:"});
+    // Others draw nothing, but a skeleton's animation moves what does. Shaders have only these.
+    return !starts({"inputs:", "outputs:", "info:"});
 }
 
 FreeCamera::FreeCamera(bool z_up, const Sphere& sphere) : z_up_(z_up) {

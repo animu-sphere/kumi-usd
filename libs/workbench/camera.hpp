@@ -18,6 +18,9 @@ struct Sphere {
 // Around what the prims draw at a time, or nothing if they draw nothing that has an extent. Inactive prims are left out.
 std::optional<Sphere> bounds(const pxr::UsdStageRefPtr&, const pxr::SdfPathVector&, pxr::UsdTimeCode);
 
+// Whether a change of the property alone can change what bounds() gives. When in doubt, it can.
+bool may_change_bounds(const pxr::UsdStageRefPtr&, const pxr::SdfPath& property);
+
 // A camera that people move around a point. Its angles are usdview's, so that it turns in the same way.
 class FreeCamera {
 public:

@@ -157,11 +157,10 @@ public:
     // Null before the first stage is opened. For reading and rendering; people's changes go through commands.
     pxr::UsdStageRefPtr stage() const { return session_.opened ? session_.opened->stage() : nullptr; }
     const pxr::SdfPathVector& selection() const { return session_.selection; } // Without duplicates.
-    // The rows of the prim tree. Read again only when the stage, the expanded prims or the search changed, which gives
-    // a new object. Changes that are not settled yet are left out.
+    // The rows of the prim tree. A new object only when they changed. Changes that are not settled yet are left out.
     std::shared_ptr<const PrimRows> prim_rows() const;
     // The properties of the selected prim, without rows unless exactly one is selected, as in usdview. Gives a new object
-    // only when the stage, the selection or, for a prim with animated values, the time changed. Call settle() first.
+    // only when that prim, the selection or, for a prim with animated values, the time changed. Call settle() first.
     std::shared_ptr<const PropertyRows> property_rows() const;
     // The camera prim that the stage is viewed through. Empty for the free camera.
     const pxr::SdfPath& scene_camera() const { return session_.scene_camera; }
@@ -170,6 +169,9 @@ public:
     // How many stage units a viewport of this aspect ratio shows from bottom to top, at the point the camera looks at.
     // Also needs a stage.
     double view_height(double aspect) const { return free_camera().view_height(aspect); }
+    // Around what the stage draws, or a unit sphere if it draws nothing. Measured when first needed, and again only
+    // after changes that can matter, but not when only the time changes. Also needs a stage. Call settle() first.
+    const Sphere& stage_bounds() const;
     double time() const { return session_.time; }
     bool playing() const { return session_.playing; }
     // What playback repeats: the stage's own range, unless a command set another. These also need a stage.
@@ -202,12 +204,13 @@ private:
     Result run(const ZoomCamera&);
     Result run(const FrameSelection&);
     Result run(const ResetCamera&);
-    // Gives the session, whose stage has other content now, a new revision and forgets what no longer exists.
-    void renew();
+    // Drops what was read from the stage and may differ after the changes.
+    void drop_outdated(const usd::StageChanges&);
+    // Forgets the prims that no longer exist.
+    void forget_missing();
     // The end of a command that could not open a stage. Reading files again may have changed the current one.
     Result not_opened(const std::string& path, std::vector<usd::Diagnostic>);
     bool has_prim(const pxr::SdfPath&) const;
-    const Sphere& stage_bounds() const;
     // The free camera in use, or the one that would take over from the camera prim.
     FreeCamera free_camera() const;
     void use(FreeCamera);
@@ -216,8 +219,9 @@ private:
 
     Session session_;
     Revision revision_ = 0;
-    mutable std::shared_ptr<const PrimRows> prim_rows_;         // Null when they must be read again.
-    mutable std::shared_ptr<const PropertyRows> property_rows_; // Also.
+    mutable std::shared_ptr<const PrimRows> prim_rows_;         // The last ones. Null before the first.
+    mutable bool prim_rows_outdated_ = false;                   // They must be read again.
+    mutable std::shared_ptr<const PropertyRows> property_rows_; // Null when they must be read again.
     // Measuring a stage can be slow, so these wait until a view needs them. The bounds are those at the time when they
     // were measured. Without a free camera, the next view frames the stage.
     mutable std::optional<Sphere> stage_bounds_;

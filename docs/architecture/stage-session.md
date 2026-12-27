@@ -66,7 +66,7 @@ The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the comm
 | Holds the expanded prims and the search, and keeps the rows until something changes them | [`Workbench`](../../libs/workbench/workbench.hpp) |
 | Shows the rows in a Kumihimo tree, and turns input into commands | [`PrimPanel`](../../libs/ui/prim_panel.hpp), laid out by [`prims.kumihimo`](../../apps/kumi-usd/views/prims.kumihimo) |
 
-- **Browsing reads only the children of expanded prims,** and whether each of those has children. Any change on the stage reads the rows again.
+- **Browsing reads only the children of expanded prims,** and whether each of those has children. The rows are read again only after [a change that can affect them](#implemented-following-stage-changes).
 - **It shows what usdview shows by default:** also inactive prims and those in instances, but no undefined or abstract prims and no prototypes. Unlike usdview, it has no row for the pseudo-root.
 - **A search visits the stage** on the main thread. It lists the prims whose name contains the text, ignoring the case of ASCII letters, with their ancestors, and stops after 1000 matches, which the panel says.
 - **Selecting a prim expands its ancestors,** so it is in the tree once a search ends.
@@ -101,7 +101,7 @@ The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../
 - **Moving a camera prim's view does not edit the prim.** A free camera takes over from the same view, with the prim's lens, and turns around the point the prim focuses on. If the prim has no focus distance, usdview turns around the camera itself; KumiUSD uses the point beside the stage's center.
 - **Framing fits a sphere** around the bounds at the current time into the view, and keeps the direction. If the selected prims draw nothing, the command is refused.
 - **A reset returns to the view the stage opened with,** including its direction, and keeps the selection. usdview keeps the direction and clears the selection.
-- **Clipping planes follow the stage's bounds,** which are measured when a view first needs them, and again after a change on the stage or a reset. Time alone does not measure them again, so there are margins for what moves. Close to the camera, what lies nearer than 1% of the distance to the point it looks at is clipped.
+- **Clipping planes follow the stage's bounds,** which are measured when a view first needs them, and again after a reset or [a change that can affect them](#implemented-following-stage-changes). Time alone does not measure them again, so there are margins for what moves. Close to the camera, what lies nearer than 1% of the distance to the point it looks at is clipped.
 - A camera prim that no longer exists is replaced by a free camera, with a diagnostic.
 - The UI gets each event first. A drag starts only on the scene, not on a control over it, and lasts until its button is released or the window loses the mouse.
 
@@ -124,15 +124,34 @@ The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the came
 
 The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../../tests/ui/ui_test.cpp) cover the commands and the panel without a window or GPU. The native tests click, drag, type and press keys in the window, and compare the pixels at each time.
 
-## Following stage changes
+## Implemented: following stage changes
+
+| Part | Code |
+| --- | --- |
+| Records the paths that OpenUSD's notices name | [`OpenedStage`](../../libs/usd/opened_stage.hpp) |
+| Settles them, and drops only what they can affect | [`Workbench::settle`](../../libs/workbench/workbench.hpp) |
+| Tells whether a property can matter to the bounds | [`may_change_bounds`](../../libs/workbench/camera.hpp) |
 
 USD reports changes through notices. The session collects them, settles them at a defined point in the [frame sequence](overview.md#frame-sequence), and advances the revision once for the batch. Notice handlers only record what changed: they do not update the UI or edit the stage, which prevents re-entrant updates.
+
+| Kept | Read again after |
+| --- | --- |
+| Rows of the prim tree | A resync of a root prim or of one whose parent has a row. During a search, a resync of any prim. If the new rows are the same, the former ones stay, so that the panel has nothing to do |
+| Properties of the selected prim | A resync of the prim or of an ancestor, and any change of the prim or its properties |
+| Bounds of the stage | A resync of any prim, and a change of a property that can place, hide, pose or shape what draws |
+
+- **A resync** is OpenUSD's word for a possible change of structure. In 26.08, changing a prim's type, kind, active state, instancing, variants or value clips resyncs it, and setting a value or other metadata does not.
+- **Instances:** a change inside a prototype names the prototype, not the instances' prims, so it counts as a change to everything a proxy could show.
+- **When in doubt, it is read again.** For what draws, only material bindings and display colors are known not to matter to the bounds, because plugins can compute an extent from any other property.
+- **Cost:** a change that affects nothing shown no longer depends on the size of the stage. One that changes prims [still does](../performance/baselines.md#2026-12-27-changes-on-the-stage), because the bounds of the whole stage are measured again.
+
+The test [`workbench`](../../tests/workbench/workbench_test.cpp) makes 1,500 rounds of random edits to a stage with instances, variants and materials, and compares what the session kept with reading everything anew.
 
 After a change, selection and expanded rows are kept by path where the prim still exists. A selection that no longer resolves is cleared and reported, not silently moved to another prim.
 
 ## Projecting to the UI
 
-Large stages must not require one UI row per prim. The prim tree and property lists are projected on demand: children are read when a row is expanded, and only rows near the viewport are realized. Each projection records the stage revision it was read from, so outdated results can be recognized and dropped.
+Large stages must not require one UI row per prim. The prim tree and property lists are projected on demand: children are read when a row is expanded, and only rows near the viewport are realized. Each projection records the stage revision at which it was read. It stays valid over later revisions until [a change that can affect it](#implemented-following-stage-changes).
 
 ## Loading
 
@@ -142,4 +161,4 @@ Opening a stage, loading payloads and resolving assets can be slow. Loading shou
 
 - Which operations can run off the main thread, given USD's threading rules and the Hydra render that reads the same stage.
 - Whether one application window should later hold several sessions, and what they share.
-- How USD notices map to view model updates without re-reading whole subtrees.
+- How to measure the bounds after a change of prims without visiting the whole stage. Instancers and skeletons make the bounds of one prim depend on others.

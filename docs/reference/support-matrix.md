@@ -38,7 +38,7 @@ Not exercised: production or large scenes, textures, transparency, the stage's o
 
 ## Stage session and commands
 
-[One stage session](../architecture/stage-session.md#implemented-one-session) and [its commands](../architecture/commands.md#implemented-commands) are Validated by the test `workbench` on 2026-12-27, with the build and OS above and without a window, GPU or Kumihimo. The stages were the fixture and small layers in memory.
+[One stage session](../architecture/stage-session.md#implemented-one-session) and [its commands](../architecture/commands.md#implemented-commands) are Validated by the test `workbench` on 2026-12-27, with the build and OS above and without a window, GPU or Kumihimo. The stages were the fixture and small layers in memory. Keeping what a change cannot affect was checked there against reading everything again, over random edits of prims, properties, variants and instances. Skeletons, point instancers, payloads and layer changes from outside were not part of those edits.
 
 ## Opening and reopening
 

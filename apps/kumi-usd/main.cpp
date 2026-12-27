@@ -1249,6 +1249,17 @@ void interaction_benchmark(const Options& options) {
     measure(
         "change the stage", count, [&] { revision = app.workbench.revision(); }, [&] { value.Set(++next); },
         [&] { return app.workbench.revision() == revision + 1 && rows() == all; });
+    // One that changes a row, and that the stage's bounds depend on.
+    const auto third = stage->GetPrimAtPath(pxr::SdfPath("/Many/Prim000002"));
+    measure(
+        "deactivate a prim", count,
+        [&] {
+            third.SetActive(true);
+            app.settle();
+            revision = app.workbench.revision();
+        },
+        [&] { third.SetActive(false); }, [&] { return app.workbench.revision() == revision + 1 && rows() == all; });
+    third.SetActive(true);
     const Step end_search = [&] {
         press_at(search);
         key(VK_ESCAPE);

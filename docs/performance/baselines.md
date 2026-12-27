@@ -13,6 +13,26 @@ Each entry records:
 - known differences between the compared configurations;
 - where the raw data and the command to reproduce it are kept.
 
+## 2026-12-27: changes on the stage
+
+**In short:** after a change of a value that nothing shown depends on, KumiUSD submits the next frame in about 1 ms, whatever the size of the stage. It took 0.37 s with 100,000 prims when every change read all rows and the bounds again. A change that adds, removes or deactivates prims still takes as long as before.
+
+The same measurement as [below](#2026-12-27-prim-tree-and-properties), with a new step that deactivates a prim, and with Kumihimo 0.11.3. "Before" is the parent commit's `libs` with the new step, measured right after "After" on the same machine. Milliseconds from the change until the frame that shows it is submitted: p50, with p95 and p99 in parentheses, over 30 samples in three runs.
+
+| Step | | 1,000 prims | 10,000 prims | 100,000 prims |
+| --- | --- | --- | --- | --- |
+| Set an attribute on the stage | Before | 4.6 (6.0, 6.1) | 33.2 (35.5, 35.6) | 372.9 (389.7, 392.8) |
+| | After | 0.9 (1.5, 2.0) | 1.1 (1.3, 1.3) | 1.2 (2.5, 2.9) |
+| Deactivate a prim that has a row | Before | 5.4 (6.7, 7.2) | 33.7 (34.7, 39.0) | 381.8 (405.3, 407.1) |
+| | After | 5.5 (6.0, 6.2) | 33.7 (36.4, 36.6) | 379.4 (408.7, 415.1) |
+
+- **What was saved.** At 100,000 prims, 149 ms was before the frame, for the rows and the panel that takes them in, and 223 ms in the frame. Measuring the bounds of the same stage alone, from Python, took 186 to 236 ms, so they account for most of the frame.
+- **What remains.** When prims change, the bounds of the whole stage are measured again, and all rows are read again if one of them can differ. At 100,000 prims this takes 221 and 158 ms. Loading payloads and switching variants change prims, so they will cost this too.
+- The other steps differed by less than their spread.
+- **Not measured:** an attribute that the bounds or the shown properties depend on, stages with geometry, many changes at once, and production stages.
+
+The conditions, the scenes and the checks are those [below](#2026-12-27-prim-tree-and-properties). The samples are in [`2026-12-27-rtx-a5000-stage-changes.json`](../../benchmarks/interaction/results/2026-12-27-rtx-a5000-stage-changes.json) and [`2026-12-27-rtx-a5000-stage-changes-before.json`](../../benchmarks/interaction/results/2026-12-27-rtx-a5000-stage-changes-before.json).
+
 ## 2026-12-27: properties with Kumihimo 0.11.3
 
 **In short:** with Kumihimo 0.11.3 and shared rows in the property list, a new value among 5,001 properties took 5 ms at the median instead of 11 to 12, and scrolling them 3.5 ms instead of 6 to 7.
@@ -67,7 +87,7 @@ A frame without input took 0.7 to 0.9 ms at the median, with the tree collapsed 
 **What the results do and do not show**
 
 - Most of the time passes before the frame, while the command runs and the panels take the new state. The exceptions are opening, where the frame makes a new renderer and took 1.08 s of the 1.30 s at 100,000 prims, and a change on the stage, where it took 0.25 s of the 0.42 s. After a change, that frame also [measures the stage's bounds again](../architecture/stage-session.md#implemented-camera). How its time divides between that and Hydra was not measured.
-- A change on the stage reads every row again, also when it cannot affect the tree, as here. This is the slowest step after opening, and matters once stages are edited or animated from outside.
+- A change on the stage reads every row again, also when it cannot affect the tree, as here. This is the slowest step after opening, and matters once stages are edited or animated from outside. It was [improved since](#2026-12-27-changes-on-the-stage).
 - A new value among 5,001 properties makes Kumihimo take in all rows again, reported as [kumihimo#662](https://github.com/animu-sphere/kumihimo/issues/662). Its share of the 9 to 10 ms before the frame was not separated here. It is fixed in 0.11.3, [measured above](#2026-12-27-properties-with-kumihimo-0113).
 - Searching 100,000 prims without a match took 43 to 130 ms until the panels had their new state in the first run, and 25 to 45 ms in the other two. Why was not examined.
 
