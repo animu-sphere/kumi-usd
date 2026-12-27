@@ -1,13 +1,15 @@
+// Keeps the headers in view.
+style Tree {
+    part header_row { position: sticky  top: 0  z_index: 1  background: #1F1F1F }
+}
+
 // The prim tree, with its search box below as in usdview. libs/ui supplies the names.
 view Prims {
-    input rows: data
-    // The keys of the selected rows, which are prim paths.
-    input selection: list<string>
+    // A table of prims with the ID "prims".
+    input tree: element
     // Of a search; empty without one.
     input summary: string
     binding search: text_edit
-    command prims.select
-    command prims.toggle
     command prims.scroll
     Column {
         id: "prim-panel"
@@ -18,17 +20,7 @@ view Prims {
             id: "prims-area"
             height: 0
             grow: 1
-            TreeView {
-                id: prims
-                label: "Prims"
-                rows: rows
-                selection: selection
-                on select: prims.select
-                on toggle: prims.toggle
-                virtual_rows: true
-                width: 0
-                grow: 1
-            }
+            HostElement { element: tree }
             VerticalScrollbar {
                 id: "prims-scrollbar"
                 label: "Scroll prims"

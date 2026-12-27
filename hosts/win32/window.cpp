@@ -80,7 +80,11 @@ Window::~Window() {
 void Window::poll(bool wait) {
     if (wait) WaitMessage();
     MSG message;
+    const auto among = [&](UINT first, UINT last) { return message.message >= first && message.message <= last; };
     while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
+        if (ignores_user && (among(WM_KEYFIRST, WM_KEYLAST) || among(WM_MOUSEFIRST, WM_MOUSELAST) ||
+                             among(WM_NCMOUSEMOVE, WM_NCXBUTTONDBLCLK)))
+            continue;
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }

@@ -6,12 +6,11 @@ M2 authors only to the session layer and saves nothing. Later milestones are in 
 
 ## Order of work
 
-The [timeline](../architecture/stage-session.md#implemented-timeline) is done, and a change on the stage makes the session [read again only what it can affect](../architecture/stage-session.md#implemented-following-stage-changes). [Loading](../architecture/stage-session.md#implemented-loading), [variants](../architecture/stage-session.md#implemented-variants) and the [inspector](../architecture/stage-session.md#implemented-inspector) with metadata, layer stack and composition are done too. What remains, in this order:
+The [timeline](../architecture/stage-session.md#implemented-timeline) is done, and a change on the stage makes the session [read again only what it can affect](../architecture/stage-session.md#implemented-following-stage-changes). [Loading](../architecture/stage-session.md#implemented-loading), [variants](../architecture/stage-session.md#implemented-variants) and the [inspector](../architecture/stage-session.md#implemented-inspector) with values, metadata, layer stack and composition are done too. What remains, in this order:
 
-1. **Values and prim filters.** Show large array and spline values. Show or hide inactive, prototype, undefined and abstract prims in the tree.
-2. **Picking.** Pick prims, models, instances and prototypes in the view, highlight the selection, and show what is under the pointer. Decide [how picking reads the GPU](backlog.md#open-decisions) first, with its latency measured.
-3. **View.** Look through a scene camera, choose the shading mode, complexity, purposes, lights, bounding boxes and background, and save or copy the image.
-4. **Real scenes.** Choose public production-like scenes for the [workloads](../performance/workloads.md), repeat the usdview comparison on them, and publish the results.
+1. **Picking.** Pick prims, models, instances and prototypes in the view, highlight the selection, and show what is under the pointer. Decide [how picking reads the GPU](backlog.md#open-decisions) first, with its latency measured.
+2. **View.** Look through a scene camera, choose the shading mode, complexity, purposes, lights, bounding boxes and background, and save or copy the image.
+3. **Real scenes.** Choose public production-like scenes for the [workloads](../performance/workloads.md), repeat the usdview comparison on them, and publish the results.
 
 ## Exit criteria
 

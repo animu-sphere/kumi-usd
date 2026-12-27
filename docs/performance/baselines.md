@@ -13,6 +13,32 @@ Each entry records:
 - known differences between the compared configurations;
 - where the raw data and the command to reproduce it are kept.
 
+## 2026-12-27: prim tree with a type column
+
+**In short:** the prim tree became a striped table with the type of each prim. Selecting a prim now takes 10 to 11 ms at the median instead of 5, and expanding a parent of 100,000 prims 0.22 s instead of 0.15 s.
+
+The same measurement as [below](#2026-12-27-prim-tree-and-properties). "Before" is the "After" of the [next entry](#2026-12-27-changes-on-the-stage). Milliseconds from the input until the frame that shows its effect is submitted: p50, with p95 and p99 in parentheses.
+
+| Step | | 1,000 prims | 10,000 prims | 100,000 prims |
+| --- | --- | --- | --- | --- |
+| Expand the parent of all prims | Before | 5.7 (6.1, 6.1) | 15.3 (17.7, 17.8) | 146.0 (159.5, 160.5) |
+| | After | 11.2 (12.7, 12.7) | 22.6 (25.4, 25.4) | 217.5 (223.7, 223.7) |
+| Collapse it | Before | 4.6 (5.4, 6.2) | 5.4 (6.1, 6.4) | 18.3 (19.9, 31.2) |
+| | After | 7.9 (9.3, 9.3) | 9.3 (10.7, 10.7) | 27.3 (30.2, 30.2) |
+| Select a prim | Before | 4.6 (5.3, 6.0) | 4.6 (5.3, 5.4) | 4.9 (5.6, 5.6) |
+| | After | 10.6 (12.2, 12.2) | 10.1 (10.3, 10.3) | 10.7 (10.9, 10.9) |
+| Scroll the tree by one notch | Before | 3.2 (3.9, 4.7) | 3.4 (4.3, 4.5) | 3.3 (4.1, 4.3) |
+| | After | 6.7 (7.7, 7.7) | 6.4 (7.7, 7.7) | 6.7 (8.7, 8.7) |
+| End the search | Before | 6.3 (7.3, 7.5) | 15.2 (18.0, 32.4) | 149.2 (162.5, 165.0) |
+| | After | 9.7 (10.5, 10.5) | 22.4 (27.1, 27.1) | 213.7 (219.8, 219.8) |
+| Deactivate a prim that has a row | Before | 5.5 (6.0, 6.2) | 33.7 (36.4, 36.6) | 379.4 (408.7, 415.1) |
+| | After | 7.9 (8.4, 8.4) | 39.2 (40.9, 40.9) | 454.5 (471.1, 471.1) |
+
+- **"After" has only one run** of 10 samples for each step, "Before" 30 in three runs. The two were not interleaved.
+- **The new layout changed at the same time:** the window is larger, with an inspector and more menus. How much of the difference comes from it, from the second column and from Kumihimo's table was not separated.
+
+The conditions and the checks are otherwise those of the next entry, with the KumiUSD commit that adds this entry and a window of 1280×840. The samples, also of the other steps, are in [`2026-12-27-rtx-a5000-prim-table.json`](../../benchmarks/interaction/results/2026-12-27-rtx-a5000-prim-table.json).
+
 ## 2026-12-27: changes on the stage
 
 **In short:** after a change of a value that nothing shown depends on, KumiUSD submits the next frame in about 1 ms, whatever the size of the stage. It took 0.37 s with 100,000 prims when every change read all rows and the bounds again. A change that adds, removes or deactivates prims still takes as long as before.

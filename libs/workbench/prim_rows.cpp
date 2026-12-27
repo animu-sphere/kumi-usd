@@ -1,4 +1,5 @@
 #include <workbench/prim_rows.hpp>
+#include <workbench/value_text.hpp>
 #pragma warning(push, 0)
 #include <pxr/base/tf/stringUtils.h>
 #include <pxr/usd/usd/prim.h>
@@ -12,40 +13,65 @@ namespace kumiusd::workbench {
 
 namespace {
 
-Usd_PrimFlagsPredicate shown() { return UsdTraverseInstanceProxies(UsdPrimIsDefined && !UsdPrimIsAbstract); }
+Usd_PrimFlagsPredicate predicate(const PrimKinds& kinds) {
+    Usd_PrimFlagsConjunction wanted;
+    if (!kinds.inactive) wanted &= UsdPrimIsActive;
+    if (!kinds.undefined) wanted &= UsdPrimIsDefined;
+    if (!kinds.abstract) wanted &= !UsdPrimIsAbstract;
+    return UsdTraverseInstanceProxies(wanted);
+}
+
+// The prototypes, if they are shown.
+std::vector<UsdPrim> prototypes(const UsdStageRefPtr& stage, const PrimKinds& kinds) {
+    return kinds.prototypes ? stage->GetPrototypes() : std::vector<UsdPrim>{};
+}
 
 bool unloaded(const UsdPrim& prim) { return prim.IsActive() && !prim.IsLoaded() && prim.HasAuthoredPayloads(); }
 
-void browse(const UsdPrim& prim, std::size_t depth, const SdfPathSet& expanded, std::vector<PrimRow>& rows) {
-    const auto children = prim.GetFilteredChildren(shown());
-    const bool branch = !children.empty();
-    const auto path = prim.GetPath();
-    const bool open = branch && expanded.contains(path);
-    rows.push_back({path, depth, prim.IsActive(), branch, open, unloaded(prim)});
-    if (!open) return;
-    for (const auto& child : children) browse(child, depth + 1, expanded, rows);
+PrimRow row_of(const UsdPrim& prim, std::size_t depth) {
+    return {.path = prim.GetPath(),
+            .depth = depth,
+            .type = one_line(prim.GetTypeName().GetString()),
+            .active = prim.IsActive(),
+            .defined = prim.IsDefined(),
+            .abstract = prim.IsAbstract(),
+            .unloaded = unloaded(prim)};
 }
 
-void search(const UsdStageRefPtr& stage, const std::string& text, PrimRows& result) {
-    const auto wanted = TfStringToLowerAscii(text);
+void browse(const UsdPrim& prim, std::size_t depth, const PrimBrowsing& browsing, const Usd_PrimFlagsPredicate& shown,
+            std::vector<PrimRow>& rows) {
+    const auto children = prim.GetFilteredChildren(shown);
+    const auto more = prim.IsPseudoRoot() ? prototypes(prim.GetStage(), browsing.kinds) : std::vector<UsdPrim>{};
+    auto row = row_of(prim, depth);
+    row.branch = !children.empty() || !more.empty();
+    row.expanded = row.branch && browsing.expanded.contains(row.path);
+    rows.push_back(std::move(row));
+    if (!rows.back().expanded) return;
+    for (const auto& child : children) browse(child, depth + 1, browsing, shown, rows);
+    for (const auto& child : more) browse(child, depth + 1, browsing, shown, rows);
+}
+
+void search(const UsdStageRefPtr& stage, const PrimBrowsing& browsing, PrimRows& result) {
+    const auto wanted = TfStringToLowerAscii(browsing.search);
+    const auto shown = predicate(browsing.kinds);
     // The visited prim and its ancestors, and whether each has a row.
     std::vector<std::pair<UsdPrim, bool>> lineage{{stage->GetPseudoRoot(), false}};
-    for (const auto& prim : UsdPrimRange::Stage(stage, shown())) {
-        lineage.resize(prim.GetPath().GetPathElementCount());
-        lineage.emplace_back(prim, false);
-        if (TfStringToLowerAscii(prim.GetName().GetString()).find(wanted) == std::string::npos) continue;
-        if (result.matches == PrimRows::match_limit) {
-            result.complete = false;
-            return;
+    // False once there are too many matches.
+    const auto visit = [&](const UsdPrimRange& prims) {
+        for (const auto& prim : prims) {
+            lineage.resize(prim.GetPath().GetPathElementCount());
+            lineage.emplace_back(prim, false);
+            if (TfStringToLowerAscii(prim.GetName().GetString()).find(wanted) == std::string::npos) continue;
+            if (result.matches == PrimRows::match_limit) return false;
+            ++result.matches;
+            for (std::size_t i = 0; i < lineage.size(); ++i)
+                if (!std::exchange(lineage[i].second, true)) result.rows.push_back(row_of(lineage[i].first, i + 1));
         }
-        ++result.matches;
-        for (std::size_t i = 0; i < lineage.size(); ++i)
-            if (!std::exchange(lineage[i].second, true)) {
-                const auto& found = lineage[i].first;
-                result.rows.push_back(
-                    {.path = found.GetPath(), .depth = i + 1, .active = found.IsActive(), .unloaded = unloaded(found)});
-            }
-    }
+        return true;
+    };
+    result.complete = visit(UsdPrimRange::Stage(stage, shown));
+    for (const auto& prototype : prototypes(stage, browsing.kinds))
+        result.complete = result.complete && visit(UsdPrimRange(prototype, shown));
 }
 
 // Makes branches of the rows that have descendants among them, and drops those below collapsed ones.
@@ -66,13 +92,18 @@ std::vector<PrimRow> fold(std::vector<PrimRow> rows, const SdfPathSet& collapsed
 
 } // namespace
 
+bool shows(const PrimKinds& kinds, const UsdPrim& prim) {
+    if (prim.IsPseudoRoot()) return true;
+    return predicate(kinds)(prim) && (kinds.prototypes || !prim.IsInPrototype());
+}
+
 PrimRows read_prim_rows(const UsdStageRefPtr& stage, const PrimBrowsing& browsing, Revision revision) {
     PrimRows result{.revision = revision, .search = browsing.search};
     if (!stage) return result;
     if (browsing.search.empty()) {
-        browse(stage->GetPseudoRoot(), 1, browsing.expanded, result.rows);
+        browse(stage->GetPseudoRoot(), 1, browsing, predicate(browsing.kinds), result.rows);
     } else {
-        search(stage, browsing.search, result);
+        search(stage, browsing, result);
         result.rows = fold(std::move(result.rows), browsing.collapsed);
     }
     return result;

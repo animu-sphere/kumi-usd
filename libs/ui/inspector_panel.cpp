@@ -1,6 +1,7 @@
 #include <ui/dispatch.hpp>
 #include <ui/inspector_panel.hpp>
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace kumiusd::ui {
@@ -8,12 +9,13 @@ namespace kumiusd::ui {
 namespace authoring = kumihimo::authoring;
 using workbench::CompositionRow;
 using workbench::LayerRow;
+using workbench::ValueRows;
 using workbench::VariantSetRow;
 
 namespace {
 
 constexpr auto variants_id = "variants"; // In the view, as the keys of the tabs and the IDs of their tables.
-constexpr auto metadata_id = "metadata", layers_id = "layers", composition_id = "composition";
+constexpr auto value_id = "value", metadata_id = "metadata", layers_id = "layers", composition_id = "composition";
 // More variant sets than these scroll, so that they leave room for the table.
 constexpr std::size_t shown_sets = 2;
 constexpr float set_height = 32, set_gap = 4;
@@ -64,11 +66,55 @@ const char* describe_opinion(const CompositionRow& row) {
     return !row.has_opinion ? "no" : row.contributes ? "yes" : "yes, unused";
 }
 
+std::string count(std::size_t number, const char* one) {
+    return std::to_string(number) + " " + one + (number == 1 ? "" : "s");
+}
+
+// What kind of value it is, or why there is none.
+std::string summarize(const ValueRows& value) {
+    switch (value.kind) {
+        case ValueRows::Kind::none:
+            return "No property selected";
+        case ValueRows::Kind::targets:
+            return value.object.GetName() + ": " + count(value.size, "target");
+        case ValueRows::Kind::spline:
+            return value.object.GetName() + ": " + value.type + " spline, " + count(value.size, "knot") + ", " +
+                   value.extrapolation;
+        default:
+            break;
+    }
+    const auto start = value.object.GetName() + ": " + value.type;
+    if (value.state == workbench::PropertyRow::State::blocked) return start + " (blocked)";
+    if (value.state == workbench::PropertyRow::State::none) return start + " (no value)";
+    return value.kind == ValueRows::Kind::array ? start + ", " + count(value.size, "element") : start;
+}
+
+// What the rows leave out. Empty for nothing.
+std::string describe_missing(const ValueRows& value) {
+    if (value.complete) return {};
+    const auto first = "The first " + std::to_string(ValueRows::row_limit) + " ";
+    switch (value.kind) {
+        case ValueRows::Kind::array:
+            return first + "of " + count(value.chosen, "element") + ". Choose others by a slice.";
+        case ValueRows::Kind::single:
+            return first + "lines";
+        default:
+            return first + "of " + std::to_string(value.chosen);
+    }
+}
+
 } // namespace
 
 InspectorPanel::InspectorPanel(authoring::Runtime& runtime, authoring::LoadedView view, Submit submit)
     : runtime_(runtime), view_(std::move(view)), submit_(std::move(submit)),
       section_(runtime.state("inspector_section", std::string(metadata_id))),
+      slice_text_(runtime.state("value_slice", take(runtime.text_edit_state("")))),
+      value_summary_(runtime.state("value-summary", std::string())),
+      value_note_(runtime.state("value-note", std::string())),
+      value_label_(runtime.state("value-label", std::string("Value"))), has_slice_(runtime.state("has-slice", false)),
+      has_curve_(runtime.state("has-curve", false)), value_index_(runtime.state("value-index", false)),
+      value_knots_(runtime.state("value-knots", false)), curve_(runtime.state("curve", Curve{})),
+      curve_time_(runtime.state("curve-time", 0)), value_items_(runtime.state("value-items", no_rows())),
       metadata_items_(runtime.state("metadata-items", no_rows())),
       layer_items_(runtime.state("layer-items", no_rows())),
       composition_items_(runtime.state("composition-items", no_rows())),
@@ -88,15 +134,29 @@ InspectorPanel::InspectorPanel(authoring::Runtime& runtime, authoring::LoadedVie
             if (change.control() == control(set)) change.set(open_, open_.read() == set.name ? "" : set.name);
     });
     command("variants.choose", "Select variant", [this](authoring::Change& change) { choose(change); });
+    (void)runtime.on_accept(slice_text_, [this](const kumihimo::TextEditState& edited) {
+        const auto slice = workbench::parse_slice(edited.text);
+        if (slice && *slice != slice_ && has_slice_.read()) submit_(workbench::SliceValue{*slice});
+    });
     using Rows = authoring::Value<authoring::SharedRows<authoring::TableRow>>;
     view_.bind("section", section_)
+        .bind("slice", slice_text_)
+        .bind("has_slice", has_slice_)
+        .bind("has_curve", has_curve_)
+        .bind("value_index", value_index_)
+        .bind("value_knots", value_knots_)
         .bind("has_variants", has_variants_)
         .bind("variants_scroll", variants_scroll_)
         .bind("layers_offset", layers_offset_)
         .bind("layers_opinion", layers_opinion_);
-    view_.value("opinion", opinion_);
+    view_.value("opinion", opinion_)
+        .value("value_summary", value_summary_)
+        .value("value_note", value_note_)
+        .value("value_label", value_label_);
+    view_.element("curve", [this] { return compose_curve(); });
     view_.element("variants", [this] { return compose_variants(); });
-    view_.data("metadata", Rows(metadata_items_))
+    view_.data("value", Rows(value_items_))
+        .data("metadata", Rows(metadata_items_))
         .data("layers", Rows(layer_items_))
         .data("composition", Rows(composition_items_));
     // The runtime supplies these to the view it mounts, but not to one placed in it.
@@ -155,9 +215,77 @@ void InspectorPanel::scroll_to_top(const char* id, authoring::Change& change) {
 
 bool InspectorPanel::show(const workbench::Workbench& workbench) {
     const auto section = section_.read();
+    if (section == value_id) return show_value(workbench);
     if (section == layers_id) return show_layers(workbench);
     if (section == composition_id) return show_composition(workbench);
     return show_metadata(workbench);
+}
+
+// The curve of a spline, with a mark at the current time.
+authoring::Element InspectorPanel::compose_curve() const {
+    const auto& curve = curve_.read();
+    // Fitted to the values, which the plot's own range is not.
+    std::optional<authoring::PlotRange> range;
+    for (const auto& value : curve.values)
+        if (value)
+            range = range ? authoring::PlotRange{std::min(range->minimum, *value), std::max(range->maximum, *value)}
+                          : authoring::PlotRange{*value, *value};
+    if (range && !(range->minimum < range->maximum)) {
+        const auto margin = std::max(1., std::abs(range->minimum) * 0.01);
+        range = authoring::PlotRange{range->minimum - margin, range->maximum + margin};
+    }
+    authoring::LinePlotProps props{.node = {.id = "curve", .classes = {take(view_.style_class("Curve"))}},
+                                   .width = 480,
+                                   .height = 80,
+                                   .range = range};
+    if (curve_time_.read() > 0) props.selected = std::uint64_t(curve_time_.read());
+    const auto time = [](double value) { return workbench::describe(pxr::VtValue(value)); };
+    return authoring::LinePlot("Time " + time(curve.start) + " to " + time(curve.end),
+                               {{.key = "value", .label = "Value", .values = curve.values}}, std::move(props));
+}
+
+bool InspectorPanel::show_value(const workbench::Workbench& workbench) {
+    const auto value = workbench.value_rows();
+    // The sample nearest to the current time, if the curve covers it.
+    int sample = 0;
+    if (!value->curve.empty() && workbench.time() >= value->curve_start && workbench.time() <= value->curve_end)
+        sample = 1 + int(std::lround((workbench.time() - value->curve_start) / (value->curve_end - value->curve_start) *
+                                     double(value->curve.size() - 1)));
+    if (value == value_ && sample == curve_time_.read()) return false;
+    const bool changed = value != value_;
+    const bool other = !value_ || value->object != value_->object;
+    const bool sliced = workbench.value_slice() != slice_;
+    slice_ = workbench.value_slice(); // Before the update, which must not take it for a person's.
+    take(runtime_.update([&](authoring::Change& change) {
+        change.set(curve_time_, sample);
+        if (!changed) return;
+        const bool spline = value->kind == ValueRows::Kind::spline;
+        const bool index = value->kind == ValueRows::Kind::array || value->kind == ValueRows::Kind::targets;
+        if (!value_ || value->rows != value_->rows || value->knots != value_->knots || value->kind != value_->kind)
+            change.set(value_items_, spline ? items(value->knots,
+                                                    [](const workbench::KnotRow& row) {
+                                                        return std::vector{row.time, row.value, row.interpolation,
+                                                                           row.before, row.after};
+                                                    })
+                                            : items(value->rows, [&](const workbench::ValueRow& row) {
+                                                  return index ? std::vector{row.index, row.value}
+                                                               : std::vector{row.value};
+                                              }));
+        change.set(value_index_, index);
+        change.set(value_knots_, spline);
+        change.set(value_label_, std::string(value->kind == ValueRows::Kind::targets ? "Target" : "Value"));
+        change.set(value_summary_, summarize(*value));
+        change.set(value_note_, describe_missing(*value));
+        change.set(has_slice_, value->kind == ValueRows::Kind::array);
+        change.set(has_curve_, !value->curve.empty());
+        change.set(curve_, Curve{value->curve, value->curve_start, value->curve_end});
+        // What a person types stays as it is while it says the same.
+        if (other || (sliced && workbench::parse_slice(slice_text_.read().text) != slice_))
+            change.set(slice_text_, take(runtime_.text_edit_state(workbench::describe(slice_))));
+        if (other || sliced) scroll_to_top(value_id, change);
+    }));
+    value_ = value;
+    return true;
 }
 
 bool InspectorPanel::show_metadata(const workbench::Workbench& workbench) {

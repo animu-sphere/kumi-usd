@@ -80,8 +80,10 @@ Result Workbench::run(const OpenStage& command) {
         return not_opened(command.path, std::move(diagnostics));
     }
     const auto start = opened->stage()->GetStartTimeCode();
+    const auto kinds = session_.browsing.kinds; // How a person looks at any stage.
     session_ = {
         .opened = std::move(opened), .first_camera = command.camera, .scene_camera = command.camera, .time = start};
+    session_.browsing.kinds = kinds;
     ++revision_;
     prim_rows_.reset(); // Even if the other stage has the same ones.
     drop_selected();
@@ -160,11 +162,7 @@ Result Workbench::run(const SelectPrims& command) {
         if (std::find(selection.begin(), selection.end(), path) == selection.end()) selection.push_back(path);
     }
     if (selection != session_.selection) drop_selected();
-    if (!session_.property.empty()) {
-        session_.property.clear();
-        metadata_rows_.reset();
-        layer_rows_.reset();
-    }
+    if (!session_.property.empty()) select_property({});
     session_.selection = std::move(selection);
     bool revealed = false;
     for (const auto& path : session_.selection)
@@ -185,9 +183,37 @@ Result Workbench::run(const SelectProperty& command) {
             !stage()->GetPrimAtPath(path).HasProperty(TfToken(command.name)))
             return refused("<" + path.GetString() + "> has no property \"" + command.name + "\"");
     }
-    session_.property = command.name;
+    select_property(command.name);
+    return succeeded();
+}
+
+void Workbench::select_property(std::string name) {
+    session_.property = std::move(name);
+    session_.slice = {};
+    value_rows_.reset();
     metadata_rows_.reset();
     layer_rows_.reset();
+}
+
+Result Workbench::run(const SliceValue& command) {
+    if (session_.property.empty()) return refused("No property is selected, so there is no value to slice");
+    if (command.slice.step == 0) return refused("The step of a slice must not be zero");
+    if (command.slice == session_.slice) return succeeded();
+    session_.slice = command.slice;
+    value_rows_.reset();
+    return succeeded();
+}
+
+Result Workbench::run(const ShowPrimKinds& command) {
+    auto& browsing = session_.browsing;
+    if (command.kinds == browsing.kinds) return succeeded();
+    browsing.kinds = command.kinds;
+    prim_rows_outdated_ = true;
+    const auto hidden = std::erase_if(
+        session_.selection, [&](const SdfPath& path) { return !shows(command.kinds, stage()->GetPrimAtPath(path)); });
+    if (hidden == 0) return succeeded();
+    select_property({});
+    drop_selected();
     return succeeded();
 }
 
@@ -316,8 +342,10 @@ void Workbench::drop_outdated(const usd::StageChanges& changes) {
             prim_rows_outdated_ |= path.IsAbsoluteRootPath() || path.IsRootPrimPath() || shared(path);
             parents.insert(path.GetParentPath());
         }
+        // Any instance can bring a prototype or take it along.
         prim_rows_outdated_ =
-            prim_rows_outdated_ || !session_.browsing.search.empty() || !prim_rows_ ||
+            prim_rows_outdated_ || session_.browsing.kinds.prototypes || !session_.browsing.search.empty() ||
+            !prim_rows_ ||
             std::ranges::any_of(prim_rows_->rows, [&](const PrimRow& row) { return parents.contains(row.path); });
     }
 
@@ -336,8 +364,11 @@ void Workbench::drop_outdated(const usd::StageChanges& changes) {
             diagnostics_.push_back(
                 {Diagnostic::Severity::warning, "<" + prim.GetString() + "." + session_.property +
                                                     "> is no longer selected, because it no longer exists"});
-            session_.property.clear();
+            select_property({});
         }
+        // The curve of a spline covers the stage's time range.
+        if (std::ranges::any_of(changes.changed, [](const SdfPath& path) { return path.IsAbsoluteRootPath(); }))
+            value_rows_.reset();
     }
 
     if (stage_bounds_) {
@@ -367,11 +398,12 @@ void Workbench::forget_missing() {
     });
     if (selected == 0) return;
     drop_selected(); // Another number of selected prims can remain.
-    session_.property.clear();
+    select_property({});
 }
 
 void Workbench::drop_selected() {
     property_rows_.reset();
+    value_rows_.reset();
     metadata_rows_.reset();
     layer_rows_.reset();
     composition_rows_.reset();
@@ -434,6 +466,13 @@ SdfPath Workbench::inspected() const {
     if (session_.selection.size() != 1) return {};
     const auto& prim = session_.selection.front();
     return session_.property.empty() ? prim : prim.AppendProperty(TfToken(session_.property));
+}
+
+std::shared_ptr<const ValueRows> Workbench::value_rows() const {
+    if (!value_rows_ || (value_rows_->animated && value_rows_->time != session_.time))
+        value_rows_ = std::make_shared<const ValueRows>(read_value_rows(
+            stage(), session_.property.empty() ? SdfPath() : inspected(), session_.slice, session_.time, revision_));
+    return value_rows_;
 }
 
 std::shared_ptr<const MetadataRows> Workbench::metadata_rows() const {

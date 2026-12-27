@@ -8,10 +8,30 @@ style Sections {
     part panel { height: 0  grow: 1 }
 }
 
+// The table below has what the legend and the summary would say.
+style Curve {
+    part legend { display: none }
+    part summary { display: none }
+}
+
 // What the selected prim or property is and how it came to be, as in usdview. libs/ui supplies the names. The rows have
 // their cells in the order of the columns here.
 view Inspector {
     binding section: string
+    // The value of the selected property: elements, targets, lines or knots.
+    input value: data
+    // What the value is, and what the rows leave out of it.
+    input value_summary: string
+    input value_note: string
+    input value_label: string
+    input value_index: bool
+    input value_knots: bool
+    // Which elements of an array to list.
+    binding slice: text_edit
+    input has_slice: bool
+    // Of a spline.
+    input curve: element
+    input has_curve: bool
     input metadata: data
     // A box to choose from for each variant set.
     input variants: element
@@ -37,6 +57,53 @@ view Inspector {
             style: Sections
             selected: bind(section)
             grow: 1
+            Tab {
+                key: value
+                label: "Value"
+                Text { id: "value-summary"  text: value_summary }
+                if has_slice {
+                    SearchBox { id: "value-slice"  label: "Slice"  value: bind(slice)  placeholder: "Slice, such as 0:100 or ::-1" }
+                }
+                if value_note != "" {
+                    Text { id: "value-note"  text: value_note }
+                }
+                if has_curve {
+                    HostElement { element: curve }
+                }
+                Row {
+                    id: "value-area"
+                    height: 0
+                    grow: 1
+                    Table {
+                        id: value
+                        label: "Value"
+                        style: Rows
+                        rows: value
+                        virtual_rows: true
+                        striped: true
+                        width: 0
+                        grow: 1
+                        if value_index {
+                            TableColumn { key: index  label: "Index"  width: 1fr }
+                        }
+                        if value_knots {
+                            TableColumn { key: time  label: "Time"  width: 2fr }
+                        }
+                        TableColumn { key: value  label: value_label  width: 4fr }
+                        if value_knots {
+                            TableColumn { key: interpolation  label: "Interpolation"  width: 3fr }
+                            TableColumn { key: before  label: "Tangent Before"  width: 4fr }
+                            TableColumn { key: after  label: "Tangent After"  width: 4fr }
+                        }
+                    }
+                    VerticalScrollbar {
+                        id: "value-scrollbar"
+                        label: "Scroll value"
+                        target: value
+                        on activate: inspector.scroll
+                    }
+                }
+            }
             Tab {
                 key: metadata
                 label: "Meta Data"
