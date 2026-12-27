@@ -70,13 +70,30 @@ The rules for agents are in [automation](automation.md#permissions).
 
 Each is a type with its own arguments, and a request holds one of them. A request can name the revision it is based on, and is refused if the stage has changed since, even when that change is not settled yet. With [one session at a time](stage-session.md#implemented-one-session), a request does not name its session.
 
-The command line's stage and camera, the file dialog, the UI's toolbar, the [prim tree](stage-session.md#implemented-prim-tree) and the [mouse in the viewport](stage-session.md#implemented-camera) go through these commands. The command line's renderer does not yet.
+The command line's stage and camera, the file dialog, the menus, the Play button and their [shortcuts](#menus-and-shortcuts), the [prim tree](stage-session.md#implemented-prim-tree) and the [mouse in the viewport](stage-session.md#implemented-camera) go through these commands. The command line's renderer does not yet.
 
 Not implemented: the source of a request, permissions and approval, cancellation, and the read, edit and save kinds. They come with their first use.
 
+### Menus and shortcuts
+
+The window is laid out as usdview's, which has no toolbar: a menu bar for the window, one over the viewport, and the Play button below. Menus and items are named and placed as in usdview, and only those that work are there.
+
+| Menu or button | Key | Command |
+| --- | --- | --- |
+| File > Open | Ctrl+O | `stage.open`, after the file dialog |
+| File > Reopen Stage | Ctrl+Shift+R | `stage.reopen` |
+| File > Quit | Ctrl+Q | None; closes the window |
+| Camera > Frame Selected | F | `camera.frame` |
+| Camera > Reset View | | `camera.reset` |
+| Play, or Stop while the stage plays | Space | `playback.set` |
+
+F10 enters the window's menu bar. Unlike in usdview, Space belongs to a control that has the focus, such as a row of the prim tree, and only otherwise plays or stops. usdview's frame slider and frame field are not implemented.
+
+The native tests choose every item with the mouse and press these keys, except F, which the test `ui` covers, and Ctrl+Q, which no test presses.
+
 ## Relation to Kumihimo commands
 
-Kumihimo has its own [commands](https://github.com/animu-sphere/kumihimo/blob/main/docs/architecture/commands.md) that connect controls, shortcuts, menus and semantic actions to handlers. Kumihimo handlers translate them into KumiUSD commands, in `libs/ui` for panels and in `apps/kumi-usd` for the toolbar, whose view binds a state that follows the workbench. KumiUSD commands do not depend on Kumihimo, so they also run without a UI.
+Kumihimo has its own [commands](https://github.com/animu-sphere/kumihimo/blob/main/docs/architecture/commands.md) that connect controls, shortcuts, menus and semantic actions to handlers. Kumihimo handlers translate them into KumiUSD commands, in `libs/ui` for panels and in `apps/kumi-usd` for the menus and the Play button, whose label follows the workbench. KumiUSD commands do not depend on Kumihimo, so they also run without a UI.
 
 ## Open questions
 

@@ -9,14 +9,21 @@ view Window {
     input path: string
     input cpu: string
     input gpu: string
-    // Follows the workbench. The application turns a change by the user into a command.
-    binding playing: bool
+    // What the button does next: "Play" or "Stop".
+    input play_label: string
     // What went wrong last; empty if nothing did.
     input message: string
     command stage.open
     command stage.reopen
     command camera.frame
     command camera.reset
+    command playback.toggle
+    command app.quit
+    // The menus are laid out and named as in usdview. The key of each bar's open menu; empty while all are closed.
+    input open_menu: string
+    input open_view_menu: string
+    command menu.file
+    command menu.camera
     binding prims_width: float
     binding prims_height: float
     // Text takes this color unless a panel gives it another. What is around the scene and the caption over it leave the
@@ -26,37 +33,18 @@ view Window {
         background: #1F1F1F
         color: #D9DEE6
         pointer_through: true
-        Toolbar {
-            id: toolbar
-            label: "Stage tools"
-            padding: 8
-            gap: 16
-            Text { id: title  text: "KumiUSD" }
-            Button {
-                id: "open-stage"
-                label: "Open..."
-                on activate: stage.open
-            }
-            Button {
-                id: "reopen-stage"
-                label: "Reopen"
-                on activate: stage.reopen
-            }
-            Checkbox {
-                id: animate
-                label: "Animate"
-                checked: bind(playing)
-                padding: 4 8
-            }
-            Button {
-                id: "frame-selection"
-                label: "Frame selection"
-                on activate: camera.frame
-            }
-            Button {
-                id: "reset-view"
-                label: "Reset view"
-                on activate: camera.reset
+        MenuBar {
+            // F10 enters the bar whose ID sorts last, until kumihimo#659 is fixed.
+            id: "window-menus"
+            label: "Application menu"
+            open: open_menu
+            MenuBarMenu {
+                key: file
+                label: "File"
+                on activate: menu.file
+                MenuItem { key: open  label: "Open"  on activate: stage.open }
+                MenuItem { key: reopen  label: "Reopen Stage"  on activate: stage.reopen }
+                MenuItem { key: quit  label: "Quit"  on activate: app.quit }
             }
         }
         HorizontalSplitPane {
@@ -79,20 +67,50 @@ view Window {
                 HostElement { element: prims }
                 HostElement { element: properties }
             }
-            ExternalTextureView {
-                id: viewport
-                label: "Viewport"
-                texture: "viewport"
+            Column {
+                id: view
                 pointer_through: true
-                Text {
-                    id: caption
-                    text: caption
-                    margin: 8
-                    color: #FFFFFF
-                    pointer_through: true
-                    stack_horizontal: start
-                    stack_vertical: start
+                width: 0
+                grow: 1
+                MenuBar {
+                    id: "view-menus"
+                    label: "Viewport menu"
+                    open: open_view_menu
+                    MenuBarMenu {
+                        key: camera
+                        label: "Camera"
+                        on activate: menu.camera
+                        MenuItem { key: frame  label: "Frame Selected"  on activate: camera.frame }
+                        MenuItem { key: reset  label: "Reset View"  on activate: camera.reset }
+                    }
                 }
+                ExternalTextureView {
+                    id: viewport
+                    label: "Viewport"
+                    texture: "viewport"
+                    height: 0
+                    grow: 1
+                    pointer_through: true
+                    Text {
+                        id: caption
+                        text: caption
+                        margin: 8
+                        color: #FFFFFF
+                        pointer_through: true
+                        stack_horizontal: start
+                        stack_vertical: start
+                    }
+                }
+            }
+        }
+        Row {
+            id: playback
+            padding: 4 8
+            justify: center
+            Button {
+                id: play
+                label: play_label
+                on activate: playback.toggle
             }
         }
         Column {

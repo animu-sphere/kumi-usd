@@ -133,10 +133,9 @@ public:
                                                   .text = &fonts,
                                                   .theme = &theme,
                                                   .composes_from_state = true});
-        playing = runtime->state("playing", workbench.playing());
-        (void)runtime->on_accept(*playing, [this](bool value) {
-            if (value != workbench.playing()) requested.push_back(workbench::SetPlaying{value});
-        });
+        play_label = runtime->state("play-label", std::string(play_text()));
+        open_menu = runtime->state("open-menu", std::string());
+        open_view_menu = runtime->state("open-view-menu", std::string());
         caption = runtime->state("caption", std::string());
         message = runtime->state("message", std::string());
         status.emplace(Status{runtime->state("status-path", std::string("Path: not measured yet")),
@@ -148,19 +147,36 @@ public:
         camera_input.emplace(*runtime, "viewport",
                              [this](workbench::Command command) { requested.push_back(std::move(command)); });
         auto view = load_view("window.kumihimo");
-        view.bind("playing", *playing).bind("prims_width", runtime->state("prims_width", 360.f));
+        view.bind("prims_width", runtime->state("prims_width", 360.f));
         view.bind("prims_height", runtime->state("prims_height", 300.f));
-        const auto button = [&](const char* id, const char* label, workbench::Command command) {
-            view.command(id, take(runtime->command(authoring::Command(id, label).run(
-                                 [this, command](authoring::Change&) { requested.push_back(command); }))));
+        const auto command = [&](const char* id, const char* label, std::function<void(authoring::Change&)> run) {
+            view.command(id, take(runtime->command(authoring::Command(id, label).run(std::move(run)))));
         };
-        view.command(
-            "stage.open",
-            take(runtime->command(
-                authoring::Command("stage.open", "Open stage").run([this](authoring::Change&) { choosing = true; }))));
-        button("stage.reopen", "Reopen stage", workbench::ReopenStage{});
-        button("camera.frame", "Frame selection", workbench::FrameSelection{});
-        button("camera.reset", "Reset view", workbench::ResetCamera{});
+        // Those in the menus, whose shortcuts request them too. Each closes the menu it was chosen from.
+        const auto item = [&](const char* id, const char* label, std::function<void()> run) {
+            command(id, label, [this, run = std::move(run)](authoring::Change& change) {
+                change.set(*open_menu, std::string());
+                change.set(*open_view_menu, std::string());
+                run();
+            });
+        };
+        item("stage.open", "Open", [this] { choosing = true; });
+        item("stage.reopen", "Reopen Stage", [this] { requested.push_back(workbench::ReopenStage{}); });
+        item("app.quit", "Quit", [this] { window.close(); });
+        item("camera.frame", "Frame Selected", [this] { requested.push_back(workbench::FrameSelection{}); });
+        item("camera.reset", "Reset View", [this] { requested.push_back(workbench::ResetCamera{}); });
+        command("playback.toggle", "Play or stop",
+                [this](authoring::Change&) { requested.push_back(workbench::SetPlaying{!workbench.playing()}); });
+        // Opens the menu, or closes it while it is open.
+        const auto menu = [&](const char* id, const char* label, const char* key, Text& open, Text& other) {
+            command(id, label, [&open, &other, key](authoring::Change& change) {
+                change.set(*open, open->read() == key ? std::string() : std::string(key));
+                change.set(*other, std::string());
+            });
+        };
+        menu("menu.file", "File menu", "file", open_menu, open_view_menu);
+        menu("menu.camera", "Camera menu", "camera", open_view_menu, open_menu);
+        view.value("open_menu", *open_menu).value("open_view_menu", *open_view_menu).value("play_label", *play_label);
         view.value("caption", *caption).value("message", *message);
         view.value("path", (*status)[0]).value("cpu", (*status)[1]).value("gpu", (*status)[2]);
         view.element("prims", [this] { return prims->compose(); });
@@ -176,12 +192,16 @@ public:
         for (const auto& event : window.take_input()) {
             const auto update = ui::dispatch(*runtime, event);
             camera_input->handle(event, update, workbench);
+            if (const auto* key = std::get_if<kumihimo::KeyDown>(&event.data))
+                if (const auto* command = shortcut(*key, update))
+                    changed |= take(runtime->invoke(command, {}, kumihimo::CommandSource::keyboard)).replaced;
             changed |= update.replaced;
             for (const auto& problem : update.diagnostics) std::cerr << problem.message << '\n';
             execute_requested(); // Before the next event, which may depend on the new state.
         }
         if (std::exchange(choosing, false)) {
             blocked = true;
+            frame(); // Without the menu, because nothing else presents while the dialog is open.
             if (const auto path = choose_stage()) {
                 const auto name = path->u8string();
                 requested.push_back(workbench::OpenStage{std::string(name.begin(), name.end())});
@@ -189,6 +209,22 @@ public:
             }
         }
     }
+
+    // The command that a key requests, as in usdview, or null. The menus cannot show these keys yet: kumihimo#660.
+    static const char* shortcut(const kumihimo::KeyDown& key, const authoring::RuntimeUpdate& update) {
+        using kumihimo::Key;
+        if (key.repeat || update.consumed) return nullptr;
+        constexpr kumihimo::Modifiers control{.control = true}, both{.shift = true, .control = true};
+        if (key.modifiers == control && key.key == Key::o) return "stage.open";
+        if (key.modifiers == control && key.key == Key::q) return "app.quit";
+        if (key.modifiers == both && key.key == Key::r) return "stage.reopen";
+        // A focused control takes Space for itself.
+        if (key.modifiers == kumihimo::Modifiers{} && key.key == Key::space && !update.claimed)
+            return "playback.toggle";
+        return nullptr;
+    }
+
+    const char* play_text() const { return workbench.playing() ? "Stop" : "Play"; }
 
     // Lets the user choose a stage, starting beside the current one.
     std::optional<std::filesystem::path> ask_for_stage() const {
@@ -222,8 +258,9 @@ public:
             if (opens) show_title();
             changed = true;
         }
-        if (playing->read() != workbench.playing())
-            take(runtime->update([&](authoring::Change& change) { change.set(*playing, workbench.playing()); }));
+        if (play_label->read() != play_text())
+            take(
+                runtime->update([&](authoring::Change& change) { change.set(*play_label, std::string(play_text())); }));
         changed |= prims->show(workbench);
         if (any) show_properties();
     }
@@ -331,7 +368,9 @@ public:
     win32::Presenter presenter;
     kumihimo::Theme theme = kumihimo::dark_theme();
     std::optional<authoring::Runtime> runtime;
-    std::optional<kumihimo::Signal<bool>> playing; // Shows the workbench's.
+    using Text = std::optional<kumihimo::Signal<std::string>>;
+    Text play_label;                // Follows the workbench.
+    Text open_menu, open_view_menu; // The key of each menu bar's open menu; empty while all are closed.
     std::optional<ui::PrimPanel> prims;
     std::optional<ui::PropertyPanel> properties;
     std::optional<ui::CameraInput> camera_input;
@@ -340,8 +379,8 @@ public:
     std::function<std::optional<std::filesystem::path>()> choose_stage = [this] { return ask_for_stage(); };
     bool choosing = false; // The user asked to open a stage.
     bool blocked = false;  // Something held up the main loop since the last frame.
-    std::optional<kumihimo::Signal<std::string>> caption;
-    std::optional<kumihimo::Signal<std::string>> message; // What went wrong last.
+    Text caption;
+    Text message; // What went wrong last.
     std::optional<Status> status;
     FrameReport report; // Of the frames since the status was last shown.
     std::array<std::optional<FrameReport::Render>, win32::Presenter::frames_in_flight> renders; // Each slot's last.
@@ -553,13 +592,67 @@ void click(Application& app, std::string_view id) {
     SendMessageW(app.window.handle(), WM_LBUTTONUP, 0, MAKELPARAM(x, y));
 }
 
-// The checkbox requests a command, and shows what became of it.
+// Chooses an item of a menu bar with the mouse.
+void choose(Application& app, const std::string& menu, const std::string& item) {
+    click(app, menu);
+    app.dispatch_input();
+    expect(app.frame(), "an open menu presents");
+    click(app, menu + "-menu-item-" + item);
+    app.dispatch_input();
+    expect(app.open_menu->read().empty() && app.open_view_menu->read().empty(), "a chosen item closes its menu");
+}
+
+// Presses a key while others are held.
+void press(Application& app, WPARAM code, std::initializer_list<int> held) {
+    std::array<BYTE, 256> keys{};
+    for (const int key : held) keys[key] = 0x80;
+    SetKeyboardState(keys.data());
+    SendMessageW(app.window.handle(), code == VK_F10 ? WM_SYSKEYDOWN : WM_KEYDOWN, code, 1);
+    SetKeyboardState(std::array<BYTE, 256>{}.data());
+    app.dispatch_input();
+}
+
+// The keyboard opens a menu, moves in it and closes it.
+void check_menus(Application& app) {
+    press(app, VK_F10, {});
+    press(app, VK_DOWN, {});
+    expect(app.open_menu->read() == "file", "F10 and the down arrow open the first menu");
+    press(app, VK_DOWN, {});
+    expect(app.runtime->focused() == "window-menus-file-menu-item-reopen", "the arrows move in a menu");
+    press(app, VK_ESCAPE, {});
+    expect(app.open_menu->read().empty(), "Escape closes a menu");
+    press(app, VK_ESCAPE, {});
+    click(app, "window-menus-file");
+    app.dispatch_input();
+    // A press outside a menu's own bar only closes it, also on the other bar.
+    for (const char* open : {"", "camera"}) {
+        click(app, "view-menus-camera");
+        app.dispatch_input();
+        expect(app.open_menu->read().empty() && app.open_view_menu->read() == open, "one menu is open at a time");
+    }
+    const auto camera = app.workbench.scene_camera();
+    click(app, "viewport");
+    app.dispatch_input();
+    expect(app.open_view_menu->read().empty() && app.workbench.scene_camera() == camera, "a press closes a menu");
+}
+
+// The button requests a command, and says what it does next.
 void check_playing(Application& app) {
+    expect(!app.runtime->focused(), "nothing has the focus at first");
+    for (const bool playing : {false, true}) {
+        press(app, VK_SPACE, {});
+        expect(app.workbench.playing() == playing, "Space toggles playback without a focused control");
+    }
     // The last two clicks arrive together, and cancel each other out.
     for (const auto& [clicks, playing] : {std::pair{1, false}, {1, true}, {2, true}}) {
-        for (int i = 0; i < clicks; ++i) click(app, "animate");
+        for (int i = 0; i < clicks; ++i) click(app, "play");
         app.dispatch_input();
-        expect(app.workbench.playing() == playing && app.playing->read() == playing, "the checkbox toggles playback");
+        expect(app.workbench.playing() == playing && app.play_label->read() == (playing ? "Stop" : "Play"),
+               "the button toggles playback");
+    }
+    for (const bool playing : {false, true}) {
+        press(app, VK_SPACE, {}); // The button has the focus, and takes it once.
+        expect(app.workbench.playing() == playing, "Space toggles playback");
     }
 }
 
@@ -686,13 +779,11 @@ void check_camera(Application& app) {
     alt(false);
     app.dispatch_input();
     expect(app.workbench.view_height(1) > height, "a drag zooms out, until the mouse is lost");
-    click(app, "reset-view");
-    app.dispatch_input();
-    expect(app.workbench.scene_camera() == prim, "a button resets the view");
+    choose(app, "view-menus-camera", "reset");
+    expect(app.workbench.scene_camera() == prim, "a menu resets the view");
     check_frame(app, {1280, 720});
-    click(app, "frame-selection");
-    app.dispatch_input();
-    expect(app.workbench.scene_camera().IsEmpty() && app.workbench.view_height(1) > 6, "a button frames the stage");
+    choose(app, "view-menus-camera", "frame");
+    expect(app.workbench.scene_camera().IsEmpty() && app.workbench.view_height(1) > 6, "a menu frames the stage");
     require(app.workbench, workbench::ResetCamera{});
 }
 
@@ -713,7 +804,7 @@ void check_stage_change(Application& app) {
     app.settle();
 }
 
-// The buttons open another stage and read it again from disk, with a new renderer, while frames are in flight.
+// The File menu opens another stage and reads it again from disk, with a new renderer, while frames are in flight.
 void check_opening(Application& app, const Options& options) {
     // The fixture without its ground, and then with it.
     const auto directory =
@@ -727,22 +818,29 @@ void check_opening(Application& app, const Options& options) {
     const auto write = [&](const std::string& text) { std::ofstream(path, std::ios::binary) << text; };
     write(part);
 
-    const auto press = [&](const char* button) {
-        click(app, button);
-        app.dispatch_input();
+    const auto presents = [&] {
         app.settle();
-        expect(app.frame(), "a frame presents after a button");
+        expect(app.frame(), "a frame presents after a menu's command");
+    };
+    const auto open = [&] {
+        choose(app, "window-menus-file", "open");
+        presents();
+    };
+    const auto reopen = [&] {
+        choose(app, "window-menus-file", "reopen");
+        presents();
     };
     const auto original = app.workbench.stage();
     const auto choose = std::exchange(app.choose_stage, [] { return std::nullopt; });
-    press("open-stage");
+    open();
     expect(app.workbench.stage() == original && app.message->read().empty(), "a cancelled dialog changes nothing");
     app.choose_stage = [&] { return directory / "missing.usda"; };
-    press("open-stage");
+    press(app, 'O', {VK_CONTROL});
+    presents();
     expect(app.workbench.stage() == original && app.message->read().find("missing.usda") != std::string::npos,
            "a failure is shown and keeps the stage");
     app.choose_stage = [&] { return path; };
-    press("open-stage");
+    open();
     expect(app.workbench.stage() != original && app.rendered == app.workbench.stage() && app.message->read().empty(),
            "the chosen stage opens");
     expect(GetWindowTextLengthW(app.window.handle()) == int(std::wstring(L"other.usda - KumiUSD").size()),
@@ -757,12 +855,13 @@ void check_opening(Application& app, const Options& options) {
     write(whole);
     // OpenUSD compares modification times in whole seconds on Windows.
     std::filesystem::last_write_time(path, std::filesystem::last_write_time(path) + std::chrono::seconds(2));
-    press("reopen-stage");
+    reopen();
     expect(app.message->read().empty() && app.workbench.scene_camera() == pxr::SdfPath("/Camera"),
            "reopening keeps the camera");
     check_frame(app, {1280, 720});
     std::filesystem::remove_all(directory);
-    press("reopen-stage");
+    press(app, 'R', {VK_CONTROL, VK_SHIFT});
+    presents();
     expect(!app.message->read().empty(), "a stage that is gone cannot be reopened");
     check_frame(app, {1280, 720});
 
@@ -816,6 +915,7 @@ void smoke(Options options) {
         if (merlin) check_merlin_copies(app, *transfers, 60);
         check_report(app, merlin);
         check_playing(app);
+        check_menus(app);
         check_prims(app);
         check_properties(app);
         check_camera(app);
@@ -844,6 +944,8 @@ void smoke(Options options) {
         if (merlin) check_merlin_transfers(app); // Resizing caused no fallback either.
         // Frames are still in flight when the application shuts down.
         app.frame();
+        choose(app, "window-menus-file", "quit");
+        expect(app.window.closed(), "a menu quits");
         frames = app.presenter.counters().frames;
     }
     check_free_camera(options);

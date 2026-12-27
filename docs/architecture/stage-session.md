@@ -56,7 +56,7 @@ Not implemented: instances and properties in the selection; a playback range oth
 - **Both stages are in memory** while the new one opens, so that a failure can keep the current one. usdview closes the current one first.
 - The dialog lists the file types that OpenUSD and its plugins read, and starts beside the current stage. The window's title names the stage. What went wrong is shown above the status bar until the next command, and printed to the console in full.
 
-The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the commands with files that change, disappear and break. The native tests press the buttons and compare the pixels, with the dialog replaced by a given path.
+The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the commands with files that change, disappear and break. The native tests use the menu and its shortcuts, and compare the pixels, with the dialog replaced by a given path.
 
 ## Implemented: prim tree
 

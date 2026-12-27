@@ -191,6 +191,11 @@ LRESULT Window::handle_message(UINT type, WPARAM w, LPARAM l) {
                 return 0;
             }
             break;
+        case WM_SYSKEYDOWN:
+            // F10 arrives as a system key, and would open the window's menu instead of the application's.
+            if (w != VK_F10) break;
+            push(KeyDown{Key::f10, modifiers(), (HIWORD(l) & KF_REPEAT) != 0});
+            return 0;
         case WM_CHAR:
             this->type(wchar_t(w));
             return 0;
@@ -224,7 +229,7 @@ LRESULT Window::handle_message(UINT type, WPARAM w, LPARAM l) {
             exposed_ = true;
             return 0;
         case WM_CLOSE:
-            closed_ = true; // The application destroys the window after the objects that present to it.
+            close(); // The application destroys the window after the objects that present to it.
             return 0;
         case WM_NCDESTROY:
             SetWindowLongPtrW(handle_, GWLP_USERDATA, 0);
