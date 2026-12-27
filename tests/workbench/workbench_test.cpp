@@ -23,6 +23,7 @@
 #include <functional>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <random>
 #include <source_location>
 #include <stdexcept>
@@ -1026,6 +1027,218 @@ def Material "Look"
         compared += workbench.prim_rows()->rows.size() > 4 && !workbench.selection().empty();
     }
     check(compared > 500 && properties_compared > 50);
+}
+
+// The bounds of a stage are kept in parts. After any edits they are those of the whole stage, also where the bounds of one
+// prim depend on others elsewhere.
+void keeps_bounds_in_parts() {
+    const auto layer = SdfLayer::CreateAnonymous("parts.usda");
+    check(layer->ImportFromString(R"(#usda 1.0
+def Xform "Set" (kind = "group")
+{
+    def Xform "Turned" (kind = "component")
+    {
+        float xformOp:rotateZ = 30
+        uniform token[] xformOpOrder = ["xformOp:rotateZ"]
+        def Cube "Shape" { }
+        def Cube "Proxy"
+        {
+            uniform token purpose = "proxy"
+            double size = 5
+            double3 xformOp:translate = (0, 200, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+        def Cube "Guide"
+        {
+            uniform token purpose = "guide"
+            double size = 90
+        }
+    }
+    def Xform "Hinted" (
+        kind = "component"
+        prepend apiSchemas = ["GeomModelAPI"]
+    )
+    {
+        def Cube "Shape" { }
+    }
+    def Cube "Loose" { }
+}
+def Scope "Library"
+{
+    token visibility = "invisible"
+    def Xform "Ball"
+    {
+        def Sphere "Shape" { }
+    }
+    def PointInstancer "Few"
+    {
+        rel prototypes = </Library/Ball>
+        int[] protoIndices = [0, 0]
+        point3f[] positions = [(0, 0, 0), (3, 0, 0)]
+    }
+}
+def PointInstancer "Many"
+{
+    rel prototypes = </Library/Few>
+    int[] protoIndices = [0, 0]
+    point3f[] positions = [(0, 0, 0), (0, 40, 0)]
+}
+class "Deep"
+{
+    def Cube "Shape" { }
+}
+class "Source"
+{
+    def Xform "Nested" (
+        instanceable = true
+        inherits = </Deep>
+    )
+    {
+    }
+    def Cube "Shape" { }
+    def PointInstancer "Inner"
+    {
+        rel prototypes = </Source/Inner/Dot>
+        int[] protoIndices = [0]
+        point3f[] positions = [(0, 0, 9)]
+        def Sphere "Dot" { }
+    }
+}
+def Xform "One" (
+    instanceable = true
+    inherits = </Source>
+)
+{
+}
+def Xform "Two" (
+    instanceable = true
+    inherits = </Source>
+)
+{
+}
+def Xform "Figures" (prepend apiSchemas = ["SkelBindingAPI"])
+{
+    rel skel:animationSource = </Motion>
+    def SkelRoot "Figure"
+    {
+        def Skeleton "Bones"
+        {
+            uniform token[] joints = ["A", "A/B"]
+            uniform matrix4d[] bindTransforms = [( (1,0,0,0), (0,1,0,0), (0,0,1,0), (0,0,0,1) ), ( (1,0,0,0), (0,1,0,0), (0,0,1,0), (0,2,0,1) )]
+            uniform matrix4d[] restTransforms = [( (1,0,0,0), (0,1,0,0), (0,0,1,0), (0,0,0,1) ), ( (1,0,0,0), (0,1,0,0), (0,0,1,0), (0,2,0,1) )]
+        }
+    }
+}
+def SkelAnimation "Motion"
+{
+    uniform token[] joints = ["A", "A/B"]
+    float3[] translations = [(0, 0, 0), (0, 2, 0)]
+    quatf[] rotations = [(1, 0, 0, 0), (1, 0, 0, 0)]
+    half3[] scales = [(1, 1, 1), (1, 1, 1)]
+}
+)"));
+    Workbench workbench;
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier()}});
+    const auto stage = workbench.stage();
+    const std::vector<const char*> paths{"/Set",
+                                         "/Set/Turned",
+                                         "/Set/Turned/Shape",
+                                         "/Set/Turned/Proxy",
+                                         "/Set/Turned/Guide",
+                                         "/Set/Hinted",
+                                         "/Set/Hinted/Shape",
+                                         "/Set/Loose",
+                                         "/Library",
+                                         "/Library/Ball",
+                                         "/Library/Ball/Shape",
+                                         "/Library/Few",
+                                         "/Many",
+                                         "/Deep/Shape",
+                                         "/Source/Shape",
+                                         "/Source/Inner",
+                                         "/Source/Inner/Dot",
+                                         "/One",
+                                         "/Two",
+                                         "/Figures",
+                                         "/Figures/Figure",
+                                         "/Figures/Figure/Bones",
+                                         "/Motion"};
+    std::mt19937 random(11);
+    const auto pick = [&](std::size_t count) { return std::size_t(random() % count); };
+    TfErrorMark expected; // OpenUSD reports instancers whose prototypes are gone, and measures them as empty.
+    std::map<std::string, int> moved; // How often an edit of one prim alone changed the bounds.
+    for (int i = 0; i < 6000; ++i) {
+        if (pick(20) == 0) {
+            const auto purposes = workbench.display().purposes;
+            check_succeeds(workbench, {ShowPurposes{{.guide = !purposes.guide, .proxy = pick(2) == 0}}});
+        }
+        const auto before = workbench.stage_bounds();
+        const auto edits = 1 + pick(2);
+        std::string edited;
+        for (std::size_t edit = 0; edit < edits; ++edit) {
+            const SdfPath path(paths[pick(paths.size())]);
+            auto prim = stage->GetPrimAtPath(path);
+            if (!prim) continue;
+            const double number = double(1 + pick(60));
+            edited = path.GetString();
+            switch (pick(8)) {
+                case 0:
+                    prim.SetActive(pick(8) > 0);
+                    break;
+                case 1:
+                    if (const UsdGeomImageable shown{prim})
+                        shown.GetVisibilityAttr().Set(TfToken(pick(8) ? "inherited" : "invisible"));
+                    break;
+                case 2:
+                    if (const UsdGeomImageable shown{prim})
+                        shown.GetPurposeAttr().Set(TfToken(std::array{"default", "proxy", "guide"}[pick(3)]));
+                    break;
+                case 3: {
+                    const char* kinds[] = {"group", "component", "subcomponent", "assembly"};
+                    prim.SetMetadata(TfToken("kind"), TfToken(kinds[pick(4)]));
+                    break;
+                }
+                case 4:
+                    if (const auto hint = prim.GetAttribute(TfToken("extentsHint")); path.GetName() == "Hinted") {
+                        if (hint.HasAuthoredValue())
+                            prim.RemoveProperty(TfToken("extentsHint"));
+                        else
+                            prim.CreateAttribute(TfToken("extentsHint"), SdfValueTypeNames->Float3Array)
+                                .Set(VtVec3fArray{GfVec3f(float(-number)), GfVec3f(1)});
+                    }
+                    break;
+                case 5:
+                    if (path == SdfPath("/Many"))
+                        prim.GetRelationship(TfToken("prototypes"))
+                            .SetTargets({SdfPath(pick(3) ? "/Library/Few" : "/Set/Turned")});
+                    break;
+                default:
+                    // What shapes the prim itself.
+                    if (const auto size = prim.GetAttribute(TfToken("size"))) size.Set(number);
+                    if (const auto radius = prim.GetAttribute(TfToken("radius"))) radius.Set(number);
+                    if (const auto turn = prim.GetAttribute(TfToken("xformOp:rotateZ"))) turn.Set(float(number));
+                    if (path == SdfPath("/Library/Few"))
+                        prim.GetAttribute(TfToken("positions"))
+                            .Set(VtVec3fArray{GfVec3f(0), GfVec3f(float(number) * 10, 0, 0)});
+                    if (path == SdfPath("/Motion"))
+                        prim.GetAttribute(TfToken("translations"))
+                            .Set(VtVec3fArray{GfVec3f(0), GfVec3f(0, float(number) * 4, 0)});
+            }
+        }
+        workbench.settle();
+        if (pick(3) == 0) continue; // Changes can also gather until a view asks.
+        const auto kept = workbench.stage_bounds();
+        const auto measured =
+            bounds(stage, {SdfPath::AbsoluteRootPath()}, workbench.time(), workbench.display().purposes)
+                .value_or(Sphere{});
+        check(GfIsClose(kept.center, measured.center, 1e-5) && std::abs(kept.radius - measured.radius) < 1e-5);
+        moved[edited] += edits == 1 && std::abs(kept.radius - before.radius) > 1e-5;
+    }
+    expected.Clear();
+    // Otherwise the comparison would say nothing about those that others depend on.
+    for (const auto* path :
+         {"/Library/Ball/Shape", "/Library/Few", "/Set/Turned/Shape", "/Deep/Shape", "/Source/Shape", "/Motion"})
+        if (moved[path] == 0) throw std::runtime_error(std::string("No edit of ") + path + " changed the bounds");
 }
 
 void browses(const std::string& fixture) {
@@ -2093,6 +2306,7 @@ int main(int argc, char** argv) {
         follows_changes(argv[1]);
         keeps_what_did_not_change(argv[1]);
         agrees_with_a_new_reading();
+        keeps_bounds_in_parts();
         browses(argv[1]);
         searches(argv[1]);
         shows_what_usdview_shows();

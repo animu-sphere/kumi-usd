@@ -60,13 +60,13 @@ Extent measure(const UsdStageRefPtr& stage, const SdfPathVector& paths, UsdTimeC
     return result;
 }
 
+} // namespace
+
 std::optional<Sphere> around(const GfRange3d& range) {
     const auto radius = range.IsEmpty() ? 0 : range.GetSize().GetLength() / 2;
     if (!(radius > 0) || !std::isfinite(radius)) return {};
     return Sphere{range.GetMidpoint(), radius};
 }
-
-} // namespace
 
 std::optional<Sphere> bounds(const UsdStageRefPtr& stage, const SdfPathVector& paths, UsdTimeCode time,
                              const Purposes& purposes, const Instances& instances) {

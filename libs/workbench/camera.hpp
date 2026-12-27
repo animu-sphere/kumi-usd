@@ -4,6 +4,7 @@
 #pragma warning(push, 0)
 #include <pxr/base/gf/bbox3d.h>
 #include <pxr/base/gf/camera.h>
+#include <pxr/base/gf/range3d.h>
 #include <pxr/base/gf/vec3d.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/stage.h>
@@ -19,6 +20,9 @@ struct Sphere {
     pxr::GfVec3d center{0};
     double radius = 1;
 };
+
+// Nothing for a range without a finite size.
+std::optional<Sphere> around(const pxr::GfRange3d&);
 
 // Instances of prims by their index, where not the whole prim is meant.
 using Instances = std::map<pxr::SdfPath, std::set<int>>;

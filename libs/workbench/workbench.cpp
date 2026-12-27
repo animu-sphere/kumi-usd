@@ -429,7 +429,6 @@ void Workbench::drop_outdated(const usd::StageChanges& changes) {
 
     if (std::ranges::any_of(changes.resynced, resyncs_prim)) {
         forget_missing();
-        stage_bounds_.reset();
         cameras_.reset();
         // A prim has a row only if its parent has one or is the root. Its coming or going can also change that parent's.
         std::unordered_set<SdfPath, SdfPath::Hash> parents;
@@ -467,14 +466,7 @@ void Workbench::drop_outdated(const usd::StageChanges& changes) {
             value_rows_.reset();
     }
 
-    if (stage_bounds_) {
-        const auto matters = [&](const SdfPath& path) {
-            return path.IsPropertyPath() && may_change_bounds(stage(), path);
-        };
-        if (!changes.assets.empty() || std::ranges::any_of(changes.resynced, matters) ||
-            std::ranges::any_of(changes.changed, matters))
-            stage_bounds_.reset();
-    }
+    stage_bounds_.change(stage(), changes);
 }
 
 void Workbench::forget_missing() {
@@ -522,11 +514,7 @@ bool Workbench::selection_loadable() const {
 }
 
 const Sphere& Workbench::stage_bounds() const {
-    // A stage that draws nothing is viewed as if it had a unit sphere.
-    if (!stage_bounds_)
-        stage_bounds_ =
-            bounds(stage(), {SdfPath::AbsoluteRootPath()}, session_.time, display_.purposes).value_or(Sphere{});
-    return *stage_bounds_;
+    return stage_bounds_.measure(stage(), session_.time, display_.purposes);
 }
 
 FreeCamera Workbench::free_camera() const {
