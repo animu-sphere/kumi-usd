@@ -1,11 +1,14 @@
 // Operates the panels as a person does, with pointer, wheel, key and text events, without a window or GPU.
 #include <ui/dispatch.hpp>
 #include <ui/prim_panel.hpp>
+#include <ui/property_panel.hpp>
 #include <kumihimo/default_fonts/font_roles.hpp>
 #include <kumihimo/fonts_builtin/builtin_font_shaper.hpp>
 #pragma warning(push, 0)
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/primSpec.h>
+#include <pxr/usd/sdf/types.h>
+#include <pxr/usd/usd/attribute.h>
 #include <pxr/usd/usd/prim.h>
 #pragma warning(pop)
 #include <fstream>
@@ -24,21 +27,29 @@ void check(bool condition, std::source_location where = std::source_location::cu
     if (!condition) throw std::runtime_error("Check failed at line " + std::to_string(where.line()));
 }
 
-std::string view_path;
+std::string view_directory;
 
-authoring::LoadedView load_view() {
-    std::ifstream file(view_path, std::ios::binary);
+authoring::LoadedView load_view(const std::string& name) {
+    std::ifstream file(view_directory + "/" + name, std::ios::binary);
     const std::string source{std::istreambuf_iterator<char>(file), {}};
-    return ui::take(authoring::Runtime::load_view(source, "prims.kumihimo"));
+    return ui::take(authoring::Runtime::load_view(source, name));
 }
 
 struct Host {
     Host() {
         ui::take(default_fonts::register_default_fonts(fonts));
-        runtime.emplace(authoring::RuntimeOptions{.viewport = {300, 400}, .text = &fonts, .composes_from_state = true});
-        panel.emplace(*runtime, load_view(),
+        runtime.emplace(authoring::RuntimeOptions{.viewport = {600, 400}, .text = &fonts, .composes_from_state = true});
+        panel.emplace(*runtime, load_view("prims.kumihimo"),
                       [this](workbench::Command command) { requested.push_back(std::move(command)); });
-        ui::take(runtime->mount([this] { return panel->compose(); }));
+        properties.emplace(*runtime, load_view("properties.kumihimo"));
+        ui::take(runtime->mount([this] {
+            const auto half = [](authoring::Element element, const char* id) {
+                return authoring::Column({std::move(element)}, {.id = id, .style = {.width = Dimension::points(300)}});
+            };
+            return authoring::Row({half(panel->compose(), "left"), half(properties->compose(), "right")},
+                                  {.style = {.height = Dimension::points(400)}});
+        }));
+        ui::take(runtime->update([this](authoring::Change& change) { change.sheet(properties->sheet()); }));
     }
 
     // Executes what the panel asked for, as the application does after every event.
@@ -50,6 +61,8 @@ struct Host {
         workbench.settle();
         panel->show(workbench);
         check(!panel->show(workbench));
+        properties->show(workbench);
+        check(!properties->show(workbench));
     }
     void open(const std::string& path) {
         requested.push_back(workbench::OpenStage{path});
@@ -96,10 +109,19 @@ struct Host {
         return result;
     }
 
+    // What the property panel shows for a property.
+    std::string value(const std::string& property, std::source_location where = std::source_location::current()) const {
+        const auto cell = runtime->semantic(authoring::table_cell_id("properties", property, "value"));
+        check(bool(cell), where);
+        return cell.value->value.value_or("");
+    }
+    std::string summary() const { return runtime->semantic("property-summary").value->name; }
+
     BuiltinFontShaper fonts;
     workbench::Workbench workbench;
     std::optional<authoring::Runtime> runtime;
     std::optional<ui::PrimPanel> panel;
+    std::optional<ui::PropertyPanel> properties;
     std::vector<workbench::Command> requested;
     std::vector<std::string> executed; // IDs, since they were last cleared.
     int time = 0;
@@ -236,17 +258,94 @@ void survives_deep_stages() {
     check(host.runtime->semantic("prims").value->item_count == std::uint64_t(max_document_depth));
 }
 
+void inspects(const std::string& fixture) {
+    Host host;
+    host.settle();
+    check(host.summary() == "No prim selected");
+    host.open(fixture);
+    host.click("prims-toggle-/World");
+    host.click("prims-item-/World/Object");
+    check(host.summary() == "/World/Object" && host.value("doubleSided") == "false");
+    ui::take(
+        host.runtime->update([](authoring::Change& change) { change.reveal_item("properties", "faceVertexIndices"); }));
+    check(host.value("faceVertexIndices") == "int[4]: [0, 1, 2, 3]");
+    const auto select = [&](std::vector<const char*> paths) {
+        workbench::SelectPrims command;
+        for (const auto* path : paths) command.paths.emplace_back(path);
+        host.requested.push_back(std::move(command));
+        host.settle();
+    };
+
+    // The wheel scrolls to the last ones, the headers stay, and another prim starts at the top.
+    const auto header = host.box("properties-header");
+    check(header.size.height > 20);
+    const auto offset = [&] { return host.runtime->scroll("properties")->geometry.offset.y; };
+    // Heights of rows that were never shown are estimates, so one turn can stop short of the end.
+    for (int i = 0; i < 3; ++i) host.send(Scroll{host.center("properties"), {0, 5000}});
+    check(offset() > 0 && host.box("properties-header") == header);
+    check(host.value("xformOp:translate") == "(-0.5, 0, 0)");
+    const auto before = offset();
+    host.requested.push_back(workbench::SetTime{48});
+    host.settle();
+    check(host.value("xformOp:translate") == "(0.5, 0, 0)" && offset() == before);
+    select({"/World/Materials/Green"});
+    check(offset() == 0 && host.summary() == "/World/Materials/Green");
+    check(host.value("outputs:surface") == "connected to /World/Materials/Green/Surface.outputs:surface");
+    check(host.value("outputs:volume") == "(no value)");
+
+    // Also when the prims have properties in common.
+    select({"/World"});
+    check(host.value("proxyPrim") == "(no targets)");
+    select({"/World/Object"});
+    check(offset() == 0 && host.value("accelerations") == "(no value)");
+
+    select({"/World/Ground", "/World/Object"});
+    check(host.summary() == "2 prims selected" && !host.runtime->semantic("properties-row-doubleSided"));
+}
+
+// Only the rows near the visible ones are made, and any text in a value is only shown.
+void shows_many_properties() {
+    const auto layer = SdfLayer::CreateAnonymous("properties.usda");
+    layer->ImportFromString("#usda 1.0\ndef \"Many\" {}\n");
+    Host host;
+    host.open(layer->GetIdentifier());
+    const auto prim = host.workbench.stage()->GetPrimAtPath(SdfPath("/Many"));
+    {
+        SdfChangeBlock block;
+        for (int i = 0; i < 5000; ++i) {
+            const auto name = "p" + std::to_string(10000 + i);
+            SdfCreatePrimAttributeInLayer(layer, SdfPath("/Many." + name), SdfValueTypeNames->String,
+                                          SdfVariabilityVarying, true);
+            layer->GetAttributeAtPath(SdfPath("/Many." + name))->SetDefaultValue(VtValue(std::string(300, 'x')));
+        }
+    }
+    prim.GetAttribute(TfToken("p10000")).Set(std::string("\xff{summary}\n\t\x01"));
+    host.click("prims-item-/Many");
+    check(host.workbench.property_rows()->rows.size() == 5000);
+    check(host.value("p10000") == "\xef\xbf\xbd{summary}   ");
+    check(host.runtime->inspection().semantics.nodes.size() < 300);
+    // A long value wraps inside its cell.
+    const auto cell = host.box(authoring::table_cell_id("properties", "p10001", "value"));
+    const auto table = host.box("properties");
+    check(cell.size.height > 40 && cell.origin.x + cell.size.width <= table.origin.x + table.size.width + 0.5f);
+    ui::take(host.runtime->update([](authoring::Change& change) { change.reveal_item("properties", "p14999"); }));
+    check(bool(host.runtime->semantic("properties-row-p14999")));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     try {
-        if (argc != 3) throw std::runtime_error("Usage: ui_test <tests/fixtures/flat_shapes.usda> <prims.kumihimo>");
-        view_path = argv[2];
+        if (argc != 3)
+            throw std::runtime_error("Usage: ui_test <tests/fixtures/flat_shapes.usda> <apps/kumi-usd/views>");
+        view_directory = argv[2];
         browses(argv[1]);
         searches(argv[1]);
         follows_the_stage(argv[1]);
         shows_many_prims();
         survives_deep_stages();
+        inspects(argv[1]);
+        shows_many_properties();
         std::cout << "UI test passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

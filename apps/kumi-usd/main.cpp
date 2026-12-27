@@ -6,6 +6,7 @@
 #include <hgi_vulkan/device.hpp>
 #include <ui/dispatch.hpp>
 #include <ui/prim_panel.hpp>
+#include <ui/property_panel.hpp>
 #include <win32/presenter.hpp>
 #include <win32/window.hpp>
 #include <workbench/workbench.hpp>
@@ -120,13 +121,18 @@ public:
                               runtime->state("status-gpu", std::string("GPU ms: not measured yet"))});
         prims.emplace(*runtime, load_view("prims.kumihimo"),
                       [this](workbench::Command command) { requested.push_back(std::move(command)); });
+        properties.emplace(*runtime, load_view("properties.kumihimo"));
         auto view = load_view("window.kumihimo");
-        view.bind("playing", *playing).bind("prims_width", runtime->state("prims_width", 280.f));
+        view.bind("playing", *playing).bind("prims_width", runtime->state("prims_width", 360.f));
+        view.bind("prims_height", runtime->state("prims_height", 300.f));
         view.value("caption", *caption);
         view.value("path", (*status)[0]).value("cpu", (*status)[1]).value("gpu", (*status)[2]);
         view.element("prims", [this] { return prims->compose(); });
+        view.element("properties", [this] { return properties->compose(); });
         take(runtime->mount(view));
+        take(runtime->update([&](authoring::Change& change) { change.sheet(properties->sheet()); }));
         prims->show(workbench);
+        properties->show(workbench);
         window.redraw = [this] { frame(); };
     }
 
@@ -142,6 +148,7 @@ public:
 
     // Executes the commands that the UI requested, and shows the resulting state.
     void execute_requested() {
+        const bool any = !requested.empty();
         for (auto& command : std::exchange(requested, {})) {
             for (const auto& diagnostic : workbench.execute({std::move(command)}).diagnostics)
                 std::cerr << diagnostic.message << '\n';
@@ -150,6 +157,7 @@ public:
         if (playing->read() != workbench.playing())
             take(runtime->update([&](authoring::Change& change) { change.set(*playing, workbench.playing()); }));
         changed |= prims->show(workbench);
+        if (any) show_properties();
     }
 
     // Takes in what changed on the stage since the last frame.
@@ -158,7 +166,16 @@ public:
         workbench.settle();
         changed |= workbench.revision() != before;
         changed |= prims->show(workbench);
+        // While time passes, the values follow it at a pace that can be read and leaves the frames their time.
+        if (!workbench.animating() ||
+            std::chrono::steady_clock::now() - properties_shown >= std::chrono::milliseconds(100))
+            show_properties();
         for (const auto& diagnostic : workbench.take_diagnostics()) std::cerr << diagnostic.message << '\n';
+    }
+
+    void show_properties() {
+        changed |= properties->show(workbench);
+        properties_shown = std::chrono::steady_clock::now();
     }
 
     // Presents one frame. False when the window has no area to show it in.
@@ -238,6 +255,8 @@ public:
     std::optional<authoring::Runtime> runtime;
     std::optional<kumihimo::Signal<bool>> playing; // Shows the workbench's.
     std::optional<ui::PrimPanel> prims;
+    std::optional<ui::PropertyPanel> properties;
+    std::chrono::steady_clock::time_point properties_shown;
     std::vector<workbench::Command> requested; // By the UI, not executed yet.
     std::optional<kumihimo::Signal<std::string>> caption;
     std::optional<Status> status;
@@ -511,6 +530,36 @@ void check_prims(Application& app) {
     expect(app.frame(), "the window presents again");
 }
 
+// The window shows the selected prim's properties, and its values follow the time.
+void check_properties(Application& app) {
+    const auto value = [&](const char* property) {
+        return take(app.runtime->semantic(authoring::table_cell_id("properties", property, "value")))
+            .value.value_or("");
+    };
+    const auto time = app.workbench.time();
+    require(app.workbench, workbench::SetPlaying{false});
+    require(app.workbench, workbench::SelectPrims{{pxr::SdfPath("/World/Object")}});
+    app.settle();
+    expect(app.frame(), "properties present");
+    const auto right = [&](const char* id) {
+        const auto bounds = take(app.runtime->semantic(id)).visible_bounds(app.runtime->presentation().layout);
+        return bounds.origin.x + bounds.size.width;
+    };
+    for (const char* id : {"prims", "properties"})
+        expect(app.request.content.origin.x - right(id) < 40, "the side panels fill the width beside the viewport");
+    expect(value("doubleSided") == "false", "the window shows the selected prim's properties");
+    take(app.runtime->update([](authoring::Change& change) { change.reveal_item("properties", "xformOp:translate"); }));
+    for (const auto& [code, text] : {std::pair{0.0, "(-0.5, 0, 0)"}, {48.0, "(0.5, 0, 0)"}}) {
+        require(app.workbench, workbench::SetTime{code});
+        app.settle();
+        expect(value("xformOp:translate") == text, "a value follows the time");
+    }
+    require(app.workbench, workbench::SetTime{time});
+    require(app.workbench, workbench::SetPlaying{true});
+    require(app.workbench, workbench::SelectPrims{});
+    app.settle();
+}
+
 // A change on the stage reaches the screen: the ground goes away.
 void check_stage_change(Application& app) {
     const auto stage = app.workbench.stage();
@@ -572,6 +621,7 @@ void smoke(Options options) {
         check_report(app, merlin);
         check_playing(app);
         check_prims(app);
+        check_properties(app);
         check_stage_change(app);
         check_frame(app, {1280, 720});
         expect_no_errors(app, "in steady frames");

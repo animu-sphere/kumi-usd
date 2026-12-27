@@ -2,6 +2,7 @@
 
 #include <usd/opened_stage.hpp>
 #include <workbench/prim_rows.hpp>
+#include <workbench/property_rows.hpp>
 #pragma warning(push, 0)
 #include <pxr/usd/sdf/path.h>
 #pragma warning(pop)
@@ -101,6 +102,9 @@ public:
     // The rows of the prim tree. Read again only when the stage, the expanded prims or the search changed, which gives
     // a new object. Changes that are not settled yet are left out.
     std::shared_ptr<const PrimRows> prim_rows() const;
+    // The properties of the selected prim, without rows unless exactly one is selected, as in usdview. Gives a new object
+    // only when the stage, the selection or, for a prim with animated values, the time changed. Call settle() first.
+    std::shared_ptr<const PropertyRows> property_rows() const;
     double time() const { return session_.time; }
     bool playing() const { return session_.playing; }
 
@@ -125,7 +129,8 @@ private:
 
     Session session_;
     Revision revision_ = 0;
-    mutable std::shared_ptr<const PrimRows> prim_rows_; // Null when they must be read again.
+    mutable std::shared_ptr<const PrimRows> prim_rows_;         // Null when they must be read again.
+    mutable std::shared_ptr<const PropertyRows> property_rows_; // Also.
     std::vector<usd::Diagnostic> diagnostics_;
 };
 

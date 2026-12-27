@@ -1,6 +1,8 @@
 view Window {
     // The prim tree with its search box.
     input prims: element
+    // The properties of the selected prim.
+    input properties: element
     // The size of the rendered image, in pixels.
     input caption: string
     // The presentation path, CPU times and GPU times.
@@ -10,6 +12,7 @@ view Window {
     // Follows the workbench. The application turns a change by the user into a command.
     binding playing: bool
     binding prims_width: float
+    binding prims_height: float
     // Text takes this color unless a panel gives it another.
     Column {
         id: workbench
@@ -29,13 +32,23 @@ view Window {
         }
         HorizontalSplitPane {
             id: panes
-            label: "Resize prim tree"
+            label: "Resize side panels"
             size: bind(prims_width)
             min_first: 160
             min_second: 160
             height: 0
             grow: 1
-            HostElement { element: prims }
+            VerticalSplitPane {
+                id: sides
+                label: "Resize prim tree"
+                size: bind(prims_height)
+                min_first: 120
+                min_second: 80
+                width: 0
+                grow: 1
+                HostElement { element: prims }
+                HostElement { element: properties }
+            }
             ExternalTextureView {
                 id: viewport
                 label: "Viewport"

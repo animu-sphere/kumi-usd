@@ -4,6 +4,7 @@
 #include <pxr/base/tf/errorMark.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/primSpec.h>
+#include <pxr/usd/usd/attribute.h>
 #include <pxr/usd/usd/prim.h>
 #pragma warning(pop)
 #include <cmath>
@@ -30,11 +31,12 @@ void check_refused(Workbench& workbench, const Request& request,
     const auto playing = workbench.playing();
     const auto revision = workbench.revision();
     const auto rows = workbench.prim_rows();
+    const auto properties = workbench.property_rows();
     const auto result = workbench.execute(request);
     check(result.outcome == Outcome::refused && !result.diagnostics.empty(), where);
     check(result.revision == revision && workbench.revision() == revision && workbench.stage() == stage &&
               workbench.selection() == selection && workbench.time() == time && workbench.playing() == playing &&
-              workbench.prim_rows() == rows,
+              workbench.prim_rows() == rows && workbench.property_rows() == properties,
           where);
 }
 
@@ -272,6 +274,114 @@ def "Instance" (
     check(tree(workbench) == "Off!\n-Instance\n Part\n+Added\n");
 }
 
+// The properties as text: one line for each, with * after the name of an animated one.
+std::string properties(const Workbench& workbench) {
+    std::string result;
+    for (const auto& row : workbench.property_rows()->rows) {
+        result += row.name + (row.animated ? "*" : "");
+        if (row.state == PropertyRow::State::value) result += " = " + row.value;
+        if (row.state == PropertyRow::State::blocked) result += " blocked";
+        if (row.relationship || !row.targets.empty()) result += " -> " + row.targets;
+        result += "\n";
+    }
+    return result;
+}
+
+void inspects(const std::string& fixture) {
+    Workbench workbench;
+    check(workbench.property_rows()->rows.empty() && workbench.property_rows()->prim.IsEmpty());
+    check_succeeds(workbench, {OpenStage{fixture}});
+    check(workbench.property_rows()->rows.empty());
+    check_succeeds(workbench, {SelectPrims{{object}}});
+    const auto shown = workbench.property_rows();
+    check(shown->prim == object && shown->revision == 1 && shown->time == 0);
+    const auto has = [&](const std::string& line) {
+        return properties(workbench).find(line + "\n") != std::string::npos;
+    };
+    check(has("faceVertexCounts = int[1]: [4]") && has("faceVertexIndices = int[4]: [0, 1, 2, 3]"));
+    check(has("subdivisionScheme = none") && has("material:binding -> /World/Materials/Orange"));
+    check(has("doubleSided = false") && has("normals") && has("proxyPrim -> ")); // Built into the schema.
+    check(has("xformOp:translate* = (-0.5, 0, 0)"));
+
+    // Values follow the time, and a new object says so.
+    check_succeeds(workbench, {SetTime{0}});
+    check_succeeds(workbench, {SelectPrims{{object}}});
+    check(workbench.property_rows() == shown);
+    check_succeeds(workbench, {SetTime{36}});
+    check(workbench.property_rows() != shown && workbench.property_rows()->time == 36);
+    check(has("xformOp:translate* = (0.25, 0, 0)") && shown->rows.size() == workbench.property_rows()->rows.size());
+
+    // Without an animated value, time changes nothing.
+    check_succeeds(workbench, {SelectPrims{{ground}}});
+    const auto still = workbench.property_rows();
+    check(still->prim == ground);
+    check_succeeds(workbench, {SetTime{12}});
+    check(workbench.property_rows() == still);
+
+    // Only a single prim has its properties shown.
+    check_succeeds(workbench, {SelectPrims{{ground, object}}});
+    check(workbench.property_rows()->rows.empty() && workbench.property_rows()->prim.IsEmpty());
+    check_succeeds(workbench, {SelectPrims{{SdfPath("/World/Materials/Orange")}}});
+    check(has("outputs:surface -> /World/Materials/Orange/Surface.outputs:surface"));
+
+    // A change on the stage reaches the rows once it is settled.
+    check_succeeds(workbench, {SelectPrims{{ground}}});
+    const auto stage = workbench.stage();
+    stage->SetEditTarget(stage->GetSessionLayer());
+    stage->GetPrimAtPath(ground).GetAttribute(TfToken("doubleSided")).Set(true);
+    workbench.settle();
+    check(has("doubleSided = true") && workbench.property_rows()->revision == 2);
+    stage->GetPrimAtPath(ground).SetActive(false);
+    workbench.settle();
+    check(workbench.selection() == SdfPathVector{ground} && workbench.property_rows()->prim == ground);
+    check_succeeds(workbench, {OpenStage{fixture}});
+    check(workbench.property_rows()->rows.empty());
+}
+
+void summarizes_values() {
+    const auto layer = SdfLayer::CreateAnonymous("values.usda");
+    check(layer->ImportFromString(R"(#usda 1.0
+def "Values"
+{
+    custom asset asset = @textures/a.png@
+    custom string b = "one\ntwo"
+    custom int Blocked = None
+    custom int[] edge = [1, 2, 3, 4, 5, 6]
+    custom int[] empty = []
+    custom matrix2d matrix = ( (1, 0), (0, 1) )
+    custom rel none
+    custom int unset
+    custom token[] words = ["x", "y"]
+    custom rel z = [</A>, </B>, </C>, </D>, </E>, </F>, </G>, </H>]
+}
+)"));
+    Workbench workbench;
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier()}});
+    check_succeeds(workbench, {SelectPrims{{SdfPath("/Values")}}});
+    // Ordered without regard to case.
+    check(properties(workbench) == "asset = @textures/a.png@\nb = one two\nBlocked blocked\n"
+                                   "edge = int[6]: [1, 2, 3, 4, 5, 6]\nempty = int[0]\n"
+                                   "matrix = ( (1, 0), (0, 1) )\nnone -> \nunset\nwords = token[2]: [x, y]\n"
+                                   "z -> /A, /B, /C, ..., /F, /G, /H\n");
+
+    // Neither a large array nor a long or malformed text gives a long or malformed line.
+    const auto prim = workbench.stage()->GetPrimAtPath(SdfPath("/Values"));
+    VtIntArray many(1000000);
+    for (std::size_t i = 0; i < many.size(); ++i) many[i] = int(i);
+    prim.GetAttribute(TfToken("edge")).Set(many);
+    prim.GetAttribute(TfToken("b")).Set("\xff\xe3\x81\x82" + std::string(1000000, 'a'));
+    prim.GetAttribute(TfToken("words")).Set(VtTokenArray(7, TfToken(std::string(1000, 'w'))));
+    workbench.settle();
+    const auto value = [&](const char* name) {
+        for (const auto& row : workbench.property_rows()->rows)
+            if (row.name == name) return row.value;
+        throw std::runtime_error(std::string("No property ") + name);
+    };
+    check(value("edge") == "int[1000000]: [0, 1, 2, ..., 999997, 999998, 999999]");
+    check(value("b") == "\xef\xbf\xbd\xe3\x81\x82" + std::string(238, 'a') + "...");
+    check(value("words").starts_with("token[7]: [www") && value("words").size() == 243);
+}
+
 void passes_time(const std::string& fixture) {
     // The fixture has 48 time codes at 24 per second, from 0.
     Workbench workbench;
@@ -312,6 +422,8 @@ int main(int argc, char** argv) {
         browses(argv[1]);
         searches(argv[1]);
         shows_what_usdview_shows();
+        inspects(argv[1]);
+        summarizes_values();
         passes_time(argv[1]);
         std::cout << "Workbench test passed\n";
     } catch (const std::exception& error) {

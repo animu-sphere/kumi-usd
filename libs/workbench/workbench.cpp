@@ -48,6 +48,7 @@ Result Workbench::run(const OpenStage& command) {
     session_ = {.opened = std::move(opened), .time = start};
     ++revision_;
     prim_rows_.reset();
+    property_rows_.reset();
     return succeeded(std::move(diagnostics));
 }
 
@@ -57,6 +58,7 @@ Result Workbench::run(const SelectPrims& command) {
         if (!has_prim(path)) return refused("The stage has no prim at <" + path.GetString() + ">");
         if (std::find(selection.begin(), selection.end(), path) == selection.end()) selection.push_back(path);
     }
+    if (selection != session_.selection) property_rows_.reset();
     session_.selection = std::move(selection);
     bool revealed = false;
     for (const auto& path : session_.selection)
@@ -101,6 +103,7 @@ void Workbench::settle() {
     if (!session_.opened || !session_.opened->take_changed()) return;
     ++revision_;
     prim_rows_.reset();
+    property_rows_.reset();
     const auto gone = [this](const SdfPath& path) { return !has_prim(path); };
     std::erase_if(session_.browsing.expanded, gone);
     std::erase_if(session_.browsing.collapsed, gone);
@@ -120,6 +123,16 @@ std::shared_ptr<const PrimRows> Workbench::prim_rows() const {
     if (!prim_rows_)
         prim_rows_ = std::make_shared<const PrimRows>(read_prim_rows(stage(), session_.browsing, revision_));
     return prim_rows_;
+}
+
+std::shared_ptr<const PropertyRows> Workbench::property_rows() const {
+    const auto& selection = session_.selection;
+    if (!property_rows_)
+        property_rows_ = std::make_shared<const PropertyRows>(read_property_rows(
+            stage(), selection.size() == 1 ? selection.front() : SdfPath(), session_.time, revision_));
+    else if (property_rows_->time != session_.time && animated(*property_rows_))
+        property_rows_ = std::make_shared<const PropertyRows>(at_time(*property_rows_, stage(), session_.time));
+    return property_rows_;
 }
 
 bool Workbench::animating() const {

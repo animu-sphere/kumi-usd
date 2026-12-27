@@ -2,7 +2,7 @@
 
 KumiUSD is a real workload for Kumihimo as a desktop UI runtime. This page lists the areas it exercises. They are **areas to verify**, not a list of known defects.
 
-The last column was read from Kumihimo's [support matrix](https://github.com/animu-sphere/kumihimo/blob/805a5c38524875868f3123df07d955080bd7e881/docs/reference/support-matrix.md) at version 0.11.1, the [pinned revision](../reference/dependencies.md#reference-revisions). KumiUSD has exercised external textures in one Win32 window, with [its own host code](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window), and a tree with virtual rows, a search box and a split pane in its [prim tree](../architecture/stage-session.md#implemented-prim-tree). Gaps found are linked in the table.
+The last column was read from Kumihimo's [support matrix](https://github.com/animu-sphere/kumihimo/blob/805a5c38524875868f3123df07d955080bd7e881/docs/reference/support-matrix.md) at version 0.11.1, the [pinned revision](../reference/dependencies.md#reference-revisions). KumiUSD has exercised external textures in one Win32 window, with [its own host code](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window), a tree with virtual rows and a search box in its [prim tree](../architecture/stage-session.md#implemented-prim-tree), a table with virtual rows and a sticky header in its [property list](../architecture/stage-session.md#implemented-properties), and split panes around them. Gaps found are linked in the table.
 
 | Area | Workload in KumiUSD | Upstream state |
 | --- | --- | --- |
