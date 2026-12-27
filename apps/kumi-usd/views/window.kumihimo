@@ -19,13 +19,16 @@ view Window {
     command camera.reset
     binding prims_width: float
     binding prims_height: float
-    // Text takes this color unless a panel gives it another.
+    // Text takes this color unless a panel gives it another. What is around the scene and the caption over it leave the
+    // pointer to the camera.
     Column {
         id: workbench
         background: #1F1F1F
         color: #D9DEE6
-        Row {
+        pointer_through: true
+        Toolbar {
             id: toolbar
+            label: "Stage tools"
             padding: 8
             gap: 16
             Text { id: title  text: "KumiUSD" }
@@ -62,6 +65,7 @@ view Window {
             size: bind(prims_width)
             min_first: 160
             min_second: 160
+            pointer_through: true
             height: 0
             grow: 1
             VerticalSplitPane {
@@ -79,11 +83,13 @@ view Window {
                 id: viewport
                 label: "Viewport"
                 texture: "viewport"
+                pointer_through: true
                 Text {
                     id: caption
                     text: caption
                     margin: 8
                     color: #FFFFFF
+                    pointer_through: true
                     stack_horizontal: start
                     stack_vertical: start
                 }

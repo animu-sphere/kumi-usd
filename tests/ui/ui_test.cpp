@@ -54,7 +54,6 @@ struct Host {
             return authoring::Row({half(panel->compose(), "left"), half(properties->compose(), "right")},
                                   {.style = {.height = Dimension::points(400)}});
         }));
-        ui::take(runtime->update([this](authoring::Change& change) { change.sheet(properties->sheet()); }));
     }
 
     // Executes what the panel asked for, as the application does after every event.
@@ -76,7 +75,6 @@ struct Host {
     }
     template<class Event> void send(Event event) {
         const InputEvent input{std::chrono::microseconds(++time), std::move(event)};
-        panel->observe(input);
         for (const auto& execution : ui::dispatch(*runtime, input).executions)
             check(execution.outcome.status == CommandOutcomeStatus::success);
         settle();
@@ -167,6 +165,10 @@ void browses(const std::string& fixture) {
     host.key(Key::down);
     host.key(Key::space, {.control = true});
     check(host.rows() == "Camera\nWorld\nGround\n>Hidden\n>Object\nMaterials\n");
+    host.key(Key::up);
+    host.key(Key::up);
+    host.key(Key::enter, {.shift = true});
+    check(host.rows() == "Camera\nWorld\n>Ground\n>Hidden\n>Object\nMaterials\n");
     host.key(Key::left);
     host.key(Key::left);
     check(host.runtime->focused() == "prims-item-/World" && host.rows() == "Camera\nWorld\n");
@@ -347,15 +349,16 @@ void moves_the_camera(const std::string& fixture) {
         auto scene = authoring::ExternalTextureView(
             "Viewport", "viewport",
             {authoring::Text("caption", {.id = "caption",
-                                         .style = {.stack_horizontal = Align::start, .stack_vertical = Align::start}}),
+                                         .style = {.stack_horizontal = Align::start, .stack_vertical = Align::start},
+                                         .pointer_through = true}),
              authoring::Button(
                  "Over", "test.over",
                  {.node = {.id = "over", .style = {.stack_horizontal = Align::end, .stack_vertical = Align::end}}})},
-            {.node = {.id = "viewport", .style = {.width = Dimension::points(300)}}});
+            {.node = {.id = "viewport", .style = {.width = Dimension::points(300)}, .pointer_through = true}});
         return authoring::Row({authoring::Column({half(self.panel->compose()), half(self.properties->compose())},
                                                  {.id = "left", .style = {.width = Dimension::points(300)}}),
                                std::move(scene)},
-                              {.style = {.height = Dimension::points(400)}});
+                              {.style = {.height = Dimension::points(400)}, .pointer_through = true});
     });
     const auto submit = [&](workbench::Command command) { host.requested.push_back(std::move(command)); };
     ui::CameraInput camera(*host.runtime, "viewport", submit);

@@ -26,9 +26,6 @@ public:
     kumihimo::authoring::Element compose() const;
     // Shows the workbench's current state. False if the panel already did.
     bool show(const workbench::Workbench&);
-    // Give it every event before the runtime, which does not tell a command which modifiers were held:
-    // kumihimo#653.
-    void observe(const kumihimo::InputEvent&);
 
 private:
     void select(const kumihimo::authoring::Change&);
@@ -42,7 +39,6 @@ private:
     std::shared_ptr<const workbench::PrimRows> rows_;
     pxr::SdfPathVector selection_;
     std::optional<std::string> anchor_; // The row that a range selection starts from.
-    kumihimo::Modifiers modifiers_;     // Of the last key or pointer event.
     kumihimo::Signal<kumihimo::authoring::SharedRows<kumihimo::authoring::TreeItem>> items_;
     kumihimo::Signal<std::vector<std::string>> selected_; // Only keys of `items_`.
     kumihimo::Signal<kumihimo::TextEditState> search_;

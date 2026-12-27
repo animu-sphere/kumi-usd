@@ -21,8 +21,8 @@ std::optional<Data> meaning(const kumihimo::KeyDown& key, bool editing) {
             return key.modifiers.shift ? Data(FocusPrevious{}) : Data(FocusNext{});
         case Key::enter:
         case Key::space:
-            // Control and Shift stay with the application, which may select several rows with them.
-            return editing || key.repeat ? std::nullopt : std::optional<Data>(Activate{});
+            // The command may read Control and Shift, for example to select several rows.
+            return editing || key.repeat ? std::nullopt : std::optional<Data>(Activate{key.modifiers});
         case Key::escape:
             return plain ? std::optional<Data>(Cancel{}) : std::nullopt;
         case Key::up:
