@@ -5,8 +5,10 @@
 #include <pxr/base/gf/range1f.h>
 #include <pxr/base/gf/rotation.h>
 #include <pxr/usd/usd/prim.h>
+#include <pxr/usd/usd/primRange.h>
 #include <pxr/usd/usdGeom/bboxCache.h>
 #include <pxr/usd/usdGeom/boundable.h>
+#include <pxr/usd/usdGeom/camera.h>
 #include <pxr/usd/usdGeom/imageable.h>
 #include <pxr/usd/usdGeom/pointInstancer.h>
 #include <pxr/usd/usdGeom/tokens.h>
@@ -30,12 +32,19 @@ GfMatrix4d upright(bool z_up) { return rotation(GfVec3d::XAxis(), z_up ? 90 : 0)
 
 double turned(double degrees, double by) { return std::remainder(degrees + by, 360); }
 
-} // namespace
+struct Extent {
+    GfRange3d aligned;
+    GfBBox3d oriented;
+};
 
-std::optional<Sphere> bounds(const UsdStageRefPtr& stage, const SdfPathVector& paths, UsdTimeCode time,
-                             const Instances& instances) {
-    UsdGeomBBoxCache cache(time, {UsdGeomTokens->default_, UsdGeomTokens->proxy}, /*useExtentsHint=*/true);
-    GfRange3d range;
+Extent measure(const UsdStageRefPtr& stage, const SdfPathVector& paths, UsdTimeCode time, const Purposes& purposes,
+               const Instances& instances) {
+    UsdGeomBBoxCache cache(time, tokens(purposes), /*useExtentsHint=*/true);
+    Extent result;
+    const auto add = [&](const GfBBox3d& box) {
+        result.aligned.UnionWith(box.ComputeAlignedRange());
+        result.oriented = GfBBox3d::Combine(result.oriented, box);
+    };
     for (const auto& path : paths) {
         const auto prim = stage->GetPrimAtPath(path);
         if (!prim || !prim.IsActive()) continue;
@@ -43,15 +52,39 @@ std::optional<Sphere> bounds(const UsdStageRefPtr& stage, const SdfPathVector& p
         if (const UsdGeomPointInstancer instancer(prim); instancer && chosen != instances.end()) {
             const auto count = int(instancer.GetInstanceCount(time));
             for (const auto index : chosen->second)
-                if (index < count)
-                    range.UnionWith(cache.ComputePointInstanceWorldBound(instancer, index).ComputeAlignedRange());
+                if (index < count) add(cache.ComputePointInstanceWorldBound(instancer, index));
         } else {
-            range.UnionWith(cache.ComputeWorldBound(prim).ComputeAlignedRange());
+            add(cache.ComputeWorldBound(prim));
         }
     }
+    return result;
+}
+
+std::optional<Sphere> around(const GfRange3d& range) {
     const auto radius = range.IsEmpty() ? 0 : range.GetSize().GetLength() / 2;
     if (!(radius > 0) || !std::isfinite(radius)) return {};
     return Sphere{range.GetMidpoint(), radius};
+}
+
+} // namespace
+
+std::optional<Sphere> bounds(const UsdStageRefPtr& stage, const SdfPathVector& paths, UsdTimeCode time,
+                             const Purposes& purposes, const Instances& instances) {
+    return around(measure(stage, paths, time, purposes, instances).aligned);
+}
+
+std::vector<GfBBox3d> boxes(const UsdStageRefPtr& stage, const SdfPathVector& paths, UsdTimeCode time,
+                            const Purposes& purposes, const Instances& instances) {
+    const auto extent = measure(stage, paths, time, purposes, instances);
+    if (!around(extent.aligned)) return {};
+    return {GfBBox3d(extent.aligned), extent.oriented};
+}
+
+SdfPathVector find_cameras(const UsdStageRefPtr& stage) {
+    SdfPathVector result;
+    for (const auto& prim : stage->Traverse())
+        if (prim.IsA<UsdGeomCamera>()) result.push_back(prim.GetPath());
+    return result;
 }
 
 bool may_change_bounds(const UsdStageRefPtr& stage, const SdfPath& property) {

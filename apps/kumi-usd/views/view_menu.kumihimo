@@ -1,0 +1,161 @@
+record SceneCamera {
+    path: string
+    label: string
+}
+
+// The menu bar over the viewport, laid out and named as in usdview. libs/ui supplies the names. Only what works is here.
+view ViewMenu {
+    // The key of the open menu, and of the open submenu in it.
+    input open: string
+    input submenus: list<string>
+    command menu.display
+    command menu.select
+    command menu.camera
+    command menu.lights
+    command menu.view_submenu(name: string)
+    // How the scene is shown. Each of these has the key of the chosen item.
+    input shading: string
+    input complexity: string
+    input background: string
+    input picks: string
+    command view.shading(mode: string)
+    command view.complexity(level: string)
+    command view.background(color: string)
+    command pick.mode(mode: string)
+    // Settings that are on or off.
+    input guides: bool
+    input proxies: bool
+    input renders: bool
+    input boxes: bool
+    input aligned_boxes: bool
+    input oriented_boxes: bool
+    input playback_boxes: bool
+    input scene_lights: bool
+    input camera_light: bool
+    input dome_light: bool
+    input dome_visible: bool
+    input prim_info: bool
+    command view.toggle(setting: string)
+    command pick.info
+    // The camera prims of the stage, and the path of the one in use. That is empty for the free camera.
+    input cameras: list<SceneCamera>
+    input camera: string
+    // What the list leaves out; empty for nothing.
+    input more_cameras: string
+    // Whether the selected prim is a camera.
+    input camera_selected: bool
+    command camera.use(path: string)
+    command camera.use_selected
+    command camera.frame
+    command camera.reset
+    command image.copy
+    command image.save
+    Column {
+        id: "view-menu-area"
+        MenuBar {
+            id: "view-menus"
+            label: "Viewport menu"
+            open: open
+            submenus: submenus
+            MenuBarMenu {
+                key: display
+                label: "Display"
+                on activate: menu.display
+                MenuItem {
+                    key: shading
+                    label: "Shading Mode"
+                    on activate: menu.view_submenu(name: "shading")
+                    MenuItem { key: wireframe  label: "Wireframe"  shortcut: "Ctrl+0"  checked: shading == "wireframe"  radio: true  on activate: view.shading(mode: "wireframe") }
+                    MenuItem { key: wireframe_on_surface  label: "WireframeOnSurface"  shortcut: "Ctrl+1"  checked: shading == "wireframe_on_surface"  radio: true  on activate: view.shading(mode: "wireframe_on_surface") }
+                    MenuItem { key: smooth  label: "Smooth Shaded"  shortcut: "Ctrl+2"  checked: shading == "smooth"  radio: true  on activate: view.shading(mode: "smooth") }
+                    MenuItem { key: flat  label: "Flat Shaded"  shortcut: "Ctrl+3"  checked: shading == "flat"  radio: true  on activate: view.shading(mode: "flat") }
+                    MenuItem { key: points  label: "Points"  shortcut: "Ctrl+4"  checked: shading == "points"  radio: true  on activate: view.shading(mode: "points") }
+                    MenuItem { key: geometry  label: "Geom Only"  shortcut: "Ctrl+6"  checked: shading == "geometry"  radio: true  on activate: view.shading(mode: "geometry") }
+                    MenuItem { key: geometry_smooth  label: "Geom Smooth"  shortcut: "Ctrl+7"  checked: shading == "geometry_smooth"  radio: true  on activate: view.shading(mode: "geometry_smooth") }
+                    MenuItem { key: geometry_flat  label: "Geom Flat"  shortcut: "Ctrl+8"  checked: shading == "geometry_flat"  radio: true  on activate: view.shading(mode: "geometry_flat") }
+                }
+                MenuItem {
+                    key: complexity
+                    label: "Complexity"
+                    on activate: menu.view_submenu(name: "complexity")
+                    MenuItem { key: low  label: "Low"  checked: complexity == "low"  radio: true  on activate: view.complexity(level: "low") }
+                    MenuItem { key: medium  label: "Medium"  checked: complexity == "medium"  radio: true  on activate: view.complexity(level: "medium") }
+                    MenuItem { key: high  label: "High"  checked: complexity == "high"  radio: true  on activate: view.complexity(level: "high") }
+                    MenuItem { key: very_high  label: "Very High"  checked: complexity == "very_high"  radio: true  on activate: view.complexity(level: "very_high") }
+                }
+                MenuItem {
+                    key: boxes
+                    label: "Bounding Box"
+                    on activate: menu.view_submenu(name: "boxes")
+                    MenuItem { key: shown  label: "Show Bounding Boxes"  shortcut: "Ctrl+B"  checked: boxes  on activate: view.toggle(setting: "boxes") }
+                    MenuSeparator { }
+                    MenuItem { key: aligned  label: "Show Axis-Aligned"  checked: aligned_boxes  on activate: view.toggle(setting: "aligned_boxes") }
+                    MenuItem { key: oriented  label: "Show Oriented"  checked: oriented_boxes  on activate: view.toggle(setting: "oriented_boxes") }
+                    MenuItem { key: playback  label: "Show During Playback"  checked: playback_boxes  on activate: view.toggle(setting: "playback_boxes") }
+                }
+                MenuItem {
+                    key: purposes
+                    label: "Display Purposes"
+                    on activate: menu.view_submenu(name: "purposes")
+                    MenuItem { key: guide  label: "Guide"  checked: guides  on activate: view.toggle(setting: "guides") }
+                    MenuItem { key: proxy  label: "Proxy"  checked: proxies  on activate: view.toggle(setting: "proxies") }
+                    MenuItem { key: render  label: "Render"  checked: renders  on activate: view.toggle(setting: "renders") }
+                }
+                MenuSeparator { }
+                MenuItem { key: info  label: "Show Rollover Prim Info"  shortcut: "Shift+I"  checked: prim_info  on activate: pick.info }
+                MenuSeparator { }
+                MenuItem {
+                    key: background
+                    label: "Background Color"
+                    on activate: menu.view_submenu(name: "background")
+                    MenuItem { key: black  label: "Black"  checked: background == "black"  radio: true  on activate: view.background(color: "black") }
+                    MenuItem { key: dark_grey  label: "Grey (Dark)"  checked: background == "dark_grey"  radio: true  on activate: view.background(color: "dark_grey") }
+                    MenuItem { key: light_grey  label: "Grey (Light)"  checked: background == "light_grey"  radio: true  on activate: view.background(color: "light_grey") }
+                    MenuItem { key: white  label: "White"  checked: background == "white"  radio: true  on activate: view.background(color: "white") }
+                }
+                MenuItem { key: dome_visible  label: "Show Dome Light Textures"  checked: dome_visible  on activate: view.toggle(setting: "dome_visible") }
+            }
+            MenuBarMenu {
+                key: select
+                label: "Select"
+                on activate: menu.select
+                MenuItem { key: prims  label: "Select Prims"  checked: picks == "prims"  radio: true  on activate: pick.mode(mode: "prims") }
+                MenuItem { key: models  label: "Select Models"  checked: picks == "models"  radio: true  on activate: pick.mode(mode: "models") }
+                MenuItem { key: instances  label: "Select Instances"  checked: picks == "instances"  radio: true  on activate: pick.mode(mode: "instances") }
+                MenuItem { key: prototypes  label: "Select Prototypes"  checked: picks == "prototypes"  radio: true  on activate: pick.mode(mode: "prototypes") }
+            }
+            MenuBarMenu {
+                key: camera
+                label: "Camera"
+                on activate: menu.camera
+                MenuItem {
+                    key: cameras
+                    label: "Select Camera"
+                    on activate: menu.view_submenu(name: "cameras")
+                    MenuItem { key: free  label: "Free Camera"  checked: camera == ""  radio: true  on activate: camera.use(path: "") }
+                    for each in cameras {
+                        MenuItem { key: each.path  label: each.label  checked: camera == each.path  radio: true  on activate: camera.use(path: each.path) }
+                    }
+                    if more_cameras != "" {
+                        MenuItem { key: more  label: more_cameras  disabled: true  on activate: camera.use_selected }
+                    }
+                }
+                MenuItem { key: use_selected  label: "Set As Active Camera"  disabled: !camera_selected  on activate: camera.use_selected }
+                MenuSeparator { }
+                MenuItem { key: frame  label: "Frame Selected"  shortcut: "F"  on activate: camera.frame }
+                MenuItem { key: reset  label: "Reset View"  on activate: camera.reset }
+                MenuSeparator { }
+                MenuItem { key: copy  label: "Copy Viewer Image"  on activate: image.copy }
+                MenuItem { key: save  label: "Save Viewer Image..."  on activate: image.save }
+            }
+            MenuBarMenu {
+                key: lights
+                label: "Lights"
+                on activate: menu.lights
+                MenuItem { key: scene  label: "Enable Scene Lights"  checked: scene_lights  on activate: view.toggle(setting: "scene_lights") }
+                MenuItem { key: camera  label: "Enable Default Camera Light"  checked: camera_light  on activate: view.toggle(setting: "camera_light") }
+                MenuItem { key: dome  label: "Enable Default Dome Light"  checked: dome_light  on activate: view.toggle(setting: "dome_light") }
+            }
+        }
+    }
+}

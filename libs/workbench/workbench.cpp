@@ -87,6 +87,7 @@ Result Workbench::run(const OpenStage& command) {
     ++revision_;
     prim_rows_.reset(); // Even if the other stage has the same ones.
     drop_selected();
+    cameras_.reset();
     stage_bounds_.reset();
     free_camera_.reset();
     return succeeded(std::move(diagnostics));
@@ -321,6 +322,17 @@ Result Workbench::run(const SetPlaybackRange& command) {
     return succeeded();
 }
 
+Result Workbench::run(const UseCamera& command) {
+    if (command.camera.IsEmpty()) {
+        use(free_camera());
+        return succeeded();
+    }
+    if (!has_camera(stage(), command.camera))
+        return refused("The stage has no camera at <" + command.camera.GetString() + ">");
+    session_.scene_camera = command.camera;
+    return succeeded();
+}
+
 Result Workbench::run(const OrbitCamera& command) {
     if (!std::isfinite(command.left) || !std::isfinite(command.up)) return refused("An angle is not a finite number");
     auto camera = free_camera();
@@ -349,8 +361,9 @@ Result Workbench::run(const ZoomCamera& command) {
 
 Result Workbench::run(const FrameSelection&) {
     const auto& selection = session_.selection;
-    const auto sphere =
-        selection.empty() ? stage_bounds() : bounds(stage(), selection, session_.time, session_.instances);
+    const auto sphere = selection.empty()
+                            ? stage_bounds()
+                            : bounds(stage(), selection, session_.time, display_.purposes, session_.instances);
     if (!sphere) return refused("The selected prims draw nothing that could be framed");
     auto camera = free_camera();
     camera.frame(*sphere);
@@ -362,6 +375,40 @@ Result Workbench::run(const ResetCamera&) {
     session_.scene_camera = has_camera(stage(), session_.first_camera) ? session_.first_camera : SdfPath();
     stage_bounds_.reset(); // The stage may have moved on since.
     free_camera_.reset();
+    return succeeded();
+}
+
+Result Workbench::run(const SetShading& command) {
+    display_.shading = command.shading;
+    return succeeded();
+}
+
+Result Workbench::run(const SetComplexity& command) {
+    display_.complexity = command.complexity;
+    return succeeded();
+}
+
+Result Workbench::run(const ShowPurposes& command) {
+    if (command.purposes == display_.purposes) return succeeded();
+    // What comes into view does not move the camera, even if nothing has asked for the view yet.
+    if (session_.scene_camera.IsEmpty()) (void)free_camera();
+    display_.purposes = command.purposes;
+    stage_bounds_.reset();
+    return succeeded();
+}
+
+Result Workbench::run(const SetLights& command) {
+    display_.lights = command.lights;
+    return succeeded();
+}
+
+Result Workbench::run(const ShowBoundingBoxes& command) {
+    display_.boxes = command.boxes;
+    return succeeded();
+}
+
+Result Workbench::run(const SetBackground& command) {
+    display_.background = command.background;
     return succeeded();
 }
 
@@ -383,6 +430,7 @@ void Workbench::drop_outdated(const usd::StageChanges& changes) {
     if (std::ranges::any_of(changes.resynced, resyncs_prim)) {
         forget_missing();
         stage_bounds_.reset();
+        cameras_.reset();
         // A prim has a row only if its parent has one or is the root. Its coming or going can also change that parent's.
         std::unordered_set<SdfPath, SdfPath::Hash> parents;
         for (const auto& path : changes.resynced) {
@@ -476,7 +524,8 @@ bool Workbench::selection_loadable() const {
 const Sphere& Workbench::stage_bounds() const {
     // A stage that draws nothing is viewed as if it had a unit sphere.
     if (!stage_bounds_)
-        stage_bounds_ = bounds(stage(), {SdfPath::AbsoluteRootPath()}, session_.time).value_or(Sphere{});
+        stage_bounds_ =
+            bounds(stage(), {SdfPath::AbsoluteRootPath()}, session_.time, display_.purposes).value_or(Sphere{});
     return *stage_bounds_;
 }
 
@@ -496,6 +545,34 @@ GfCamera Workbench::camera() const {
     if (!session_.scene_camera.IsEmpty())
         return UsdGeomCamera(stage()->GetPrimAtPath(session_.scene_camera)).GetCamera(session_.time);
     return free_camera().view(stage_bounds());
+}
+
+std::shared_ptr<const SdfPathVector> Workbench::cameras() const {
+    if (!cameras_) cameras_ = std::make_shared<const SdfPathVector>(find_cameras(stage()));
+    return cameras_;
+}
+
+SdfPath Workbench::selected_camera() const {
+    if (session_.selection.size() != 1 || !has_camera(stage(), session_.selection.front())) return {};
+    return session_.selection.front();
+}
+
+std::vector<GfBBox3d> Workbench::selection_boxes() const {
+    const auto& [shown, aligned, oriented, during_playback] = display_.boxes;
+    if (!shown || !(aligned || oriented) || session_.selection.empty() || (animating() && !during_playback)) return {};
+    if (!selection_boxes_ || selection_boxes_->revision != revision_ || selection_boxes_->time != session_.time ||
+        selection_boxes_->selection != session_.selection || selection_boxes_->instances != session_.instances ||
+        selection_boxes_->purposes != display_.purposes)
+        selection_boxes_ = {revision_,
+                            session_.time,
+                            session_.selection,
+                            session_.instances,
+                            display_.purposes,
+                            boxes(stage(), session_.selection, session_.time, display_.purposes, session_.instances)};
+    auto result = selection_boxes_->boxes;
+    if (!result.empty() && !oriented) result.pop_back();
+    if (!result.empty() && !aligned) result.erase(result.begin());
+    return result;
 }
 
 std::shared_ptr<const PrimRows> Workbench::prim_rows() const {

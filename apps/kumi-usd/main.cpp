@@ -11,7 +11,9 @@
 #include <ui/prim_panel.hpp>
 #include <ui/property_panel.hpp>
 #include <ui/timeline_panel.hpp>
+#include <ui/view_menu.hpp>
 #include <win32/file_dialog.hpp>
+#include <win32/image_output.hpp>
 #include <win32/presenter.hpp>
 #include <win32/window.hpp>
 #include <workbench/workbench.hpp>
@@ -21,6 +23,7 @@
 #include <kumihimo/ui/runtime.hpp>
 #pragma warning(push, 0)
 #include <pxr/base/tf/stringUtils.h>
+#include <pxr/imaging/hio/image.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/attribute.h>
 #include <pxr/usd/usd/prim.h>
@@ -142,17 +145,51 @@ constexpr std::array prim_kinds{
     PrimKindItem{"abstract", "Show abstract prims", &workbench::PrimKinds::abstract},
 };
 
-// The items of the Select menu.
-struct PickModeItem {
-    const char *name, *label;
-    workbench::PickMode mode;
-};
-constexpr std::array pick_modes{
-    PickModeItem{"prims", "Select prims", workbench::PickMode::prims},
-    PickModeItem{"models", "Select models", workbench::PickMode::models},
-    PickModeItem{"instances", "Select instances", workbench::PickMode::instances},
-    PickModeItem{"prototypes", "Select prototypes", workbench::PickMode::prototypes},
-};
+// What the renderer needs to know of the workbench's settings.
+hydra::DrawMode draw_mode(workbench::Shading shading) {
+    using workbench::Shading;
+    switch (shading) {
+        case Shading::wireframe:
+            return hydra::DrawMode::wireframe;
+        case Shading::wireframe_on_surface:
+            return hydra::DrawMode::wireframe_on_surface;
+        case Shading::smooth:
+            break;
+        case Shading::flat:
+            return hydra::DrawMode::flat;
+        case Shading::points:
+            return hydra::DrawMode::points;
+        case Shading::geometry:
+            return hydra::DrawMode::geometry;
+        case Shading::geometry_smooth:
+            return hydra::DrawMode::geometry_smooth;
+        case Shading::geometry_flat:
+            return hydra::DrawMode::geometry_flat;
+    }
+    return hydra::DrawMode::smooth;
+}
+
+hydra::Display display_of(const workbench::Workbench& workbench) {
+    const auto& settings = workbench.display();
+    return {.mode = draw_mode(settings.shading),
+            .complexity = workbench::refinement(settings.complexity),
+            .guides = settings.purposes.guide,
+            .proxies = settings.purposes.proxy,
+            .renders = settings.purposes.render,
+            .scene_lights = settings.lights.scene,
+            .camera_light = settings.lights.camera,
+            .dome_light = settings.lights.dome,
+            .dome_visible = settings.lights.dome_visible,
+            .background = workbench::color(settings.background),
+            .boxes = workbench.selection_boxes()};
+}
+
+hydra::View view_of(const workbench::Workbench& workbench) {
+    const auto& prim = workbench.scene_camera();
+    // Hydra does not know a camera in an instance by its path there.
+    const bool known = !prim.IsEmpty() && !workbench.stage()->GetPrimAtPath(prim).IsInstanceProxy();
+    return {workbench.camera(), known ? prim : pxr::SdfPath()};
+}
 
 class Application {
 public:
@@ -171,7 +208,6 @@ public:
                                                   .theme = &theme,
                                                   .composes_from_state = true});
         open_menu = runtime->state("open-menu", std::string());
-        open_view_menu = runtime->state("open-view-menu", std::string());
         open_prim_menu = runtime->state("open-prim-menu", std::string());
         caption = runtime->state("caption", std::string());
         message = runtime->state("message", std::string());
@@ -186,6 +222,10 @@ public:
                           [this](workbench::Command command) { requested.push_back(std::move(command)); });
         timeline.emplace(*runtime, load_view("timeline.kumihimo"),
                          [this](workbench::Command command) { requested.push_back(std::move(command)); });
+        view_menu.emplace(
+            *runtime, load_view("view_menu.kumihimo"),
+            [this](workbench::Command command) { requested.push_back(std::move(command)); },
+            [this](ui::ViewMenu::ImageRequest wanted) { image_request = wanted; });
         camera_input.emplace(*runtime, "viewport",
                              [this](workbench::Command command) { requested.push_back(std::move(command)); });
         pick_input.emplace(
@@ -206,7 +246,6 @@ public:
                               authoring::Value<bool> enabled = true) {
             const auto close_and_run = [this, run = std::move(run)](authoring::Change& change) {
                 change.set(*open_menu, std::string());
-                change.set(*open_view_menu, std::string());
                 change.set(*open_prim_menu, std::string());
                 run();
             };
@@ -222,24 +261,18 @@ public:
         item("prims.load", "Load", [load] { load(true); }, *loadable);
         item("prims.unload", "Unload", [load] { load(false); }, *loadable);
         item("app.quit", "Quit", [this] { window.close(); });
-        item("camera.frame", "Frame Selected", [this] { requested.push_back(workbench::FrameSelection{}); });
-        item("camera.reset", "Reset View", [this] { requested.push_back(workbench::ResetCamera{}); });
         // Opens the menu, or closes it while it is open.
         const auto menu = [&](const char* id, const char* label, const char* key, Text& open) {
             command(id, label, [this, &open, key](authoring::Change& change) {
                 const auto next = open->read() == key ? std::string() : std::string(key);
-                for (auto* bar : {&open_menu, &open_view_menu, &open_prim_menu})
-                    change.set(**bar, bar == &open ? next : std::string());
+                view_menu->close(change);
+                for (auto* bar : {&open_menu, &open_prim_menu}) change.set(**bar, bar == &open ? next : std::string());
             });
         };
         menu("menu.file", "File menu", "file", open_menu);
         menu("menu.edit", "Edit menu", "edit", open_menu);
-        menu("menu.camera", "Camera menu", "camera", open_view_menu);
         menu("menu.show", "Show menu", "show", open_prim_menu);
-        menu("menu.view", "View menu", "view", open_view_menu);
-        menu("menu.select", "Select menu", "select", open_view_menu);
-        view.value("open_menu", *open_menu).value("open_view_menu", *open_view_menu);
-        view.value("open_prim_menu", *open_prim_menu);
+        view.value("open_menu", *open_menu).value("open_prim_menu", *open_prim_menu);
         // Each shows or hides one kind of prims.
         for (std::size_t i = 0; i < prim_kinds.size(); ++i) {
             const auto& [name, label, shown] = prim_kinds[i];
@@ -251,29 +284,20 @@ public:
                 requested.push_back(workbench::ShowPrimKinds{kinds});
             });
         }
-        for (std::size_t i = 0; i < pick_modes.size(); ++i) {
-            const auto& [name, label, mode] = pick_modes[i];
-            picks[i] = runtime->state(std::string("picks-") + name, workbench.pick_mode() == mode);
-            view.bind(std::string("picks_") + name, *picks[i]);
-            item((std::string("pick.") + name).c_str(), label,
-                 [this, mode = mode] { requested.push_back(workbench::SetPickMode{mode}); });
-        }
         prim_info = runtime->state("prim-info", std::string());
-        prim_info_shown = runtime->state("prim-info-shown", workbench.prim_info());
-        view.value("prim_info", *prim_info).bind("prim_info_shown", *prim_info_shown);
-        item("pick.info", "Show rollover prim info",
-             [this] { requested.push_back(workbench::ShowPrimInfo{!workbench.prim_info()}); });
-        view.value("caption", *caption).value("message", *message);
+        view.value("prim_info", *prim_info).value("caption", *caption).value("message", *message);
         view.value("path", (*status)[0]).value("cpu", (*status)[1]).value("gpu", (*status)[2]);
         view.element("prims", [this] { return prims->compose(); });
         view.element("properties", [this] { return properties->compose(); });
         view.element("inspector", [this] { return inspector->compose(); });
         view.element("timeline", [this] { return timeline->compose(); });
+        view.element("view_menu", [this] { return view_menu->compose(); });
         take(runtime->mount(view));
         prims->show(workbench);
         properties->show(workbench);
         inspector->show(workbench);
         timeline->show(workbench);
+        view_menu->show(workbench);
         show_prim_kinds();
         window.ignores_user = options.smoke;
         window.redraw = [this] { frame(); };
@@ -289,6 +313,7 @@ public:
             const auto update = ui::dispatch(*runtime, event);
             camera_input->handle(event, update, workbench);
             pick_input->handle(event, update, workbench);
+            view_menu->handle(event, update, workbench);
             if (const auto* key = std::get_if<kumihimo::KeyDown>(&event.data))
                 if (const auto* command = shortcut(*key, update))
                     changed |= take(runtime->invoke(command, {}, kumihimo::CommandSource::keyboard)).replaced;
@@ -306,6 +331,36 @@ public:
                 execute_requested();
             }
         }
+        if (const auto wanted = std::exchange(image_request, std::nullopt)) take_image(*wanted);
+    }
+
+    // Copies or saves the image in the view, as it is without what the UI shows over it.
+    void take_image(ui::ViewMenu::ImageRequest wanted) {
+        blocked = true;
+        settle();
+        if (changed) frame(); // The latest state, and without the menu, which would stay beside the dialog.
+        try {
+            const auto image = viewport.read();
+            if (!image) throw std::runtime_error("The view has no image yet");
+            if (wanted == ui::ViewMenu::ImageRequest::copy)
+                copy_image(*image);
+            else if (const auto path = choose_image(suggested_image()))
+                win32::save_image(*image, *path);
+            show_diagnostics({});
+        } catch (const std::runtime_error& error) {
+            show_diagnostics({{usd::Diagnostic::Severity::error, error.what()}});
+        }
+    }
+
+    // Beside the stage, and as usdview names it: by the stage, the camera and the time.
+    std::filesystem::path suggested_image() const {
+        const auto layer = workbench.stage()->GetRootLayer();
+        std::array<char, 32> frame{};
+        std::snprintf(frame.data(), frame.size(), "_%04.0f.png", std::trunc(workbench.time()));
+        const auto camera = workbench.scene_camera().GetName();
+        auto name = path_of(layer->GetDisplayName()).stem();
+        name += path_of((camera.empty() ? "" : "_" + camera) + frame.data());
+        return path_of(layer->GetRealPath()).parent_path().make_preferred() / name;
     }
 
     // The command that a key requests, as in usdview, or null. The menus in window.kumihimo show these keys.
@@ -359,10 +414,10 @@ public:
             changed = true;
         }
         changed |= prims->show(workbench);
+        changed |= view_menu->show(workbench); // Also when it opens, which requests no command.
         if (any) {
             show_loadable();
             show_prim_kinds();
-            show_picking();
             show_time();
         } else {
             changed |= inspector->show(workbench); // Another of its tabs may be chosen, which requests no command.
@@ -378,6 +433,7 @@ public:
             show_loadable();
         }
         changed |= prims->show(workbench);
+        changed |= view_menu->show(workbench);
         // While time passes, the values follow it at a pace that can be read and leaves the frames their time.
         if (!workbench.animating() || std::chrono::steady_clock::now() - time_shown >= std::chrono::milliseconds(100))
             show_time();
@@ -400,19 +456,6 @@ public:
         if (same) return;
         take(runtime->update([&](authoring::Change& change) {
             for (std::size_t i = 0; i < prim_kinds.size(); ++i) change.set(*kinds_shown[i], shown(i));
-        }));
-        changed = true;
-    }
-
-    // Checks the menu items for what a click selects, and for the information about the prim under the pointer.
-    void show_picking() {
-        const auto picked = [&](std::size_t i) { return workbench.pick_mode() == pick_modes[i].mode; };
-        bool same = prim_info_shown->read() == workbench.prim_info();
-        for (std::size_t i = 0; i < pick_modes.size(); ++i) same &= picks[i]->read() == picked(i);
-        if (same) return;
-        take(runtime->update([&](authoring::Change& change) {
-            change.set(*prim_info_shown, workbench.prim_info());
-            for (std::size_t i = 0; i < pick_modes.size(); ++i) change.set(*picks[i], picked(i));
         }));
         changed = true;
     }
@@ -441,7 +484,7 @@ public:
         pxr::SdfPathVector paths;
         if (!workbench.animating()) paths = workbench.selection();
         std::erase(paths, pxr::SdfPath::AbsoluteRootPath());
-        const hydra::View view{workbench.camera(), workbench.scene_camera()};
+        const auto view = view_of(workbench);
         const bool moved = std::exchange(highlighted_view, view) != view;
         highlight_waits = moved && !paths.empty() && renderer != hydra::storm();
         if (highlight_waits) paths.clear();
@@ -489,7 +532,7 @@ public:
         if (request.visible) {
             const auto image =
                 viewport.render(presenter, *started, {request.extent.width, request.extent.height},
-                                pxr::UsdTimeCode(workbench.time()), {workbench.camera(), workbench.scene_camera()});
+                                pxr::UsdTimeCode(workbench.time()), view_of(workbench), display_of(workbench));
             take(runtime->bind_external_textures({{"viewport", image, request.extent}}));
             render = {viewport.cpu_render(), new_renderer_timings()};
         }
@@ -551,7 +594,7 @@ public:
     kumihimo::Theme theme = kumihimo::dark_theme();
     std::optional<authoring::Runtime> runtime;
     using Text = std::optional<kumihimo::Signal<std::string>>;
-    Text open_menu, open_view_menu, open_prim_menu; // The key of each menu bar's open menu; empty while all are closed.
+    Text open_menu, open_prim_menu;                 // The key of each menu bar's open menu; empty while all are closed.
     std::optional<kumihimo::Signal<bool>> loadable; // Whether a selected prim is.
     std::array<std::optional<kumihimo::Signal<bool>>, prim_kinds.size()> kinds_shown;
     std::optional<ui::PrimPanel> prims;
@@ -560,9 +603,8 @@ public:
     std::optional<ui::TimelinePanel> timeline;
     std::optional<ui::CameraInput> camera_input;
     std::optional<ui::PickInput> pick_input;
-    std::array<std::optional<kumihimo::Signal<bool>>, pick_modes.size()> picks;
-    Text prim_info; // About the prim under the pointer, by lines.
-    std::optional<kumihimo::Signal<bool>> prim_info_shown;
+    std::optional<ui::ViewMenu> view_menu;
+    Text prim_info;                                    // About the prim under the pointer, by lines.
     std::optional<kumihimo::Signal<float>> top_height; // Of the panes with the prim tree and the viewport.
     pxr::SdfPathVector highlighted;                    // What the viewport highlights, since this revision.
     workbench::Revision highlighted_revision = 0;
@@ -571,8 +613,16 @@ public:
     std::chrono::steady_clock::time_point time_shown;
     std::vector<workbench::Command> requested; // By the UI, not executed yet.
     std::function<std::optional<std::filesystem::path>()> choose_stage = [this] { return ask_for_stage(); };
-    bool choosing = false; // The user asked to open a stage.
-    bool blocked = false;  // Something held up the main loop since the last frame.
+    std::function<std::optional<std::filesystem::path>(const std::filesystem::path&)> choose_image =
+        [this](const std::filesystem::path& suggestion) {
+            return win32::choose_image_file(window.handle(), suggestion);
+        };
+    std::function<void(const win32::Capture&)> copy_image = [this](const win32::Capture& image) {
+        win32::copy_image(image, window.handle());
+    };
+    bool choosing = false;                                   // The user asked to open a stage.
+    std::optional<ui::ViewMenu::ImageRequest> image_request; // And for the image in the view.
+    bool blocked = false;                                    // Something held up the main loop since the last frame.
     Text caption;
     Text message; // What went wrong last.
     std::optional<Status> status;
@@ -646,7 +696,8 @@ Color encode_srgb(double red, double green, double blue) {
     return {encode(red), encode(green), encode(blue)};
 }
 
-const auto& background = hydra::SceneRenderer::background;
+// Of a new workbench.
+const auto background = workbench::color(workbench::DisplaySettings{}.background);
 
 // A highlighted color of the fixture, whose shapes only emit light. Storm mixes the highlight with the color before it
 // adds the emission; for other renderers, OpenUSD mixes it with the image, in 8 bits.
@@ -806,7 +857,7 @@ void choose(Application& app, const std::string& menu, const std::string& item) 
     expect(app.frame(), "an open menu presents");
     click(app, menu + "-menu-item-" + item);
     app.dispatch_input();
-    expect(app.open_menu->read().empty() && app.open_view_menu->read().empty(), "a chosen item closes its menu");
+    expect(app.open_menu->read().empty() && app.view_menu->open_menu().empty(), "a chosen item closes its menu");
 }
 
 // Presses a key while others are held.
@@ -836,12 +887,12 @@ void check_menus(Application& app) {
     for (const char* open : {"", "camera"}) {
         click(app, "view-menus-camera");
         app.dispatch_input();
-        expect(app.open_menu->read().empty() && app.open_view_menu->read() == open, "one menu is open at a time");
+        expect(app.open_menu->read().empty() && app.view_menu->open_menu() == open, "one menu is open at a time");
     }
     const auto camera = app.workbench.scene_camera();
     click(app, "viewport");
     app.dispatch_input();
-    expect(app.open_view_menu->read().empty() && app.workbench.scene_camera() == camera, "a press closes a menu");
+    expect(app.view_menu->open_menu().empty() && app.workbench.scene_camera() == camera, "a press closes a menu");
 
     // The menu over the prim tree checks the kinds of prims that it shows.
     for (const bool shown : {true, false}) {
@@ -1138,15 +1189,15 @@ void check_picking(Application& app) {
     };
     expect(move(u, 0.4).empty(), "nothing is told at first");
     press(app, 'I', {VK_SHIFT});
-    expect(app.prim_info_shown->read(), "Shift+I shows the information");
+    expect(app.workbench.prim_info(), "Shift+I shows the information");
     expect(move(u, 0.4).starts_with("/World/Object (Mesh)") &&
                app.prim_info->read().find("/World/Materials/Orange") != std::string::npos,
            "the prim under the pointer is described");
     expect(app.frame() && app.runtime->semantic("prim-info"), "the information is in the view");
     expect(move(0.5, 0.2).empty(), "the background is not described");
-    choose(app, "view-menus-view", "info");
+    choose(app, "view-menus-display", "info");
     app.settle();
-    expect(move(u, 0.4).empty() && !app.prim_info_shown->read(), "the menu hides the information");
+    expect(move(u, 0.4).empty() && !app.workbench.prim_info(), "the menu hides the information");
     require(app.workbench, workbench::SetTime{time});
     require(app.workbench, workbench::SetPlaying{true});
     app.settle();
@@ -1241,6 +1292,254 @@ def Xform "Fourth" (
 
     require(app.workbench, workbench::OpenStage{options.stage, pxr::SdfPath("/Camera")});
     require(app.workbench, workbench::SetPlaying{true});
+    app.settle();
+    check_frame(app, initial_size);
+    std::filesystem::remove_all(directory);
+}
+
+// What the menu over the view sets reaches the screen, and the image can be saved and copied.
+void check_display(Application& app, const Options& options) {
+    const auto directory =
+        std::filesystem::temp_directory_path() / (L"kumi-usd-display-" + std::to_wstring(GetCurrentProcessId()));
+    std::filesystem::create_directory(directory);
+    const auto root = directory / "root.usda";
+    // From left to right: a square of each purpose, and a turned one that subdivision rounds. A red light shines on them.
+    std::ofstream(root, std::ios::binary) << R"(#usda 1.0
+def Camera "Camera"
+{
+    token projection = "orthographic"
+    float horizontalAperture = 40
+    float verticalAperture = 10
+    float2 clippingRange = (1, 20)
+    double3 xformOp:translate = (0, 0, 10)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+def Camera "Near"
+{
+    token projection = "orthographic"
+    float horizontalAperture = 4
+    float verticalAperture = 4
+    float2 clippingRange = (1, 20)
+    double3 xformOp:translate = (1.5, 0, 10)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+class "Square"
+{
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    point3f[] points = [(-0.4, -0.4, 0), (0.4, -0.4, 0), (0.4, 0.4, 0), (-0.4, 0.4, 0)]
+    float3[] extent = [(-0.4, -0.4, 0), (0.4, 0.4, 0)]
+    color3f[] primvars:displayColor = [(0.5, 0.5, 0.5)]
+    uniform token subdivisionScheme = "none"
+}
+def Mesh "Guide" (inherits = </Square>)
+{
+    uniform token purpose = "guide"
+    double3 xformOp:translate = (-1.5, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+def Mesh "Proxy" (inherits = </Square>)
+{
+    uniform token purpose = "proxy"
+    double3 xformOp:translate = (-0.5, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+def Mesh "Render" (inherits = </Square>)
+{
+    uniform token purpose = "render"
+    double3 xformOp:translate = (0.5, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+def Mesh "Round" (inherits = </Square>)
+{
+    uniform token subdivisionScheme = "catmullClark"
+    uniform token interpolateBoundary = "edgeOnly"
+    double3 xformOp:translate = (1.5, 0, 0)
+    double xformOp:rotateZ = 20
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+}
+def DistantLight "Light"
+{
+    color3f inputs:color = (1, 0, 0)
+    float inputs:intensity = 15000
+}
+)";
+    const auto name = root.u8string();
+    const auto playing = app.workbench.playing();
+    require(app.workbench, workbench::SetPlaying{false});
+    require(app.workbench, workbench::OpenStage{std::string(name.begin(), name.end()), pxr::SdfPath("/Camera")});
+    const auto image = [&] {
+        app.settle();
+        app.frame();
+        for (int i = 0; i < 30 && app.changed; ++i) app.frame();
+        auto read = app.viewport.read();
+        expect(bool(read), "the view has an image");
+        return std::move(*read);
+    };
+    // Where the camera shows a position: four units from left to right.
+    const auto at = [](const win32::Capture& capture, double x, double y) {
+        const auto [width, height] = capture.extent;
+        const auto column = std::size_t((x + 2) / 4 * width), row = std::size_t(height / 2. - y / 4 * width);
+        const auto* bytes = &capture.pixels[(row * width + column) * 4];
+        return Color{bytes[0], bytes[1], bytes[2]};
+    };
+    const auto of = [&](workbench::Background value) {
+        const auto color = workbench::color(value);
+        return encode_srgb(color[0], color[1], color[2]);
+    };
+    const auto choose_in = [&](const std::string& menu, const std::string& submenu, const std::string& item) {
+        click(app, "view-menus-" + menu);
+        app.dispatch_input();
+        click(app, "view-menus-" + menu + "-menu-item-" + submenu);
+        app.dispatch_input();
+        expect(app.frame(), "an open submenu presents");
+        click(app, "view-menus-" + menu + "-menu-item-" + submenu + "-menu-item-" + item);
+        app.dispatch_input();
+        expect(app.view_menu->open_menu().empty(), "a chosen item of a submenu closes the menu");
+    };
+    using workbench::Background;
+    const auto dark = of(Background::dark_grey);
+    constexpr double guide = -1.5, proxy = -0.5, render = 0.5, round = 1.5;
+
+    const auto first = image();
+    expect(close(at(first, guide, 0), dark) && close(at(first, render, 0), dark) &&
+               !close(at(first, proxy, 0), dark, 20) && !close(at(first, round, 0), dark, 20),
+           "guides and render prims are hidden at first");
+    choose_in("display", "purposes", "guide");
+    choose_in("display", "purposes", "render");
+    choose_in("display", "purposes", "proxy");
+    auto now = image();
+    expect(!close(at(now, guide, 0), dark, 20) && !close(at(now, render, 0), dark, 20) &&
+               close(at(now, proxy, 0), dark),
+           "the menu chooses the purposes");
+    require(app.workbench, workbench::ShowPurposes{});
+
+    // The lights: red from the stage, white at the camera, and around everything.
+    const auto lit = [&](workbench::Lights lights) {
+        require(app.workbench, workbench::SetLights{lights});
+        return image();
+    };
+    const auto red = [&](const Color& color) { return color[0] > color[1] + 30 && color[0] > color[2] + 30; };
+    const auto grey = [](const Color& color) {
+        return std::abs(color[0] - color[1]) < 3 && std::abs(color[1] - color[2]) < 3;
+    };
+    expect(red(at(lit({true, false}), proxy, 0)), "the stage's light is on");
+    auto color = at(lit({false, true}), proxy, 0);
+    expect(grey(color) && color[0] > 90, "the camera's light is on alone");
+    expect(at(lit({false, false}), proxy, 0)[0] < 12, "without a light, it is dark");
+    now = lit({false, false, true, true});
+    expect(at(now, proxy, 0)[0] > 60 && !close(at(now, guide, 0), dark, 10), "a dome light shows its texture");
+    now = lit({false, false, true, false});
+    expect(at(now, proxy, 0)[0] > 60 && close(at(now, guide, 0), dark), "a dome light hides its texture");
+    require(app.workbench, workbench::SetLights{});
+
+    // The shading modes, by their keys.
+    const auto differ = [](const win32::Capture& a, const win32::Capture& b) {
+        std::size_t count = 0;
+        for (std::size_t i = 0; i < a.pixels.size(); ++i) count += std::abs(int(a.pixels[i]) - int(b.pixels[i])) > 2;
+        return count;
+    };
+    require(app.workbench, workbench::ShowPurposes{{.proxy = false}});
+    require(app.workbench, workbench::SelectPrims{});
+    const auto smooth = image();
+    std::vector<win32::Capture> lines;
+    for (const char key : {'0', '4'}) {
+        press(app, key, {VK_CONTROL});
+        lines.push_back(image());
+        expect(close(at(lines.back(), round, 0), dark), "lines and points leave the faces out");
+        bool drawn = false;
+        for (std::size_t i = 0; i < lines.back().pixels.size(); i += 4)
+            drawn |= !close({lines.back().pixels[i], lines.back().pixels[i + 1], lines.back().pixels[i + 2]}, dark, 4);
+        expect(drawn, "lines and points are drawn");
+    }
+    expect(differ(lines[0], lines[1]) > 0, "lines are not points");
+    press(app, '1', {VK_CONTROL});
+    now = image();
+    expect(close(at(now, round, 0), at(smooth, round, 0)) && differ(now, smooth) > 0, "lines are drawn on the faces");
+    press(app, '6', {VK_CONTROL});
+    now = image();
+    expect(close(at(now, round, 0), encode_srgb(0.5, 0.5, 0.5), 2), "the geometry alone has its color, without light");
+    choose_in("display", "shading", "smooth");
+    expect(differ(image(), smooth) == 0, "the menu returns to smooth shading");
+
+    // Finer division rounds the corner off.
+    const double x = round + 0.215, y = 0.461;
+    expect(!close(at(smooth, x, y), dark, 20), "a low complexity leaves the corner");
+    choose_in("display", "complexity", "very_high");
+    now = image();
+    expect(close(at(now, x, y), dark) && !close(at(now, round, 0), dark, 20), "a high complexity rounds the corner");
+    choose_in("display", "complexity", "low");
+
+    for (const auto& [key, value] : {std::pair{"black", Background::black},
+                                     {"white", Background::white},
+                                     {"light_grey", Background::light_grey}}) {
+        choose_in("display", "background", key);
+        expect(close(at(image(), guide, 0), of(value)), std::string("the background is ") + key);
+    }
+    choose_in("display", "background", "dark_grey");
+
+    // OpenUSD 26.08 draws the boxes only with Storm: HdxBoundingBoxTask needs the state of Storm's render pass.
+    require(app.workbench, workbench::SelectPrims{{pxr::SdfPath("/Round")}});
+    const auto boxed = image();
+    press(app, 'B', {VK_CONTROL});
+    const auto plain = image();
+    expect((differ(boxed, plain) > 0) == (app.renderer == hydra::storm()), "Ctrl+B hides the bounding boxes");
+    press(app, 'B', {VK_CONTROL});
+    require(app.workbench, workbench::SelectPrims{});
+
+    const auto wide = image();
+    choose_in("camera", "cameras", "/Near");
+    now = image();
+    expect(app.workbench.scene_camera() == pxr::SdfPath("/Near") && !close(at(now, 0, 0.2), dark, 20),
+           "the menu chooses a camera");
+    choose_in("camera", "cameras", "free");
+    expect(app.workbench.scene_camera().IsEmpty() && close(at(image(), 0, 0.2), at(now, 0, 0.2)),
+           "the free camera keeps the view");
+    choose_in("camera", "cameras", "/Camera");
+    expect(differ(image(), wide) == 0, "the first camera shows the same again");
+
+    // The image is what the view shows, without the UI, and goes where the person says.
+    std::filesystem::path suggested, target = directory / L"\u753b\u50cf.png";
+    const auto choose_image = std::exchange(app.choose_image, [&](const std::filesystem::path& suggestion) {
+        suggested = suggestion;
+        return std::optional(target);
+    });
+    choose(app, "view-menus-camera", "save");
+    expect(suggested == (directory / "root_Camera_0000.png").make_preferred(), "a name is suggested for the image");
+    const auto target_name = target.u8string();
+    const auto file = pxr::HioImage::OpenForReading(std::string(target_name.begin(), target_name.end()));
+    expect(file && file->GetWidth() == int(wide.extent.width) && file->GetHeight() == int(wide.extent.height) &&
+               file->GetFormat() == pxr::HioFormatUNorm8Vec3srgb,
+           "an image is saved");
+    win32::Capture saved{wide.extent, std::vector<std::uint8_t>(wide.pixels.size(), 255)};
+    std::vector<std::uint8_t> packed(wide.pixels.size() / 4 * 3);
+    pxr::HioImage::StorageSpec storage;
+    storage.width = file->GetWidth();
+    storage.height = file->GetHeight();
+    storage.depth = 1;
+    storage.format = file->GetFormat();
+    storage.data = packed.data();
+    expect(file->Read(storage), "the saved image can be read");
+    for (std::size_t i = 0; i < packed.size(); ++i) saved.pixels[i / 3 * 4 + i % 3] = packed[i];
+    expect(saved.pixels == wide.pixels, "the saved image is the one in the view");
+    win32::Capture window;
+    expect(app.frame(&window), "the view presents after its image was read");
+    expect(close(viewport_pixel(app, window, (round + 2) / 4, 0.5), at(wide, round, 0)),
+           "the image has the view's colors");
+    target = directory / "missing" / "image.png";
+    choose(app, "view-menus-camera", "save");
+    expect(!app.message->read().empty(), "an image that cannot be saved is told");
+    app.choose_image = choose_image;
+    std::optional<win32::Capture> copied;
+    const auto copy_image = std::exchange(app.copy_image, [&](const win32::Capture& capture) { copied = capture; });
+    choose(app, "view-menus-camera", "copy");
+    expect(copied && copied->pixels == wide.pixels && app.message->read().empty(), "the image is copied");
+    app.copy_image = copy_image;
+
+    require(app.workbench, workbench::ShowPurposes{});
+    expect(app.workbench.display() == workbench::DisplaySettings{}, "the settings are as at first");
+    require(app.workbench, workbench::OpenStage{options.stage, pxr::SdfPath("/Camera")});
+    require(app.workbench, workbench::SetPlaying{playing});
     app.settle();
     check_frame(app, initial_size);
     std::filesystem::remove_all(directory);
@@ -1569,6 +1868,8 @@ void smoke(Options options) {
         check_stage_change(app);
         check_picking(app);
         check_picking_instances(app, options);
+        check_display(app, options);
+        expect_no_errors(app, "with other display settings");
         check_opening(app, options);
         check_loading(app, options);
         check_variants(app, options);
@@ -1874,6 +2175,7 @@ void pick_benchmark(const Options& options) {
     Application app(options);
     fit_viewport(app, options);
     require(app.workbench, workbench::SetPlaying{false});
+    require(app.workbench, workbench::ShowBoundingBoxes{{.shown = false}}); // Only the highlight is measured.
     app.settle();
     const auto ms = [](auto from, auto to) { return std::chrono::duration<double, std::milli>(to - from).count(); };
     const auto now = [] { return std::chrono::steady_clock::now(); };

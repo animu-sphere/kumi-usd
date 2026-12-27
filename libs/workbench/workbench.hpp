@@ -3,6 +3,7 @@
 #include <usd/opened_stage.hpp>
 #include <workbench/camera.hpp>
 #include <workbench/composition_rows.hpp>
+#include <workbench/display.hpp>
 #include <workbench/picking.hpp>
 #include <workbench/prim_rows.hpp>
 #include <workbench/property_rows.hpp>
@@ -151,6 +152,12 @@ struct SetPlaybackRange {
     static constexpr Kind kind = Kind::view_state;
     TimeRange range;
 };
+// Views the stage through a camera prim, at every time. With an empty path, a free camera takes over from the same view.
+struct UseCamera {
+    static constexpr std::string_view id = "camera.use";
+    static constexpr Kind kind = Kind::view_state;
+    pxr::SdfPath camera;
+};
 // Moving a camera prim's view does not move the prim: a free camera takes over from the same view.
 struct OrbitCamera {
     static constexpr std::string_view id = "camera.orbit";
@@ -178,10 +185,43 @@ struct ResetCamera {
     static constexpr std::string_view id = "camera.reset";
     static constexpr Kind kind = Kind::view_state;
 };
+// How the view shows the stage. Stages that are opened later keep all of these.
+struct SetShading {
+    static constexpr std::string_view id = "view.shading";
+    static constexpr Kind kind = Kind::view_state;
+    Shading shading = Shading::smooth;
+};
+struct SetComplexity {
+    static constexpr std::string_view id = "view.complexity";
+    static constexpr Kind kind = Kind::view_state;
+    Complexity complexity = Complexity::low;
+};
+// Chooses the prims to draw by their purpose. Framing and bounding boxes also take in only these.
+struct ShowPurposes {
+    static constexpr std::string_view id = "view.purposes";
+    static constexpr Kind kind = Kind::view_state;
+    Purposes purposes;
+};
+struct SetLights {
+    static constexpr std::string_view id = "view.lights";
+    static constexpr Kind kind = Kind::view_state;
+    Lights lights;
+};
+struct ShowBoundingBoxes {
+    static constexpr std::string_view id = "view.boxes";
+    static constexpr Kind kind = Kind::view_state;
+    BoundingBoxes boxes;
+};
+struct SetBackground {
+    static constexpr std::string_view id = "view.background";
+    static constexpr Kind kind = Kind::view_state;
+    Background background = Background::dark_grey;
+};
 using Command =
     std::variant<OpenStage, ReopenStage, ReloadLayers, LoadPrims, SetVariant, SelectPrims, SetPickMode, ShowPrimInfo,
                  SelectProperty, ExpandPrim, SearchPrims, ShowPrimKinds, SliceValue, SetTime, SetPlaying, StepTime,
-                 SetPlaybackRange, OrbitCamera, PanCamera, ZoomCamera, FrameSelection, ResetCamera>;
+                 SetPlaybackRange, UseCamera, OrbitCamera, PanCamera, ZoomCamera, FrameSelection, ResetCamera,
+                 SetShading, SetComplexity, ShowPurposes, SetLights, ShowBoundingBoxes, SetBackground>;
 
 std::string_view id(const Command&);
 Kind kind(const Command&);
@@ -256,6 +296,11 @@ public:
     std::shared_ptr<const ValueRows> value_rows() const;
     // The camera prim that the stage is viewed through. Empty for the free camera.
     const pxr::SdfPath& scene_camera() const { return session_.scene_camera; }
+    // The camera prims that it can be viewed through. Read when first asked for, which visits the whole stage, and again
+    // after prims came or went. Needs a stage. Call settle() first.
+    std::shared_ptr<const pxr::SdfPathVector> cameras() const;
+    // The one selected prim if UseCamera would accept it, and otherwise empty.
+    pxr::SdfPath selected_camera() const;
     // The view at the current time, before it is fitted to a viewport. Needs a stage. Call settle() first.
     pxr::GfCamera camera() const;
     // How many stage units a viewport of this aspect ratio shows from bottom to top, at the point the camera looks at.
@@ -264,6 +309,11 @@ public:
     // Around what the stage draws, or a unit sphere if it draws nothing. Measured when first needed, and again only
     // after changes that can matter, but not when only the time changes. Also needs a stage. Call settle() first.
     const Sphere& stage_bounds() const;
+    const DisplaySettings& display() const { return display_; }
+    // Those to draw around the selected prims at the current time: none without a selection, or while time passes unless
+    // the settings say so. Measured again only after a change of the stage, the time, the selection or the purposes. Call
+    // settle() first.
+    std::vector<pxr::GfBBox3d> selection_boxes() const;
     double time() const { return session_.time; }
     bool playing() const { return session_.playing; }
     // What playback repeats: the stage's own range, unless a command set another. These also need a stage.
@@ -302,11 +352,18 @@ private:
     Result run(const SetPlaying&);
     Result run(const StepTime&);
     Result run(const SetPlaybackRange&);
+    Result run(const UseCamera&);
     Result run(const OrbitCamera&);
     Result run(const PanCamera&);
     Result run(const ZoomCamera&);
     Result run(const FrameSelection&);
     Result run(const ResetCamera&);
+    Result run(const SetShading&);
+    Result run(const SetComplexity&);
+    Result run(const ShowPurposes&);
+    Result run(const SetLights&);
+    Result run(const ShowBoundingBoxes&);
+    Result run(const SetBackground&);
     // Drops what was read from the stage and may differ after the changes.
     void drop_outdated(const usd::StageChanges&);
     // Forgets the prims that no longer exist.
@@ -332,6 +389,7 @@ private:
     Revision revision_ = 0;
     PickMode pick_mode_ = PickMode::prims;
     bool prim_info_ = false;
+    DisplaySettings display_;
     mutable std::shared_ptr<const PrimRows> prim_rows_;         // The last ones. Null before the first.
     mutable bool prim_rows_outdated_ = false;                   // They must be read again.
     mutable std::shared_ptr<const PropertyRows> property_rows_; // Null when they must be read again.
@@ -344,6 +402,17 @@ private:
     // were measured. Without a free camera, the next view frames the stage.
     mutable std::optional<Sphere> stage_bounds_;
     mutable std::optional<FreeCamera> free_camera_;
+    mutable std::shared_ptr<const pxr::SdfPathVector> cameras_; // Null when they must be read again.
+    // The boxes of the selection, and what they were measured for.
+    struct SelectionBoxes {
+        Revision revision;
+        double time;
+        pxr::SdfPathVector selection;
+        Instances instances;
+        Purposes purposes;
+        std::vector<pxr::GfBBox3d> boxes;
+    };
+    mutable std::optional<SelectionBoxes> selection_boxes_;
     std::vector<usd::Diagnostic> diagnostics_;
 };
 

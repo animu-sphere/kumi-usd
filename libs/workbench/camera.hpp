@@ -1,6 +1,8 @@
 #pragma once
 
+#include <workbench/display.hpp>
 #pragma warning(push, 0)
+#include <pxr/base/gf/bbox3d.h>
 #include <pxr/base/gf/camera.h>
 #include <pxr/base/gf/vec3d.h>
 #include <pxr/usd/sdf/path.h>
@@ -9,6 +11,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <vector>
 
 namespace kumiusd::workbench {
 
@@ -20,10 +23,17 @@ struct Sphere {
 // Instances of prims by their index, where not the whole prim is meant.
 using Instances = std::map<pxr::SdfPath, std::set<int>>;
 
-// Around what the prims draw at a time, or nothing if they draw nothing that has an extent. Inactive prims are left out.
-// Of a point instancer in `instances`, only those count.
-std::optional<Sphere> bounds(const pxr::UsdStageRefPtr&, const pxr::SdfPathVector&, pxr::UsdTimeCode,
+// Around what the prims draw at a time for these purposes, or nothing if they draw nothing that has an extent. Inactive
+// prims are left out. Of a point instancer in `instances`, only those count.
+std::optional<Sphere> bounds(const pxr::UsdStageRefPtr&, const pxr::SdfPathVector&, pxr::UsdTimeCode, const Purposes&,
                              const Instances& instances = {});
+// The same as boxes, first aligned with the stage's axes and then oriented with the prims. Two, or none.
+std::vector<pxr::GfBBox3d> boxes(const pxr::UsdStageRefPtr&, const pxr::SdfPathVector&, pxr::UsdTimeCode,
+                                 const Purposes&, const Instances& instances = {});
+
+// The camera prims of a stage in the order of the tree, as usdview finds them: not those that are inactive, undefined,
+// abstract, or in an instance.
+pxr::SdfPathVector find_cameras(const pxr::UsdStageRefPtr&);
 
 // Whether a change of the property alone can change what bounds() gives. When in doubt, it can.
 bool may_change_bounds(const pxr::UsdStageRefPtr&, const pxr::SdfPath& property);

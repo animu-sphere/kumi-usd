@@ -169,6 +169,7 @@ So far, variants are the only edit.
 - **Framing fits a sphere** around the bounds at the current time into the view, and keeps the direction. If the selected prims draw nothing, the command is refused.
 - **A reset returns to the view the stage opened with,** including its direction, and keeps the selection. usdview keeps the direction and clears the selection.
 - **Clipping planes follow the stage's bounds,** which are measured when a view first needs them, and again after a reset or [a change that can affect them](#implemented-following-stage-changes). Time alone does not measure them again, so there are margins for what moves. Close to the camera, what lies nearer than 1% of the distance to the point it looks at is clipped.
+- **The Camera menu chooses among the stage's cameras,** or makes the selected camera prim the active one. Like usdview it leaves out cameras in instances and lists 20 at most; it then says how many more there are. The prim tree reaches all of them. Finding them visits the whole stage, so it waits until the menu opens, and is repeated only after prims came or went. The Free Camera item keeps the view, as a movement does.
 - A camera prim that no longer exists is replaced by a free camera, with a diagnostic.
 - The UI gets each event first. A drag starts only on the scene, not on a control over it, and lasts until its button is released or the window loses the mouse.
 
@@ -199,6 +200,27 @@ The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the came
 Not implemented: the right button, and a choice of the highlight's color or of when to highlight.
 
 The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the modes and descriptions, and [`ui`](../../tests/ui/ui_test.cpp) the mouse, without a window or GPU. The native tests click in the window on prims, point instances and native instances in every mode, and compare the highlighted pixels.
+
+## Implemented: display
+
+| Part | Code |
+| --- | --- |
+| Holds how the view shows any stage | [`DisplaySettings`](../../libs/workbench/display.hpp) |
+| Measures the boxes around the selection | [`Workbench::selection_boxes`](../../libs/workbench/workbench.hpp) |
+| Draws the stage with these settings | [`SceneRenderer`](../../libs/hydra/scene_renderer.hpp) |
+| The menu bar over the viewport, and its keys | [`ViewMenu`](../../libs/ui/view_menu.hpp) |
+
+The settings and their defaults are usdview's: the shading mode, complexity, purposes, lights, bounding boxes and background. They belong to the person, not the stage, so another stage keeps them. They are not saved when the application closes.
+
+- **Purposes also decide what is measured.** Framing, clipping planes and boxes take in only what is drawn. Choosing other purposes does not move the camera.
+- **Two boxes surround the selection:** one along the stage's axes, one along the prim's. They are hidden while time passes unless the menu says otherwise. They are measured again only after a change of the stage, the time, the selection or the purposes. Without a selection there are none, where usdview surrounds the whole stage.
+- **Only Storm draws the boxes.** OpenUSD 26.08's [`HdxBoundingBoxTask`](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdx/boundingBoxTask.cpp) returns early unless the render pass state is Storm's, so Merlin shows none. usdview draws its boxes with the same task.
+- **The camera's light and the dome light are left out** of the modes without shading, as in usdview: Wireframe, Points and Geom Only.
+- **Renderers differ.** The same lights give other brightnesses in Storm and in Merlin, and Storm draws the lines of WireframeOnSurface much fainter than Merlin.
+
+Not implemented: usdview's Hidden Surface Wireframe, which it draws with OpenGL itself, turning the stage's materials off, backface culling, and the colors of the highlight and of the default material.
+
+The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the settings, cameras and boxes, and [`ui`](../../tests/ui/ui_test.cpp) the menus and keys, without a window or GPU. The native tests check the pixels of a small stage with a light, a mesh for each purpose and one that subdivision rounds: Wireframe, WireframeOnSurface, Points, Geom Only and Smooth Shaded, the lowest and highest complexity, and all lights, purposes and backgrounds.
 
 ## Implemented: timeline
 

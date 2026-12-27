@@ -9,11 +9,9 @@ import time
 
 from pxr import Usd
 from pxr.Usdviewq.qt import QtCore, QtGui, QtWidgets
-from pxr.Usdviewq.viewSettingsDataModel import ViewSettingsDataModel
 
 WARMUP = 60
 TIMEOUT = 20  # Seconds for one frame.
-BACKGROUND = (0.05, 0.05, 0.06, 1)  # KumiUSD's, linear.
 
 
 def setting(name):
@@ -33,7 +31,6 @@ def testUsdviewInputFunction(controller):
     settings.showHUD = False
     settings.showBBoxes = False
     view.DrawAxis = lambda *_: None  # KumiUSD draws no world axes.
-    ViewSettingsDataModel.clearColor = property(lambda self: BACKGROUND)
     engine = view._getRenderer()
     for item in engine.GetRendererSettingsList():
         if item.key == "merlin:toneMapping":
