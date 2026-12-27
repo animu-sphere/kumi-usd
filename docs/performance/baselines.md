@@ -41,6 +41,7 @@ A frame without input took 0.7 to 0.9 ms at the median, with the tree collapsed 
 
 - Most of the time passes before the frame, while the command runs and the panels take the new state. The exceptions are opening, where the frame makes a new renderer and took 1.08 s of the 1.30 s at 100,000 prims, and a change on the stage, where it took 0.25 s of the 0.42 s. After a change, that frame also [measures the stage's bounds again](../architecture/stage-session.md#implemented-camera). How its time divides between that and Hydra was not measured.
 - A change on the stage reads every row again, also when it cannot affect the tree, as here. This is the slowest step after opening, and matters once stages are edited or animated from outside.
+- A new value among 5,001 properties makes Kumihimo take in all rows again, reported as [kumihimo#662](https://github.com/animu-sphere/kumihimo/issues/662). Its share of the 9 to 10 ms before the frame was not separated here.
 - Searching 100,000 prims without a match took 43 to 130 ms until the panels had their new state in the first run, and 25 to 45 ms in the other two. Why was not examined.
 
 **Conditions**

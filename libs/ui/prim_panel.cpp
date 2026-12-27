@@ -21,7 +21,7 @@ std::vector<authoring::TreeItem> tree_items(const std::vector<PrimRow>& rows, st
         const auto& row = rows[at++];
         authoring::TreeItem item{.key = row.path.GetString(),
                                  .label = row.path.GetName() + (row.active ? "" : " (inactive)")};
-        // Kumihimo rejects deeper trees, so what lies deeper is left out.
+        // Kumihimo rejects deeper trees, so what lies deeper is left out until kumihimo#663 is fixed.
         if (depth == kumihimo::max_document_depth) {
             while (at < rows.size() && rows[at].depth > depth) ++at;
         } else if (row.branch) {
