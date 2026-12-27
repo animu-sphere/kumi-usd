@@ -65,7 +65,7 @@ With Merlin installed and the build finished, run this with the Python listed ab
 python benchmarks/usdview_comparison/run.py <empty directory>   # Add --quick to try the setup first.
 ```
 
-It measures usdview and KumiUSD in turn, and prints the tables. `kumi-usd --benchmark <output.json>` is the part that measures KumiUSD; start `kumi-usd` without arguments to see its options. Record results in the [baselines](../performance/baselines.md).
+It measures usdview and KumiUSD in turn, and prints the tables. To measure the [published scenes](../performance/workloads.md#published-scenes) instead, which takes about as long, download them and add `--kitchen <Kitchen_set.usd>`, `--chess <chess_set.usda>` or both. `kumi-usd --benchmark <output.json>` is the part that measures KumiUSD; start `kumi-usd` without arguments to see its options. Record results in the [baselines](../performance/baselines.md).
 
 ## Interaction benchmark
 

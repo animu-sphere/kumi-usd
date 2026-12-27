@@ -13,6 +13,50 @@ Each entry records:
 - known differences between the compared configurations;
 - where the raw data and the command to reproduce it are kept.
 
+## 2026-12-28: usdview and KumiUSD with real scenes
+
+**In short:** with Pixar's Kitchen Set and the Open Chess Set, KumiUSD had the shortest frames of all configurations. Compared with usdview on the same renderer and Hgi, its median was 0.4 to 0.8 ms shorter with Merlin and 0.7 to 1.4 ms shorter with Storm. None of these four cases was slower in KumiUSD, unlike the [synthetic instances with Storm](#2026-12-27-usdview-and-kumiusd).
+
+Milliseconds between frames without vsync: p50, with p95 and p99 in parentheses, over 900 frames in three runs.
+
+| Configuration | Kitchen, 1280×720 | Kitchen, 2560×1440 | Chess, 1280×720 | Chess, 2560×1440 |
+| --- | --- | --- | --- | --- |
+| usdview, Storm, OpenGL | 1.87 (2.30, 2.65) | 1.86 (2.30, 2.54) | 6.72 (7.51, 8.11) | 14.89 (15.62, 15.94) |
+| usdview, Storm, Vulkan | 2.01 (2.30, 2.52) | 2.69 (3.20, 3.52) | 5.20 (5.71, 6.00) | 10.28 (10.89, 11.44) |
+| KumiUSD, Storm, Vulkan | **1.30** (1.64, 1.74) | **1.52** (2.08, 2.42) | **3.83** (4.54, 5.23) | **8.84** (9.71, 10.20) |
+| usdview, Merlin, CPU fallback | 10.54 (12.31, 21.30) | 26.79 (37.25, 60.78) | 8.08 (9.52, 16.25) | 24.51 (45.13, 66.89) |
+| usdview, Merlin, GPU copy | 4.77 (5.68, 6.86) | 5.29 (5.99, 6.42) | 3.00 (3.40, 3.73) | 4.16 (4.75, 5.19) |
+| KumiUSD, Merlin, GPU copy | **4.32** (5.05, 5.98) | **4.52** (5.37, 6.04) | **2.61** (3.01, 3.30) | **3.49** (4.04, 4.33) |
+
+**What the results do and do not show**
+
+- **The choice of the renderer matters more than the host.** Storm is faster than Merlin on the kitchen, and Merlin than Storm on the chess set. The renderers do not draw the same image, so this does not rank them: Merlin leaves out the subsurface scattering of the chess pieces, and it [culls](https://github.com/animu-sphere/hydra-merlin/blob/ed2df9fd741bb668bd0b5c6dd2a49f9093924dc7/docs/reference/support-matrix.md) the back faces of the kitchen's single-sided meshes, which Storm draws.
+- **Which Hgi is faster with Storm depends on the scene.** In usdview, Vulkan was faster than OpenGL on the chess set, and slower on the kitchen, as on the synthetic instances. Why is still unknown.
+- **The time is spent in different places.** With Storm and the chess set, KumiUSD waited 2.2 and 6.6 ms for a frame slot at the median, so the GPU is the limit. In the other cases with KumiUSD this wait was below 0.5 ms, and most of a frame with Merlin passed inside the call that renders.
+- The larger gap with Storm and the chess set, about 1.4 ms, was not examined.
+
+**Conditions.** As in the [earlier comparison](#2026-12-27-usdview-and-kumiusd), including the known differences, except:
+
+| | |
+| --- | --- |
+| Versions | The KumiUSD commit that adds this entry, and the [pinned dependencies](../reference/dependencies.md): Hydra Merlin 0.18.5 and Kumihimo 0.11.4 |
+| Scenes | [Kitchen Set and Open Chess Set](workloads.md#published-scenes), with the camera light and a camera that moves around them. Nothing else moves |
+| Layout | KumiUSD's window now also has the property list, the inspector and the timeline |
+| Vsync | Only without |
+
+**Transfers and waits.** By Merlin's counters, each frame had 4 GPU copies and no CPU transfer with GPU copy, in both hosts, and 4 CPU readbacks with the CPU fallback. KumiUSD never waited for an idle device, and its own color copy took 0.01 to 0.04 ms of GPU time.
+
+**Correctness.** The last images were compared at the first time code: KumiUSD with usdview for each renderer, and in usdview Merlin's two transfer paths and Storm's two Hgi. At most 0.003% of the pixels differed by more than 2 of 255, and 0.03% between Storm's OpenGL and Vulkan. KumiUSD's size caption and the last row, within which its view ends, were left out.
+
+The first trial failed this check, and two causes were fixed before the measurement:
+
+- KumiUSD's view could skip a row in the middle of the image and shift what is below by a pixel. It now shows [every pixel as it is](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window).
+- The script that grabs usdview's image divided the colors of transparent prims by their alpha.
+
+Not measured: 3840×2160, input latency, loading, first frame, memory, idle cost, picking and changes of the stage on these scenes, Gaussian splats and other machines.
+
+**Reproduce** with `python benchmarks/usdview_comparison/run.py <empty directory> --kitchen <Kitchen_set.usd> --chess <chess_set.usda>`, after [building](../guides/build.md#usdview-comparison). The frame times of every run are in [`2026-12-28-rtx-a5000-real-scenes.json`](../../benchmarks/usdview_comparison/results/2026-12-28-rtx-a5000-real-scenes.json).
+
 ## 2026-12-28: picking
 
 **In short:** a pick takes 3 to 13 ms with Storm, depending on the scene. With Merlin it takes 49 ms at 1280×720 and 215 ms at 2560×1440, because OpenUSD reads whole images back. A highlight costs Storm under 1 ms a frame, and Merlin about as much as a pick.

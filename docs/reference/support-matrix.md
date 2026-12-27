@@ -34,9 +34,11 @@ KumiUSD opens a USD stage from the command line or a file dialog, or again from 
 
 Known defect: with Storm, the viewport sometimes shows only its background after a stage is opened or soon after, and more frames do not bring the scene back. The cause is unknown. [The report](../reports/2026-12-27-storm-blank-viewport.md) says what was seen and tried.
 
-A lit scene with Z up was also viewed by eye with Storm, not compared with a reference. Merlin was tried only on the fixture and the small stages below: no Gaussian splats. Its depth and ID outputs were used for picking only.
+A lit scene with Z up was also viewed by eye with Storm, not compared with a reference. Merlin was not tried with Gaussian splats. Its depth and ID outputs were used for picking only.
 
-Not exercised: production or large scenes, textures, transparency, other GPUs, other display scales, moving between monitors, several windows, HDR, device loss and IME. Resizing was driven by the test, not by dragging the window's edge.
+Two [published scenes](../performance/workloads.md#published-scenes), the Kitchen Set and the Open Chess Set, were also rendered with Storm and Merlin on 2026-12-28, without validation layers. At one time code of each, the view [matched usdview's](../performance/baselines.md#2026-12-28-usdview-and-kumiusd-with-real-scenes). They have textures, MaterialX materials and some transparent prims. Only the view was exercised with them, not the panels or picking.
+
+Not exercised: large scenes, other GPUs, other display scales, moving between monitors, several windows, HDR, device loss and IME. Resizing was driven by the test, not by dragging the window's edge.
 
 ## Stage session and commands
 
