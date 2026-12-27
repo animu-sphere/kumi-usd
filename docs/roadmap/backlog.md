@@ -4,7 +4,6 @@ Milestones that are not started, in intended order. [Current work](current.md) h
 
 | Milestone | Scope | Exit criteria |
 | --- | --- | --- |
-| M2 — Performance and parity | Presentation on real scenes, picking, timeline, layers and composition, variants | The usdview comparison and [parity table](../requirements/usdview-parity.md) are published with results |
 | M3 — Inspection and agents | Structured diagnostics, snapshots, command trace, agent adapter | People and agents perform the same operations on real scenes |
 | M4 — Ecosystem and distribution | Plugin compatibility including 3DGS, renderer switching, possible OpenStrata integration | Supported configurations are stated in the [support matrix](../reference/support-matrix.md), with reproducible packages and tests |
 

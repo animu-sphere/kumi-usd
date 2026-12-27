@@ -9,15 +9,14 @@ view Window {
     input path: string
     input cpu: string
     input gpu: string
-    // What the button does next: "Play" or "Stop".
-    input play_label: string
+    // The Play button, the frame slider and the fields beside it.
+    input timeline: element
     // What went wrong last; empty if nothing did.
     input message: string
     command stage.open
     command stage.reopen
     command camera.frame
     command camera.reset
-    command playback.toggle
     command app.quit
     // The menus are laid out and named as in usdview. The key of each bar's open menu; empty while all are closed.
     input open_menu: string
@@ -103,16 +102,7 @@ view Window {
                 }
             }
         }
-        Row {
-            id: playback
-            padding: 4 8
-            justify: center
-            Button {
-                id: play
-                label: play_label
-                on activate: playback.toggle
-            }
-        }
+        HostElement { element: timeline }
         Column {
             id: status
             padding: 8

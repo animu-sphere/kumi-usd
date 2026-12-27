@@ -34,11 +34,11 @@ Window layout, theme and other preferences belong to the workspace, not the sess
 - **Changes are settled** once in each frame, and before each command. A batch gives one revision. A selected prim that no longer exists is dropped with a diagnostic.
 - **A failed open keeps the session.** Composition errors, such as a missing reference, do not fail an open; they are returned as warnings.
 - **Everything runs on the main thread**, including opening, which therefore blocks the window. Payloads are always loaded.
-- Playback repeats the stage's own time range. Its time moves with the clock, not by commands.
+- Playback repeats the stage's own time range, or [one that a command set](#implemented-timeline). Its time moves with the clock, not by commands.
 
 The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers this without a window, GPU or Kumihimo. The native tests also check that a change on the stage reaches the screen.
 
-Not implemented: instances and properties in the selection; a playback range other than the stage's; load rules, population masks, progress and cancellation; and projections other than the prim tree and the properties.
+Not implemented: instances and properties in the selection; load rules, population masks, progress and cancellation; and projections other than the prim tree and the properties.
 
 ## Implemented: opening and reopening
 
@@ -50,7 +50,7 @@ Not implemented: instances and properties in the selection; a playback range oth
 | Gives the new stage to a new instance of the renderer, before the next frame | [`Viewport::open`](../../apps/kumi-usd/viewport.hpp) |
 
 - **Opening always gives what is on disk.** OpenUSD shares layers that are still loaded, also between stages, so those whose files changed are read again. Edits that were not saved are dropped.
-- **Reopening keeps the session's state:** the selection, the prim tree, the time, playback and the camera, except for prims that no longer exist. usdview clears the selection and resets the view. Opening a stage, even the same one, starts anew and stopped; only the command line starts playback.
+- **Reopening keeps the session's state:** the selection, the prim tree, the time, playback with its range, and the camera, except for prims that no longer exist. usdview clears the selection and resets the view. Opening a stage, even the same one, starts anew and stopped; only the command line starts playback.
 - **A root layer that is gone or broken fails the command,** and the current stage keeps its content. OpenUSD alone would open the content that is still loaded. For any other layer that cannot be read again, the former content is used, with a warning.
 - **A change can be missed on Windows** if a file was read and then saved again within the same second, because OpenUSD 26.08 [compares modification times in whole seconds](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/base/arch/fileSystem.cpp) there. Saving the file once more helps.
 - **Both stages are in memory** while the new one opens, so that a failure can keep the current one. usdview closes the current one first.
@@ -106,6 +106,23 @@ The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../
 - The UI gets each event first. A drag starts only on the scene, not on a control over it, and lasts until its button is released or the window loses the mouse.
 
 The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the camera and its commands, and [`ui`](../../tests/ui/ui_test.cpp) the mouse and keys, without a window or GPU. The native tests check that the window passes on the buttons, Alt and the wheel, and that a pan moves the pixels by as much as the pointer.
+
+## Implemented: timeline
+
+| Part | Code |
+| --- | --- |
+| Holds the time and the playback range, and steps through its frames | [`Workbench`](../../libs/workbench/workbench.hpp) |
+| Shows the Play button, a slider and the fields Start, End and Frame, and turns input into commands | [`TimelinePanel`](../../libs/ui/timeline_panel.hpp), laid out by [`timeline.kumihimo`](../../apps/kumi-usd/views/timeline.kumihimo) |
+
+- **Frames follow the stage's frame rate** from the start of the playback range, as in usdview, where they are `timeCodesPerSecond / framesPerSecond` apart. Steps wrap around. usdview can also change the step size; KumiUSD cannot yet.
+- **Playback follows the clock** and also shows times between frames. usdview plays frame by frame, and falls behind when frames are slow.
+- **The playback range starts as the stage's own** and follows it until a person sets another. That one is not written to the stage, lasts while the stage is reopened, and moves the time into it. Setting the stage's own range again returns to following it.
+- **The Frame field takes a time between frames** within the range, where usdview goes to the nearest frame. Enter accepts a field's text, Escape gives it up, and so does leaving the field, which usdview takes as accepting ([kumihimo#671](https://github.com/animu-sphere/kumihimo/issues/671)). The field shows two decimals; the time keeps all of them.
+- **Left and Right step** unless a control other than the Play button has the focus. In usdview this depends on what the pointer is over.
+- While the stage plays, the slider and the fields are updated as often as the property list, at most ten times a second. A field that is being typed into is left alone.
+- Kumihimo's controls hold numbers in single precision, so a person can choose a time to about seven digits ([kumihimo#672](https://github.com/animu-sphere/kumihimo/issues/672)). Commands and playback use double precision.
+
+The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../../tests/ui/ui_test.cpp) cover the commands and the panel without a window or GPU. The native tests click, drag, type and press keys in the window, and compare the pixels at each time.
 
 ## Following stage changes
 

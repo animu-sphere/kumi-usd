@@ -2,7 +2,7 @@
 
 This page tracks which usdview workflows KumiUSD supports. Parity means that a person can achieve the same result, not that the UI looks the same. Full parity is a [non-goal](../product/non-goals.md) for the first release.
 
-The inventory comes from the usdview source in OpenUSD 26.05, and was rechecked against the changes up to the pinned 26.08, which add or remove no workflow listed here. Milestones are defined in the [roadmap](../roadmap/backlog.md); *Unscheduled* means the workflow is known but not selected.
+The inventory comes from the usdview source in OpenUSD 26.05, and was rechecked against the changes up to the pinned 26.08, which add or remove no workflow listed here. Milestones are defined in [current work](../roadmap/current.md) and the [backlog](../roadmap/backlog.md); *Unscheduled* means the workflow is known but not selected.
 
 **Status:** a row *works* when the linked tests exercise it. An empty status means not implemented. The [support matrix](../reference/support-matrix.md) says in which configuration, and what was not exercised.
 
@@ -28,7 +28,7 @@ The tests `workbench` and `ui` need no window or GPU. The native tests operate t
 | Viewport | Shading modes, complexity, purposes, lights, bounding boxes, background | M2 | |
 | Viewport | Color correction, including OpenColorIO | Unscheduled | |
 | Viewport | Save or copy the viewer image | M2 | |
-| Timeline | Step, play and scrub; frame range | M2 | |
+| Timeline | Step, play and scrub; frame range | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Rendering | Render through a standard renderer | M1 | Works: [native](../../apps/kumi-usd/main.cpp) |
 | Rendering | Switch renderer; view AOVs; edit renderer settings; pause and stop | M4 for switching, M3 for the rest | |
 | Diagnostics | HUD, GPU statistics, Hydra scene debugger, debug flags | M3 | |
