@@ -3,16 +3,13 @@ style Properties {
     part header_row { position: sticky  top: 0  z_index: 1  background: #1F1F1F }
 }
 
-// The variant sets and properties of the selected prim. libs/ui supplies the names.
+// The properties of the selected prim, one of which can be selected to inspect it. libs/ui supplies the names.
 view Properties {
     // A name and a value in each row, as in the columns below.
     input rows: data
     // The prim's path, or why there is none.
     input summary: string
-    // A box to choose from for each variant set.
-    input variants: element
-    // Whether there are more than fit.
-    input variants_scroll: bool
+    binding selected: string
     command properties.scroll
     Column {
         id: "property-panel"
@@ -20,18 +17,6 @@ view Properties {
         padding: 8
         gap: 8
         Text { id: "property-summary"  text: summary }
-        Row {
-            id: "variants-area"
-            HostElement { element: variants }
-            if variants_scroll {
-                VerticalScrollbar {
-                    id: "variants-scrollbar"
-                    label: "Scroll variants"
-                    target: variants
-                    on activate: properties.scroll
-                }
-            }
-        }
         Row {
             id: "properties-area"
             height: 0
@@ -41,10 +26,12 @@ view Properties {
                 label: "Properties"
                 style: Properties
                 rows: rows
+                selected: bind(selected)
                 virtual_rows: true
+                striped: true
                 width: 0
                 grow: 1
-                TableColumn { key: name  label: "Name"  width: 2fr }
+                TableColumn { key: name  label: "Property Name"  width: 2fr }
                 TableColumn { key: value  label: "Value"  width: 3fr }
             }
             VerticalScrollbar {

@@ -1,4 +1,4 @@
-// The prim tree with its search box. libs/ui supplies the names.
+// The prim tree, with its search box below as in usdview. libs/ui supplies the names.
 view Prims {
     input rows: data
     // The keys of the selected rows, which are prim paths.
@@ -14,15 +14,6 @@ view Prims {
         grow: 1
         padding: 8
         gap: 8
-        SearchBox {
-            id: "prim-search"
-            label: "Search prims"
-            value: bind(search)
-            placeholder: "Search prims by name"
-        }
-        if summary != "" {
-            Text { id: "prim-summary"  text: summary }
-        }
         Row {
             id: "prims-area"
             height: 0
@@ -44,6 +35,15 @@ view Prims {
                 target: prims
                 on activate: prims.scroll
             }
+        }
+        SearchBox {
+            id: "prim-search"
+            label: "Search prims"
+            value: bind(search)
+            placeholder: "Search prims by name"
+        }
+        if summary != "" {
+            Text { id: "prim-summary"  text: summary }
         }
     }
 }

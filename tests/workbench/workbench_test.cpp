@@ -45,6 +45,7 @@ void check_refused(Workbench& workbench, const Request& request,
     const auto playing = workbench.playing();
     const auto range = workbench.stage() ? workbench.playback_range() : TimeRange{};
     const auto revision = workbench.revision();
+    const auto property = workbench.property();
     const auto rows = workbench.prim_rows();
     const auto properties = workbench.property_rows();
     const auto scene_camera = workbench.scene_camera();
@@ -52,10 +53,10 @@ void check_refused(Workbench& workbench, const Request& request,
     const auto result = workbench.execute(request);
     check(result.outcome == Outcome::refused && !result.diagnostics.empty(), where);
     check(result.revision == revision && workbench.revision() == revision && workbench.stage() == stage &&
-              workbench.selection() == selection && workbench.time() == time && workbench.playing() == playing &&
-              (!workbench.stage() || workbench.playback_range() == range) && workbench.prim_rows() == rows &&
-              workbench.property_rows() == properties && workbench.scene_camera() == scene_camera &&
-              (!stage || workbench.camera() == camera),
+              workbench.selection() == selection && workbench.property() == property && workbench.time() == time &&
+              workbench.playing() == playing && (!workbench.stage() || workbench.playback_range() == range) &&
+              workbench.prim_rows() == rows && workbench.property_rows() == properties &&
+              workbench.scene_camera() == scene_camera && (!stage || workbench.camera() == camera),
           where);
 }
 
@@ -74,6 +75,7 @@ void declares_commands() {
     check(id(LoadPrims{}) == "prims.load" && kind(LoadPrims{}) == Kind::external_access);
     check(id(SetVariant{}) == "variant.set" && kind(SetVariant{}) == Kind::edit);
     check(id(SelectPrims{}) == "selection.set" && kind(SelectPrims{}) == Kind::view_state);
+    check(id(SelectProperty{}) == "property.select" && kind(SelectProperty{}) == Kind::view_state);
     check(id(ExpandPrim{}) == "prims.expand" && kind(ExpandPrim{}) == Kind::view_state);
     check(id(SearchPrims{}) == "prims.search" && kind(SearchPrims{}) == Kind::view_state);
     check(id(StepTime{}) == "time.step" && kind(StepTime{}) == Kind::view_state);
@@ -116,16 +118,22 @@ void opens(const std::string& fixture) {
 }
 
 // The prim tree as text: one name for each row, indented by depth, with + or - before a collapsed or expanded branch,
-// ! after an inactive prim and ? after one whose payload is not loaded.
+// ! after an inactive prim and ? after one whose payload is not loaded. Leaves out the stage's root, which is always first.
 std::string tree(const Workbench& workbench) {
     std::string result;
-    for (const auto& row : workbench.prim_rows()->rows)
-        result += std::string(row.depth - 1, ' ') +
+    for (const auto& row : workbench.prim_rows()->rows) {
+        check((row.depth == 1) == row.path.IsAbsoluteRootPath() && (row.depth == 1) == result.empty());
+        if (row.depth == 1) {
+            result = "/";
+            continue;
+        }
+        result += std::string(row.depth - 2, ' ') +
                   (!row.branch    ? ""
                    : row.expanded ? "-"
                                   : "+") +
                   row.path.GetName() + (row.active ? "" : "!") + (row.unloaded ? "?" : "") + "\n";
-    return result;
+    }
+    return result.empty() ? result : result.substr(1);
 }
 
 // A directory for stages that change on disk.
@@ -733,21 +741,28 @@ def Material "Look"
                                          "/Look/Surface"};
     std::mt19937 random(7);
     const auto pick = [&](std::size_t count) { return std::size_t(random() % count); };
-    SdfPathSet expanded;
+    SdfPathSet expanded{SdfPath::AbsoluteRootPath()};
     std::string search;
-    int compared = 0;
+    int compared = 0, properties_compared = 0;
     for (int i = 0; i < 1500; ++i) {
         // Several edits can be settled at once.
         for (auto edits = 1 + pick(3); edits > 0; --edits) {
             const SdfPath path(paths[pick(paths.size())]);
             auto prim = stage->GetPrimAtPath(path);
-            const auto action = pick(13);
+            const auto action = pick(16);
             if (action == 0 && path.GetName() == "New") {
-                UsdGeomCube::Define(stage, path);
+                const auto parent = stage->GetPrimAtPath(path.GetParentPath());
+                if (parent.IsActive() && !parent.IsInstance()) UsdGeomCube::Define(stage, path);
                 continue;
             }
             if (!prim || prim.IsInstanceProxy()) continue;
             const double number = double(1 + pick(20));
+            // Without an effect on the scene, but not on how it is composed.
+            if (action == 13) SdfCreatePrimInLayer(stage->GetSessionLayer(), path);
+            if (action == 14) stage->GetSessionLayer()->SetTimeCodesPerSecond(number);
+            if (action == 15)
+                if (const auto spec = SdfCreatePrimInLayer(stage->GetSessionLayer(), path))
+                    spec->SetCustomData("note", VtValue(number));
             if (action == 12 && prim.IsActive() && prim.HasAuthoredPayloads()) {
                 if (pick(2))
                     stage->Load(path);
@@ -790,9 +805,12 @@ def Material "Look"
         const SdfPath path(paths[pick(paths.size())]);
         if (pick(4) == 0 && stage->GetPrimAtPath(path)) {
             check_succeeds(workbench, {SelectPrims{{path}}});
-            for (auto parent = path.GetParentPath(); parent.IsPrimPath(); parent = parent.GetParentPath())
+            for (auto parent = path.GetParentPath(); !parent.IsEmpty(); parent = parent.GetParentPath())
                 expanded.insert(parent);
         }
+        if (pick(4) == 0 && workbench.selection().size() == 1 &&
+            stage->GetPrimAtPath(workbench.selection().front()).HasProperty(TfToken("note")))
+            check_succeeds(workbench, {SelectProperty{"note"}});
         if (pick(20) == 0) {
             search = search.empty() ? "e" : "";
             check_succeeds(workbench, {SearchPrims{search}});
@@ -805,12 +823,19 @@ def Material "Look"
               workbench.property_rows()->rows == read_property_rows(stage, selected, 0, 0).rows &&
               workbench.property_rows()->variant_sets == read_property_rows(stage, selected, 0, 0).variant_sets &&
               workbench.property_rows()->in_instance == read_property_rows(stage, selected, 0, 0).in_instance);
+        const auto inspected =
+            workbench.property().empty() ? selected : selected.AppendProperty(TfToken(workbench.property()));
+        check(workbench.metadata_rows()->object == inspected &&
+              workbench.metadata_rows()->rows == read_metadata_rows(stage, inspected, 0).rows &&
+              workbench.layer_rows()->rows == read_layer_rows(stage, inspected, 0, 0).rows &&
+              workbench.composition_rows()->rows == read_composition_rows(stage, inspected, 0).rows);
+        properties_compared += !workbench.property().empty();
         const auto kept = workbench.stage_bounds();
         const auto measured = bounds(stage, {SdfPath::AbsoluteRootPath()}, 0).value_or(Sphere{});
         check(GfIsClose(kept.center, measured.center, 1e-6) && std::abs(kept.radius - measured.radius) < 1e-6);
         compared += workbench.prim_rows()->rows.size() > 4 && !workbench.selection().empty();
     }
-    check(compared > 500);
+    check(compared > 500 && properties_compared > 50);
 }
 
 void browses(const std::string& fixture) {
@@ -872,10 +897,10 @@ void searches(const std::string& fixture) {
     for (std::size_t i = 0; i <= PrimRows::match_limit; ++i)
         SdfCreatePrimInLayer(many, SdfPath("/Prim" + std::to_string(i)))->SetSpecifier(SdfSpecifierDef);
     check_succeeds(workbench, {OpenStage{many->GetIdentifier()}});
-    check(workbench.prim_rows()->search.empty() && workbench.prim_rows()->rows.size() == PrimRows::match_limit + 1);
+    check(workbench.prim_rows()->search.empty() && workbench.prim_rows()->rows.size() == PrimRows::match_limit + 2);
     check_succeeds(workbench, {SearchPrims{"prim"}});
     check(!workbench.prim_rows()->complete && workbench.prim_rows()->matches == PrimRows::match_limit &&
-          workbench.prim_rows()->rows.size() == PrimRows::match_limit);
+          workbench.prim_rows()->rows.size() == PrimRows::match_limit + 1);
 }
 
 void shows_what_usdview_shows() {
@@ -1037,6 +1062,170 @@ def "Values"
     check(value("edge") == "int[1000000]: [0, 1, 2, ..., 999997, 999998, 999999]");
     check(value("b") == "\xef\xbf\xbd\xe3\x81\x82" + std::string(238, 'a') + "...");
     check(value("words").starts_with("token[7]: [www") && value("words").size() == 243);
+}
+
+std::string text(const MetadataRows& metadata) {
+    std::string result;
+    for (const auto& [name, value] : metadata.rows) result += name + " = " + value + "\n";
+    return result;
+}
+std::string text(const LayerRows& layers) {
+    std::string result;
+    for (const auto& row : layers.rows)
+        result += std::string(row.depth, ' ') + row.layer + (row.state == LayerRow::State::muted ? " muted" : "") +
+                  (row.state == LayerRow::State::missing ? " missing" : "") +
+                  (row.offset.empty() ? "" : " (" + row.offset + ")") +
+                  (row.path.empty() ? "" : " <" + row.path + ">") + (row.value.empty() ? "" : " " + row.value) + "\n";
+    return result;
+}
+std::string text(const CompositionRows& composition) {
+    std::string result;
+    for (const auto& row : composition.rows)
+        result += std::string(row.depth, ' ') + row.layer + " " + row.arc + " <" + row.path + ">" +
+                  (!row.has_opinion  ? ""
+                   : row.contributes ? " yes"
+                                     : " unused") +
+                  "\n";
+    return result;
+}
+
+void explains_composition() {
+    const Files files;
+    files.write("model.usda", R"(def "Model" (
+    kind = "component"
+    customData = {
+        int from = 1
+    }
+) {
+    double size = 1
+    double moving.timeSamples = { 0: 1, 10: 2 }
+}
+class "Look" {}
+)");
+    files.write("weak.usda",
+                "over \"Prim\" (active = true) {\n double size = 2\n double moving.timeSamples = { 1: 5 }\n}\n");
+    files.write("off.usda", "over \"Prim\" {\n double size = 3\n}\n");
+    files.write("root.usda", R"((
+    subLayers = [@./weak.usda@ (offset = 10; scale = 2), @./off.usda@, @./missing.usda@]
+)
+class "Class" {}
+def "Prim" (
+    assetInfo = {
+        string name = "a\nname"
+    }
+    inherits = </Class>
+    references = @./model.usda@</Model>
+    prepend apiSchemas = ["CollectionAPI:one"]
+) {
+    double size = None
+    rel to = [</Class>, </Prim>]
+    int[] many (
+        doc = "text"
+    )
+}
+def "Shared" (
+    instanceable = true
+    references = </Prim>
+) {}
+def "Holder" {
+    def "Below" {}
+}
+def "Instance" (
+    instanceable = true
+    references = </Holder>
+) {}
+)");
+    Workbench workbench;
+    check_refused(workbench, {SelectProperty{"size"}});
+    check(workbench.metadata_rows()->rows.empty() && workbench.layer_rows()->rows.empty() &&
+          workbench.composition_rows()->rows.empty());
+    check(workbench.execute({OpenStage{files.path("root.usda")}}).outcome == Outcome::succeeded);
+    check(workbench.metadata_rows()->rows.empty() && workbench.layer_rows()->object.IsEmpty());
+    const auto stage = workbench.stage();
+    const SdfPath prim("/Prim");
+    const auto metadata = [&] { return text(*workbench.metadata_rows()); };
+    const auto layers = [&] { return text(*workbench.layer_rows()); };
+    const auto composition = [&] { return text(*workbench.composition_rows()); };
+
+    // The root has the layers of the stage, also those that are not used.
+    check_succeeds(workbench, {SelectPrims{{SdfPath::AbsoluteRootPath()}}});
+    check(layers() == "~session~\nroot.usda\n weak.usda (10, 2)\n off.usda\n missing.usda missing\n");
+    check(metadata().starts_with("[object type] = Prim\n[applied API schemas] = \n[path] = /\n"));
+    check(composition().ends_with("root.usda root </> yes\n weak.usda sublayer </> yes\n off.usda sublayer </> yes\n"));
+    stage->MuteLayer(files.path("off.usda"));
+    workbench.settle();
+    check(layers() == "~session~\nroot.usda\n weak.usda (10, 2)\n off.usda muted\n missing.usda missing\n");
+    stage->UnmuteLayer(files.path("off.usda"));
+
+    // A prim has the layers that say something about it, from strong to weak, and all metadata.
+    check_succeeds(workbench, {SelectPrims{{prim}}});
+    check(
+        layers() ==
+        "root.usda </Prim> {apiSchemas: prepend [CollectionAPI:one], assetInfo: {name: a name}, inheritPaths: [/Class], "
+        "references: [@./model.usda@</Model>], specifier: def}\n"
+        "weak.usda (10, 2) </Prim> {active: true, specifier: over}\noff.usda </Prim> {specifier: over}\n"
+        "root.usda </Class> {specifier: class}\n"
+        "model.usda </Model> {customData: {from: 1}, kind: component, specifier: def}\n");
+    check(metadata() ==
+          "[object type] = Prim\n[applied API schemas] = CollectionAPI:one\n[path] = /Prim\n"
+          "active = true\nassetInfo = {name: a name}\nkind = component\napiSchemas = [CollectionAPI:one]\n"
+          "customData = {from: 1}\ninherits = /Class\nreferences = [@./model.usda@</Model>]\n"
+          "specifier = def\n");
+    const std::string composed = "root.usda root </Prim> yes\n weak.usda sublayer </Prim> yes\n"
+                                 " off.usda sublayer </Prim> yes\n root.usda inherit </Class> yes\n"
+                                 "  weak.usda sublayer </Class>\n  off.usda sublayer </Class>\n"
+                                 " model.usda reference </Model> yes\n";
+    check(composition() == composed);
+
+    // A property has its own, but is composed as its prim is. Selecting it keeps the prim selected.
+    const auto selects = [&](const char* name) {
+        check_succeeds(workbench, {SelectProperty{name}});
+        check(workbench.property() == name && workbench.selection() == SdfPathVector{prim});
+    };
+    selects("size");
+    check(composition() == composed);
+    check(layers() == "root.usda </Prim.size> (blocked)\nweak.usda (10, 2) </Prim.size> 2\noff.usda </Prim.size> 3\n"
+                      "model.usda </Model.size> 1\n");
+    check(metadata() == "[object type] = Attribute\n[path] = /Prim.size\ncustom = false\ntypeName = double\n"
+                        "variability = varying\n");
+    selects("moving");
+    check(layers() == "weak.usda (10, 2) </Prim.moving> 1 time sample\nmodel.usda </Model.moving> 2 time samples\n");
+    selects("to");
+    check(layers() == "root.usda </Prim.to> [/Class, /Prim]\n" &&
+          metadata().starts_with("[object type] = Relationship\n"));
+    selects("many");
+    check(layers() == "root.usda </Prim.many>\n" && metadata().find("documentation = text\n") != std::string::npos);
+    check_refused(workbench, {SelectProperty{"nothing"}});
+    check_refused(workbench, {SelectProperty{"not a name"}});
+
+    // An edit is in the session layer, which is then the strongest. A property that is gone is not selected any more.
+    stage->SetEditTarget(stage->GetSessionLayer());
+    selects("size");
+    stage->GetPrimAtPath(prim).GetAttribute(TfToken("size")).Set(7.);
+    workbench.settle();
+    check(layers().starts_with("~session~ </Prim.size> 7\nroot.usda ") && workbench.property() == "size");
+    check(composition() == "~session~ root </Prim> yes\n" + composed);
+    stage->GetPrimAtPath(prim).CreateAttribute(TfToken("gone"), SdfValueTypeNames->Int);
+    check_succeeds(workbench, {SelectProperty{"gone"}});
+    stage->GetPrimAtPath(prim).RemoveProperty(TfToken("gone"));
+    workbench.settle();
+    check(workbench.property().empty() && workbench.take_diagnostics().size() == 1);
+    check(workbench.metadata_rows()->object == prim && workbench.layer_rows()->object == prim);
+
+    // Any selection of prims ends that of a property, and only one prim can have one.
+    selects("size");
+    check_succeeds(workbench, {ReopenStage{}});
+    check(workbench.property() == "size");
+    check_succeeds(workbench, {SelectPrims{{prim}}});
+    check(workbench.property().empty() && workbench.metadata_rows()->object == prim);
+    check_succeeds(workbench, {SelectPrims{{prim, SdfPath("/Holder")}}});
+    check(metadata().empty() && layers().empty() && composition().empty());
+    check_refused(workbench, {SelectProperty{"size"}});
+
+    // What instances share is composed where it comes from.
+    check_succeeds(workbench, {SelectPrims{{SdfPath("/Instance/Below")}}});
+    check(layers() == "root.usda </Holder/Below> {specifier: def}\n");
+    check(composition().find(" root.usda reference </Holder> yes\n") != std::string::npos);
 }
 
 void passes_time(const std::string& fixture) {
@@ -1359,6 +1548,7 @@ int main(int argc, char** argv) {
         shows_what_usdview_shows();
         inspects(argv[1]);
         summarizes_values();
+        explains_composition();
         passes_time(argv[1]);
         steps_through_frames(argv[1]);
         limits_playback(argv[1]);

@@ -84,7 +84,7 @@ Result Workbench::run(const OpenStage& command) {
         .opened = std::move(opened), .first_camera = command.camera, .scene_camera = command.camera, .time = start};
     ++revision_;
     prim_rows_.reset(); // Even if the other stage has the same ones.
-    property_rows_.reset();
+    drop_selected();
     stage_bounds_.reset();
     free_camera_.reset();
     return succeeded(std::move(diagnostics));
@@ -159,14 +159,35 @@ Result Workbench::run(const SelectPrims& command) {
         if (!has_prim(path)) return refused("The stage has no prim at <" + path.GetString() + ">");
         if (std::find(selection.begin(), selection.end(), path) == selection.end()) selection.push_back(path);
     }
-    if (selection != session_.selection) property_rows_.reset();
+    if (selection != session_.selection) drop_selected();
+    if (!session_.property.empty()) {
+        session_.property.clear();
+        metadata_rows_.reset();
+        layer_rows_.reset();
+    }
     session_.selection = std::move(selection);
     bool revealed = false;
     for (const auto& path : session_.selection)
-        for (auto parent = path.GetParentPath(); parent.IsPrimPath(); parent = parent.GetParentPath())
+        for (auto parent = path.GetParentPath(); parent.IsAbsoluteRootOrPrimPath(); parent = parent.GetParentPath())
             revealed |= session_.browsing.expanded.insert(parent).second;
     // A search shows its own rows, and does not need to visit the stage again for this.
     if (revealed && session_.browsing.search.empty()) prim_rows_outdated_ = true;
+    return succeeded();
+}
+
+Result Workbench::run(const SelectProperty& command) {
+    if (command.name == session_.property) return succeeded();
+    if (!command.name.empty()) {
+        if (session_.selection.size() != 1)
+            return refused("A property can only be selected while one prim is selected");
+        const auto& path = session_.selection.front();
+        if (!SdfPath::IsValidNamespacedIdentifier(command.name) ||
+            !stage()->GetPrimAtPath(path).HasProperty(TfToken(command.name)))
+            return refused("<" + path.GetString() + "> has no property \"" + command.name + "\"");
+    }
+    session_.property = command.name;
+    metadata_rows_.reset();
+    layer_rows_.reset();
     return succeeded();
 }
 
@@ -300,13 +321,23 @@ void Workbench::drop_outdated(const usd::StageChanges& changes) {
             std::ranges::any_of(prim_rows_->rows, [&](const PrimRow& row) { return parents.contains(row.path); });
     }
 
-    if (property_rows_ && !property_rows_->prim.IsEmpty()) {
-        const auto& prim = property_rows_->prim;
+    if (session_.selection.size() == 1) {
+        const auto& prim = session_.selection.front();
         const auto of_prim = [&](const SdfPath& path) { return path.GetPrimPath() == prim || shared(path); };
         const auto around_prim = [&](const SdfPath& path) { return prim.HasPrefix(path) || of_prim(path); };
         if (std::ranges::any_of(changes.resynced, around_prim) || std::ranges::any_of(changes.changed, of_prim) ||
             std::ranges::any_of(changes.assets, around_prim))
-            property_rows_.reset();
+            drop_selected();
+        // A layer that is muted or becomes a sublayer is in the list of every prim, but the notice only names those that
+        // it has an opinion about.
+        layer_rows_.reset();
+        composition_rows_.reset();
+        if (!session_.property.empty() && !stage()->GetPrimAtPath(prim).HasProperty(TfToken(session_.property))) {
+            diagnostics_.push_back(
+                {Diagnostic::Severity::warning, "<" + prim.GetString() + "." + session_.property +
+                                                    "> is no longer selected, because it no longer exists"});
+            session_.property.clear();
+        }
     }
 
     if (stage_bounds_) {
@@ -334,7 +365,16 @@ void Workbench::forget_missing() {
                                 "<" + path.GetString() + "> is no longer selected, because it no longer exists"});
         return true;
     });
-    if (selected > 0) property_rows_.reset(); // Another number of selected prims can remain.
+    if (selected == 0) return;
+    drop_selected(); // Another number of selected prims can remain.
+    session_.property.clear();
+}
+
+void Workbench::drop_selected() {
+    property_rows_.reset();
+    metadata_rows_.reset();
+    layer_rows_.reset();
+    composition_rows_.reset();
 }
 
 bool Workbench::has_prim(const SdfPath& path) const {
@@ -388,6 +428,32 @@ std::shared_ptr<const PropertyRows> Workbench::property_rows() const {
     else if (property_rows_->time != session_.time && animated(*property_rows_))
         property_rows_ = std::make_shared<const PropertyRows>(at_time(*property_rows_, stage(), session_.time));
     return property_rows_;
+}
+
+SdfPath Workbench::inspected() const {
+    if (session_.selection.size() != 1) return {};
+    const auto& prim = session_.selection.front();
+    return session_.property.empty() ? prim : prim.AppendProperty(TfToken(session_.property));
+}
+
+std::shared_ptr<const MetadataRows> Workbench::metadata_rows() const {
+    if (!metadata_rows_)
+        metadata_rows_ = std::make_shared<const MetadataRows>(read_metadata_rows(stage(), inspected(), revision_));
+    return metadata_rows_;
+}
+
+std::shared_ptr<const LayerRows> Workbench::layer_rows() const {
+    if (!layer_rows_ || (layer_rows_->animated && layer_rows_->time != session_.time))
+        layer_rows_ =
+            std::make_shared<const LayerRows>(read_layer_rows(stage(), inspected(), session_.time, revision_));
+    return layer_rows_;
+}
+
+std::shared_ptr<const CompositionRows> Workbench::composition_rows() const {
+    if (!composition_rows_)
+        composition_rows_ =
+            std::make_shared<const CompositionRows>(read_composition_rows(stage(), inspected(), revision_));
+    return composition_rows_;
 }
 
 TimeRange Workbench::playback_range() const { return session_.range.value_or(range_of(stage())); }

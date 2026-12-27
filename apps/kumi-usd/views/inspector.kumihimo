@@ -1,0 +1,145 @@
+// Keeps the headers in view.
+style Rows {
+    part header_row { position: sticky  top: 0  z_index: 1  background: #1F1F1F }
+}
+
+// The tables scroll by themselves, in the room that the tabs leave.
+style Sections {
+    part panel { height: 0  grow: 1 }
+}
+
+// What the selected prim or property is and how it came to be, as in usdview. libs/ui supplies the names. The rows have
+// their cells in the order of the columns here.
+view Inspector {
+    binding section: string
+    input metadata: data
+    // A box to choose from for each variant set.
+    input variants: element
+    input has_variants: bool
+    // Whether there are more than fit.
+    input variants_scroll: bool
+    input layers: data
+    // Whether a layer's time differs from the stage's.
+    input layers_offset: bool
+    // Whether the layers are those of a prim or property, with an opinion each. The root's have none.
+    input layers_opinion: bool
+    // What an opinion is, by the kind of the selected object.
+    input opinion: string
+    input composition: data
+    command inspector.scroll
+    Column {
+        id: "inspector-area"
+        grow: 1
+        padding: 8
+        Tabs {
+            id: inspector
+            label: "Inspector"
+            style: Sections
+            selected: bind(section)
+            grow: 1
+            Tab {
+                key: metadata
+                label: "Meta Data"
+                if has_variants {
+                    Row {
+                        id: "variants-area"
+                        HostElement { element: variants }
+                        if variants_scroll {
+                            VerticalScrollbar {
+                                id: "variants-scrollbar"
+                                label: "Scroll variants"
+                                target: variants
+                                on activate: inspector.scroll
+                            }
+                        }
+                    }
+                }
+                Row {
+                    id: "metadata-area"
+                    height: 0
+                    grow: 1
+                    Table {
+                        id: metadata
+                        label: "Meta Data"
+                        style: Rows
+                        rows: metadata
+                        virtual_rows: true
+                        striped: true
+                        width: 0
+                        grow: 1
+                        TableColumn { key: name  label: "Field Name"  width: 2fr }
+                        TableColumn { key: value  label: "Field Value"  width: 3fr }
+                    }
+                    VerticalScrollbar {
+                        id: "metadata-scrollbar"
+                        label: "Scroll metadata"
+                        target: metadata
+                        on activate: inspector.scroll
+                    }
+                }
+            }
+            Tab {
+                key: layers
+                label: "Layer Stack"
+                Row {
+                    id: "layers-area"
+                    height: 0
+                    grow: 1
+                    Table {
+                        id: layers
+                        label: "Layer Stack"
+                        style: Rows
+                        rows: layers
+                        virtual_rows: true
+                        striped: true
+                        width: 0
+                        grow: 1
+                        TableColumn { key: layer  label: "Layer"  width: 3fr }
+                        if layers_offset {
+                            TableColumn { key: offset  label: "Layer Offset"  width: 2fr }
+                        }
+                        if layers_opinion {
+                            TableColumn { key: path  label: "Path"  width: 3fr }
+                            TableColumn { key: value  label: opinion  width: 4fr }
+                        }
+                    }
+                    VerticalScrollbar {
+                        id: "layers-scrollbar"
+                        label: "Scroll layers"
+                        target: layers
+                        on activate: inspector.scroll
+                    }
+                }
+            }
+            Tab {
+                key: composition
+                label: "Composition"
+                Row {
+                    id: "composition-area"
+                    height: 0
+                    grow: 1
+                    Table {
+                        id: composition
+                        label: "Composition"
+                        style: Rows
+                        rows: composition
+                        virtual_rows: true
+                        striped: true
+                        width: 0
+                        grow: 1
+                        TableColumn { key: layer  label: "Layer"  width: 4fr }
+                        TableColumn { key: arc  label: "Arc Type"  width: 2fr }
+                        TableColumn { key: path  label: "Arc Path"  width: 3fr }
+                        TableColumn { key: opinion  label: "Has Spec"  width: 2fr }
+                    }
+                    VerticalScrollbar {
+                        id: "composition-scrollbar"
+                        label: "Scroll composition"
+                        target: composition
+                        on activate: inspector.scroll
+                    }
+                }
+            }
+        }
+    }
+}

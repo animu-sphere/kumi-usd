@@ -16,21 +16,22 @@ Usd_PrimFlagsPredicate shown() { return UsdTraverseInstanceProxies(UsdPrimIsDefi
 
 bool unloaded(const UsdPrim& prim) { return prim.IsActive() && !prim.IsLoaded() && prim.HasAuthoredPayloads(); }
 
-void browse(const UsdPrim& parent, std::size_t depth, const SdfPathSet& expanded, std::vector<PrimRow>& rows) {
-    for (const auto& prim : parent.GetFilteredChildren(shown())) {
-        const bool branch = !prim.GetFilteredChildren(shown()).empty();
-        const auto path = prim.GetPath();
-        const bool open = branch && expanded.contains(path);
-        rows.push_back({path, depth, prim.IsActive(), branch, open, unloaded(prim)});
-        if (open) browse(prim, depth + 1, expanded, rows);
-    }
+void browse(const UsdPrim& prim, std::size_t depth, const SdfPathSet& expanded, std::vector<PrimRow>& rows) {
+    const auto children = prim.GetFilteredChildren(shown());
+    const bool branch = !children.empty();
+    const auto path = prim.GetPath();
+    const bool open = branch && expanded.contains(path);
+    rows.push_back({path, depth, prim.IsActive(), branch, open, unloaded(prim)});
+    if (!open) return;
+    for (const auto& child : children) browse(child, depth + 1, expanded, rows);
 }
 
 void search(const UsdStageRefPtr& stage, const std::string& text, PrimRows& result) {
     const auto wanted = TfStringToLowerAscii(text);
-    std::vector<std::pair<UsdPrim, bool>> lineage; // The visited prim and its ancestors, and whether each has a row.
+    // The visited prim and its ancestors, and whether each has a row.
+    std::vector<std::pair<UsdPrim, bool>> lineage{{stage->GetPseudoRoot(), false}};
     for (const auto& prim : UsdPrimRange::Stage(stage, shown())) {
-        lineage.resize(prim.GetPath().GetPathElementCount() - 1);
+        lineage.resize(prim.GetPath().GetPathElementCount());
         lineage.emplace_back(prim, false);
         if (TfStringToLowerAscii(prim.GetName().GetString()).find(wanted) == std::string::npos) continue;
         if (result.matches == PrimRows::match_limit) {

@@ -63,6 +63,7 @@ The edit kind changes the stage but reaches nothing outside the session, because
 | `prims.load` | Loads the payloads of prims and of all below them, or unloads them | External access |
 | `variant.set` | Selects a variant of a prim [in the session layer](stage-session.md#implemented-edits), or removes the selection there | Edit |
 | `selection.set` | Replaces the selected prims, and expands their ancestors in the prim tree | View state |
+| `property.select` | Selects a property of the one selected prim, [to inspect it](stage-session.md#implemented-inspector), or none | View state |
 | `prims.expand` | Shows or hides the children of a prim in the prim tree | View state |
 | `prims.search` | Limits the prim tree to prims whose name contains a text | View state |
 | `time.set` | Sets the time code, which may lie outside the stage's range | View state |
@@ -77,13 +78,13 @@ The edit kind changes the stage but reaches nothing outside the session, because
 
 Each is a type with its own arguments, and a request holds one of them. A request can name the revision it is based on, and is refused if the stage has changed since, even when that change is not settled yet. With [one session at a time](stage-session.md#implemented-one-session), a request does not name its session.
 
-The command line's stage and camera, the file dialog, the menus, the [variants](stage-session.md#implemented-variants), the [timeline](stage-session.md#implemented-timeline) and their [shortcuts](#menus-and-shortcuts), the [prim tree](stage-session.md#implemented-prim-tree) and the [mouse in the viewport](stage-session.md#implemented-camera) go through these commands. The command line's renderer does not yet.
+The command line's stage and camera, the file dialog, the menus, the [variants](stage-session.md#implemented-variants), the [timeline](stage-session.md#implemented-timeline) and their [shortcuts](#menus-and-shortcuts), the [prim tree](stage-session.md#implemented-prim-tree), the [property list](stage-session.md#implemented-properties) and the [mouse in the viewport](stage-session.md#implemented-camera) go through these commands. The command line's renderer does not yet.
 
 Not implemented: the source of a request, permissions and approval, cancellation, and the read and save kinds. They come with their first use.
 
 ### Menus and shortcuts
 
-The window is laid out as usdview's, which has no toolbar: a menu bar for the window, one over the viewport, and below, the Play button beside the frame slider and its fields. Menus and items are named and placed as in usdview, and only those that work are there.
+The window is laid out as usdview's, which has no toolbar: a menu bar for the window, the prim tree at the top left, the viewport with its own menu bar at the top right, the properties at the bottom left, the [inspector](stage-session.md#implemented-inspector) at the bottom right, and below, the Play button beside the frame slider and its fields. The borders between the four can be moved. Menus and items are named and placed as in usdview, and only those that work are there.
 
 | Menu or button | Key | Command |
 | --- | --- | --- |

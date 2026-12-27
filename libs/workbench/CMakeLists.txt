@@ -1,2 +1,3 @@
-add_library(kumiusd_workbench STATIC camera.cpp prim_rows.cpp property_rows.cpp workbench.cpp)
-target_link_libraries(kumiusd_workbench PUBLIC kumiusd_usd gf PRIVATE sdf usdGeom kumiusd_options)
+add_library(kumiusd_workbench STATIC camera.cpp composition_rows.cpp prim_rows.cpp property_rows.cpp
+    value_text.cpp workbench.cpp)
+target_link_libraries(kumiusd_workbench PUBLIC kumiusd_usd gf PRIVATE ar pcp sdf usdGeom kumiusd_options)
