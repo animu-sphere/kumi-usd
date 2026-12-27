@@ -47,17 +47,42 @@ Result Workbench::run(const OpenStage& command) {
     const auto start = opened->stage()->GetStartTimeCode();
     session_ = {.opened = std::move(opened), .time = start};
     ++revision_;
+    prim_rows_.reset();
     return succeeded(std::move(diagnostics));
 }
 
 Result Workbench::run(const SelectPrims& command) {
     SdfPathVector selection;
     for (const auto& path : command.paths) {
-        if (!path.IsAbsoluteRootOrPrimPath() || !stage()->GetPrimAtPath(path))
-            return refused("The stage has no prim at <" + path.GetString() + ">");
+        if (!has_prim(path)) return refused("The stage has no prim at <" + path.GetString() + ">");
         if (std::find(selection.begin(), selection.end(), path) == selection.end()) selection.push_back(path);
     }
     session_.selection = std::move(selection);
+    bool revealed = false;
+    for (const auto& path : session_.selection)
+        for (auto parent = path.GetParentPath(); parent.IsPrimPath(); parent = parent.GetParentPath())
+            revealed |= session_.browsing.expanded.insert(parent).second;
+    // A search shows its own rows, and does not need to visit the stage again for this.
+    if (revealed && session_.browsing.search.empty()) prim_rows_.reset();
+    return succeeded();
+}
+
+Result Workbench::run(const ExpandPrim& command) {
+    if (!has_prim(command.path)) return refused("The stage has no prim at <" + command.path.GetString() + ">");
+    auto& browsing = session_.browsing;
+    const bool searching = !browsing.search.empty();
+    auto& paths = searching ? browsing.collapsed : browsing.expanded;
+    const bool listed = command.expanded != searching;
+    if (listed ? paths.insert(command.path).second : paths.erase(command.path) > 0) prim_rows_.reset();
+    return succeeded();
+}
+
+Result Workbench::run(const SearchPrims& command) {
+    auto& browsing = session_.browsing;
+    if (command.text == browsing.search) return succeeded();
+    browsing.search = command.text;
+    browsing.collapsed.clear();
+    prim_rows_.reset();
     return succeeded();
 }
 
@@ -75,12 +100,26 @@ Result Workbench::run(const SetPlaying& command) {
 void Workbench::settle() {
     if (!session_.opened || !session_.opened->take_changed()) return;
     ++revision_;
+    prim_rows_.reset();
+    const auto gone = [this](const SdfPath& path) { return !has_prim(path); };
+    std::erase_if(session_.browsing.expanded, gone);
+    std::erase_if(session_.browsing.collapsed, gone);
     std::erase_if(session_.selection, [this](const SdfPath& path) {
-        if (stage()->GetPrimAtPath(path)) return false;
+        if (has_prim(path)) return false;
         diagnostics_.push_back({Diagnostic::Severity::warning,
                                 "<" + path.GetString() + "> is no longer selected, because it no longer exists"});
         return true;
     });
+}
+
+bool Workbench::has_prim(const SdfPath& path) const {
+    return path.IsAbsoluteRootOrPrimPath() && stage()->GetPrimAtPath(path);
+}
+
+std::shared_ptr<const PrimRows> Workbench::prim_rows() const {
+    if (!prim_rows_)
+        prim_rows_ = std::make_shared<const PrimRows>(read_prim_rows(stage(), session_.browsing, revision_));
+    return prim_rows_;
 }
 
 bool Workbench::animating() const {

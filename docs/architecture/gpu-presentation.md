@@ -68,7 +68,7 @@ This is the part of the design that exists. It uses the chosen option above: Ope
 | Joins these, with one image per frame slot | [`Viewport`](../../apps/kumi-usd/viewport.hpp) |
 | Reports the path and the frame times in the status bar | [`FrameReport`](../../apps/kumi-usd/frame_report.hpp) |
 | Swapchain, frame slots, glyph upload, composition, capture, frame times | [`Presenter`](../../hosts/win32/presenter.hpp) |
-| Window and pointer and focus input | [`Window`](../../hosts/win32/window.hpp) |
+| Window, and pointer, wheel, key and text input | [`Window`](../../hosts/win32/window.hpp) |
 
 **Why it copies.** Storm draws every frame into the same texture, and Hgi destroys a replaced texture once *its own* command buffers have finished. Neither takes the UI's use of the image into account, so sampling Hydra's texture directly would break the lifetime rule above. The copy is recorded in one of Hgi's command buffers, which keeps the source alive until it completes.
 

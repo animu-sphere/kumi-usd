@@ -56,19 +56,21 @@ The rules for agents are in [automation](automation.md#permissions).
 | ID | Does | Kind |
 | --- | --- | --- |
 | `stage.open` | Opens a stage in place of the current one | External access |
-| `selection.set` | Replaces the selected prims | View state |
+| `selection.set` | Replaces the selected prims, and expands their ancestors in the prim tree | View state |
+| `prims.expand` | Shows or hides the children of a prim in the prim tree | View state |
+| `prims.search` | Limits the prim tree to prims whose name contains a text | View state |
 | `time.set` | Sets the time code, which may lie outside the stage's range | View state |
 | `playback.set` | Plays or stops | View state |
 
 Each is a type with its own arguments, and a request holds one of them. A request can name the revision it is based on, and is refused if the stage has changed since, even when that change is not settled yet. With [one session at a time](stage-session.md#implemented-one-session), a request does not name its session.
 
-The command line's stage and the UI's *Animate* checkbox go through these commands. The command line's camera and renderer do not yet.
+The command line's stage, the UI's *Animate* checkbox and the [prim tree](stage-session.md#implemented-prim-tree) go through these commands. The command line's camera and renderer do not yet.
 
 Not implemented: the source of a request, permissions and approval, cancellation, and the read, edit and save kinds. They come with their first use.
 
 ## Relation to Kumihimo commands
 
-Kumihimo has its own [commands](https://github.com/animu-sphere/kumihimo/blob/main/docs/architecture/commands.md) that connect controls, shortcuts, menus and semantic actions to handlers. Kumihimo handlers translate them into KumiUSD commands: in `apps/kumi-usd` now, and in `libs/ui` once there are panels. KumiUSD commands do not depend on Kumihimo, so they also run without a UI.
+Kumihimo has its own [commands](https://github.com/animu-sphere/kumihimo/blob/main/docs/architecture/commands.md) that connect controls, shortcuts, menus and semantic actions to handlers. Kumihimo handlers translate them into KumiUSD commands, in `libs/ui` for panels and in `apps/kumi-usd` for the toolbar, whose view binds a state that follows the workbench. KumiUSD commands do not depend on Kumihimo, so they also run without a UI.
 
 ## Open questions
 

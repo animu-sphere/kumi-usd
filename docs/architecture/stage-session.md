@@ -1,6 +1,6 @@
 # Stage session
 
-**Status:** intended design, except for the section marked as implemented.
+**Status:** intended design, except for the sections marked as implemented.
 
 A stage session is the application's unit of work on one opened USD stage. It lives below the UI, so the application, tests and agents use the same one.
 
@@ -16,6 +16,7 @@ A stage session is the application's unit of work on one opened USD stage. It li
 | --- | --- |
 | Stage | Root layer, session layer, load rules and population mask |
 | Selection | Identified by scene path, plus instance or property where needed |
+| Prim tree | Expanded prims and the search |
 | Time | Current time code, playback range and playback state |
 | Camera | The free camera, or the path of the scene camera in use |
 | Stage revision | Increases when stage content or composition changes |
@@ -37,7 +38,23 @@ Window layout, theme and other preferences belong to the workspace, not the sess
 
 The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers this without a window, GPU or Kumihimo. The native tests also check that a change on the stage reaches the screen.
 
-Not implemented: the camera, which is still fixed when the window opens; instances and properties in the selection; a playback range other than the stage's; load rules, population masks, progress and cancellation; and projections.
+Not implemented: the camera, which is still fixed when the window opens; instances and properties in the selection; a playback range other than the stage's; load rules, population masks, progress and cancellation; and projections other than the prim tree.
+
+## Implemented: prim tree
+
+| Part | Code |
+| --- | --- |
+| Projects the prims to rows, without USD objects | [`read_prim_rows`](../../libs/workbench/prim_rows.hpp) |
+| Holds the expanded prims and the search, and keeps the rows until something changes them | [`Workbench`](../../libs/workbench/workbench.hpp) |
+| Shows the rows in a Kumihimo tree, and turns input into commands | [`PrimPanel`](../../libs/ui/prim_panel.hpp) |
+
+- **Browsing reads only the children of expanded prims,** and whether each of those has children. Any change on the stage reads the rows again.
+- **It shows what usdview shows by default:** also inactive prims and those in instances, but no undefined or abstract prims and no prototypes. Unlike usdview, it has no row for the pseudo-root.
+- **A search visits the stage** on the main thread. It lists the prims whose name contains the text, ignoring the case of ASCII letters, with their ancestors, and stops after 1000 matches, which the panel says.
+- **Selecting a prim expands its ancestors,** so it is in the tree once a search ends.
+- Kumihimo realizes only the rows near the visible ones. It rejects trees deeper than 64 levels, so the panel leaves out what lies deeper; the rows still have it.
+
+The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the rows and commands, and [`ui`](../../tests/ui/ui_test.cpp) the panel, with pointer, wheel, key and text events in Kumihimo's runtime. Neither needs a window or GPU. The native tests check that the window passes these events on.
 
 ## Following stage changes
 

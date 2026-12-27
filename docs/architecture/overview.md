@@ -1,6 +1,6 @@
 # Architecture overview
 
-**Status:** intended design. What exists is [one window that shows a USD scene rendered by Storm or Merlin](gpu-presentation.md#implemented-a-usd-scene-in-a-window), and a [stage session](stage-session.md#implemented-one-session) with its first [commands](commands.md#implemented-commands).
+**Status:** intended design. What exists is [one window that shows a USD scene rendered by Storm or Merlin](gpu-presentation.md#implemented-a-usd-scene-in-a-window), a [stage session](stage-session.md#implemented-one-session) with its first [commands](commands.md#implemented-commands), and a [prim tree](stage-session.md#implemented-prim-tree).
 
 ## Core invariants
 
@@ -46,6 +46,7 @@ UI (Kumihimo panels, view models) → Workbench → USD / viewport
 
 - `usd` and `workbench` build and run without Kumihimo, a window or a GPU, so most behavior can be tested headlessly.
 - Backend-specific presentation code (Vulkan handles, barriers, renderer bridges) stays in `hosts/` and `adapters/`.
+- Panels are written as `.kumihimo` views where the view language allows it, now the [toolbar, viewport and status bar](../../apps/kumi-usd/views/). The build checks them. The prim tree is C++ [until views can hold it](../requirements/kumihimo-desktop.md).
 - `apps/kumi-usd` is the composition root. CMake selects the implementations it links.
 - Ordinary OpenUSD plugins are discovered at run time and do not get their own build options.
 

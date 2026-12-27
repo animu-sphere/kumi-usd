@@ -1,0 +1,14 @@
+view Status {
+    // The presentation path, CPU times and GPU times.
+    input path: string
+    input cpu: string
+    input gpu: string
+    Column {
+        id: status
+        padding: 8
+        gap: 4
+        Text { id: "status-path"  text: path }
+        Text { id: "status-cpu"  text: cpu }
+        Text { id: "status-gpu"  text: gpu }
+    }
+}

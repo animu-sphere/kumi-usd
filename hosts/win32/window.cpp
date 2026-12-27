@@ -1,7 +1,9 @@
 #include <win32/window.hpp>
 #include <windowsx.h>
 #include <chrono>
+#include <optional>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace kumiusd::win32 {
@@ -13,6 +15,43 @@ constexpr wchar_t class_name[] = L"KumiUSDWindow";
 kumihimo::Modifiers modifiers() {
     const auto down = [](int key) { return GetKeyState(key) < 0; };
     return {down(VK_SHIFT), down(VK_CONTROL), down(VK_MENU), down(VK_LWIN) || down(VK_RWIN)};
+}
+
+std::optional<kumihimo::Key> key(WPARAM code) {
+    using kumihimo::Key;
+    if (code >= 'A' && code <= 'Z') return Key(int(Key::a) + int(code - 'A'));
+    switch (code) {
+        case VK_TAB:
+            return Key::tab;
+        case VK_RETURN:
+            return Key::enter;
+        case VK_ESCAPE:
+            return Key::escape;
+        case VK_SPACE:
+            return Key::space;
+        case VK_BACK:
+            return Key::backspace;
+        case VK_DELETE:
+            return Key::delete_key;
+        case VK_HOME:
+            return Key::home;
+        case VK_END:
+            return Key::end;
+        case VK_PRIOR:
+            return Key::page_up;
+        case VK_NEXT:
+            return Key::page_down;
+        case VK_LEFT:
+            return Key::left;
+        case VK_RIGHT:
+            return Key::right;
+        case VK_UP:
+            return Key::up;
+        case VK_DOWN:
+            return Key::down;
+        default:
+            return {};
+    }
 }
 } // namespace
 
@@ -59,6 +98,24 @@ template<class Event> void Window::push(Event event) {
     input_.push_back({std::chrono::duration_cast<std::chrono::microseconds>(now), std::move(event)});
 }
 
+void Window::type(wchar_t unit) {
+    std::wstring text;
+    if (IS_HIGH_SURROGATE(unit)) {
+        high_surrogate_ = unit;
+        return;
+    }
+    if (const auto high = std::exchange(high_surrogate_, wchar_t(0)); IS_LOW_SURROGATE(unit)) {
+        if (!high) return;
+        text += high;
+    }
+    text += unit;
+    if (unit < 0x20 || unit == 0x7f) return; // Control characters, which arrive as keys.
+    std::string utf8(4, '\0');
+    utf8.resize(std::size_t(WideCharToMultiByte(CP_UTF8, 0, text.data(), int(text.size()), utf8.data(),
+                                                int(utf8.size()), nullptr, nullptr)));
+    push(kumihimo::TextInput{std::move(utf8)});
+}
+
 LRESULT CALLBACK Window::procedure(HWND handle, UINT type, WPARAM w, LPARAM l) {
     if (type == WM_NCCREATE) {
         auto* window = static_cast<Window*>(reinterpret_cast<CREATESTRUCTW*>(l)->lpCreateParams);
@@ -86,19 +143,26 @@ LRESULT Window::handle_message(UINT type, WPARAM w, LPARAM l) {
         case WM_KILLFOCUS:
             push(PointerCancel{mouse});
             return 0;
+        case WM_MOUSEWHEEL:
+        case WM_MOUSEHWHEEL: {
+            constexpr float notch = 48;                 // Logical units, about two rows of a list.
+            POINT at{GET_X_LPARAM(l), GET_Y_LPARAM(l)}; // Unlike other mouse messages, on the screen.
+            ScreenToClient(handle_, &at);
+            const auto distance = float(GET_WHEEL_DELTA_WPARAM(w)) / WHEEL_DELTA * notch;
+            push(Scroll{{float(at.x) / scale(), float(at.y) / scale()},
+                        type == WM_MOUSEWHEEL ? Point{0, -distance} : Point{distance, 0},
+                        modifiers()});
+            return 0;
+        }
         case WM_KEYDOWN:
-            if (w == VK_TAB) {
-                if (GetKeyState(VK_SHIFT) < 0)
-                    push(FocusPrevious{});
-                else
-                    push(FocusNext{});
-                return 0;
-            }
-            if ((w == VK_RETURN || w == VK_SPACE) && !(HIWORD(l) & KF_REPEAT)) {
-                push(Activate{});
+            if (const auto pressed = key(w)) {
+                push(KeyDown{*pressed, modifiers(), (HIWORD(l) & KF_REPEAT) != 0});
                 return 0;
             }
             break;
+        case WM_CHAR:
+            this->type(wchar_t(w));
+            return 0;
         case WM_ENTERSIZEMOVE:
             sizing_ = true;
             return 0;
