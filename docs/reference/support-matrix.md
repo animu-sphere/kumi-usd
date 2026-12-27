@@ -9,7 +9,7 @@ This page is the answer to "what works now?". Plans are in the [roadmap](../road
 | Unvalidated | Intended or possible. Not implemented or tried; no claim is made |
 | Out of scope | Not planned |
 
-KumiUSD opens a USD stage from the command line or a file dialog, or again from disk, and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play, scrub and step through the stage's time range or a part of it, and it reports the presentation path, waits and GPU times. Prims can be browsed, searched by name and selected in a tree, and the properties of the selected prim are listed with their values at the current time. The value, metadata, layer stack and composition of the selected prim or property are shown. The camera can orbit, pan, zoom, frame the selection and return to the first view. A click in the view selects prims, models, instances or prototypes, and the selection is highlighted.
+KumiUSD opens a USD stage from the command line or a file dialog, or again from disk, and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play, scrub and step through the stage's time range or a part of it, and it reports the presentation path, waits and GPU times. Prims can be browsed, searched by name and selected in a tree, and the properties of the selected prim are listed with their values at the current time. The value, metadata, layer stack and composition of the selected prim or property are shown. The camera can orbit, pan, zoom, frame the selection and return to the first view. A click in the view selects prims, models, instances or prototypes, and the selection is highlighted. The stage can be viewed through its cameras, with other shading modes, complexities, purposes, lights and backgrounds, and the image can be saved or copied.
 
 ## Platforms
 
@@ -34,9 +34,9 @@ KumiUSD opens a USD stage from the command line or a file dialog, or again from 
 
 Known defect: with Storm, the viewport sometimes shows only its background after a stage is opened or soon after, and more frames do not bring the scene back. The cause is unknown. [The report](../reports/2026-12-27-storm-blank-viewport.md) says what was seen and tried.
 
-A lit scene with Z up was also viewed by eye with Storm, not compared with a reference. Merlin was tried only on the fixture: no lit surfaces or Gaussian splats. Its depth and ID outputs were used for picking only.
+A lit scene with Z up was also viewed by eye with Storm, not compared with a reference. Merlin was tried only on the fixture and the small stages below: no Gaussian splats. Its depth and ID outputs were used for picking only.
 
-Not exercised: production or large scenes, textures, transparency, the stage's own lights, other GPUs, other display scales, moving between monitors, several windows, HDR, device loss and IME. Resizing was driven by the test, not by dragging the window's edge.
+Not exercised: production or large scenes, textures, transparency, other GPUs, other display scales, moving between monitors, several windows, HDR, device loss and IME. Resizing was driven by the test, not by dragging the window's edge.
 
 ## Stage session and commands
 
@@ -93,6 +93,14 @@ Not exercised: a real mouse, production stages, and the time it takes to measure
 [Picking, the highlight and the information under the pointer](../architecture/stage-session.md#implemented-picking) are Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window with Storm and Merlin, on 2026-12-28. Meshes, point instances and native instances in every mode, Shift and Control, the background, and a highlight across changes of the stage were exercised. In the [measurement](../performance/baselines.md#2026-12-28-picking), both renderers gave the same answers at 50 points of each scene. All input was injected.
 
 Not exercised: a real mouse, production stages, nested point instancers in the window, Gaussian splats, curves and points, and renderers other than Storm and Merlin. With Merlin, a pick or a highlighted frame takes [about 50 ms at 1280×720 and 200 to 250 ms at 2560×1440](../performance/baselines.md#2026-12-28-picking).
+
+## Display and images
+
+[The display settings](../architecture/stage-session.md#implemented-display), the [choice of a camera](../architecture/stage-session.md#implemented-camera), and saving and copying the image are Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window with Storm and Merlin, on 2026-12-28. The scene was a small stage with flat meshes and one red distant light. A saved PNG was read again and compared with the view. The native tests replace the save dialog and the clipboard. Both were tried once by a script on Windows, with the dialog's suggestion accepted, along with JPEG files and a path with Japanese characters. All input was injected.
+
+Bounding boxes are drawn with Storm only. Their look, and that of the lines and points, was checked by eye once, not against usdview.
+
+Not exercised in the window: Flat Shaded, Geom Smooth and Geom Flat, a dome light on a stage with Z up, and boxes while the stage plays. Not exercised at all: production stages, a stage's own dome light and textures, the time it takes to measure the boxes of a large selection or to read a large image, pasting into other applications, and replacing a file in the dialog.
 
 ## Timeline
 

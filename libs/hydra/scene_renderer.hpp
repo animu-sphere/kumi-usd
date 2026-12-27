@@ -1,14 +1,15 @@
 #pragma once
 
 #pragma warning(push, 0)
+#include <pxr/base/gf/bbox3d.h>
 #include <pxr/base/gf/camera.h>
+#include <pxr/base/gf/vec4f.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/base/vt/dictionary.h>
 #include <pxr/imaging/hgi/texture.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/stage.h>
 #pragma warning(pop)
-#include <array>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -33,6 +34,32 @@ struct View {
     bool operator==(const View&) const = default;
 };
 
+// What of the surfaces to draw. Those of the last three ignore materials.
+enum class DrawMode {
+    points,
+    wireframe,
+    wireframe_on_surface,
+    flat,
+    smooth,
+    geometry,        // Without light.
+    geometry_flat,   // Lit, with one normal for each face.
+    geometry_smooth, // Lit.
+};
+
+// How to render a stage. A renderer can ignore any of it.
+struct Display {
+    DrawMode mode = DrawMode::smooth;
+    float complexity = 1; // How finely to divide curved surfaces, up to 2.
+    // Prims to draw by their purpose, besides those without one.
+    bool guides = false, proxies = true, renders = false;
+    bool scene_lights = true; // The stage's own.
+    // Lights in addition, but not in modes that take none: one at the camera, and a dome.
+    bool camera_light = true, dome_light = false;
+    bool dome_visible = true;            // As the background, for domes with a texture.
+    pxr::GfVec4f background{0, 0, 0, 1}; // Linear color where the scene covers nothing.
+    std::vector<pxr::GfBBox3d> boxes;    // To draw with dashed lines that stand out from the background.
+};
+
 // What a view shows at a point.
 struct Hit {
     pxr::SdfPath prim; // The one that draws. In a native instance, its path there and not in the prototype.
@@ -44,9 +71,6 @@ struct Hit {
 // graphics API: the result is Hydra's own color output, on that Hgi's device.
 class SceneRenderer {
 public:
-    // Linear color where the scene covers nothing.
-    static constexpr std::array<float, 4> background{0.05f, 0.05f, 0.06f, 1};
-
     // `renderer` is a plugin ID. Throws when it is not available; no other renderer takes its place. The Hgi outlives
     // this object.
     SceneRenderer(pxr::Hgi&, pxr::UsdStageRefPtr, const pxr::TfToken& renderer = storm());
@@ -58,7 +82,7 @@ public:
     // output: scene-linear, with its first row at the bottom of the view.
     // Hydra owns the texture and draws the next image into it, or replaces it when the size changes. Its commands
     // may still be queued in the Hgi, unsubmitted.
-    pxr::HgiTextureHandle render(int width, int height, pxr::UsdTimeCode, const View&);
+    pxr::HgiTextureHandle render(int width, int height, pxr::UsdTimeCode, const View&, const Display&);
 
     // Highlights these prims and what is below them in the images to come, instead of the former ones. Call it again after
     // a change of the stage that can have replaced one of them.

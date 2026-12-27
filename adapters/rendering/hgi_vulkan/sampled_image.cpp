@@ -1,5 +1,7 @@
 // First, because hgiVulkan selects the platform's Vulkan declarations before it includes vulkan.h.
 #pragma warning(push, 0)
+#include <pxr/imaging/hgi/blitCmds.h>
+#include <pxr/imaging/hgi/blitCmdsOps.h>
 #include <pxr/imaging/hgiVulkan/commandBuffer.h>
 #include <pxr/imaging/hgiVulkan/hgi.h>
 #include <pxr/imaging/hgiVulkan/texture.h>
@@ -70,6 +72,30 @@ void SampledImage::copy_from(const HgiTextureHandle& handle, VkQueryPool timesta
     queue->SubmitToQueue(commands);
     // Hgi only queues submissions. They must reach the device's queue before the borrower's own.
     queue->Flush(HgiSubmitWaitTypeNoWait);
+}
+
+std::vector<std::uint8_t> SampledImage::read() const {
+    std::vector<std::uint8_t> pixels(bytes());
+    HgiTextureGpuToCpuOp copy;
+    copy.gpuSourceTexture = texture_;
+    copy.cpuDestinationBuffer = pixels.data();
+    copy.destinationBufferByteSize = pixels.size();
+    auto& hgi = device_.hgi();
+    // Orders this after the borrower's use of the image, and after the last write to the staging buffer, which Hgi
+    // reuses. Hgi waited for that write, for a timeline semaphore, but the validation layer 1.3.290 does not see it.
+    auto* queue = static_cast<HgiVulkan&>(hgi).GetPrimaryDevice()->GetCommandQueue();
+    auto* waiting = queue->AcquireCommandBuffer();
+    VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+    barrier.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+    vkCmdPipelineBarrier(waiting->GetVulkanCommandBuffer(), VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                         VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
+    queue->SubmitToQueue(waiting);
+    const auto commands = hgi.CreateBlitCmds();
+    commands->CopyTextureGpuToCpu(copy);
+    hgi.SubmitCmds(commands.get(), HgiSubmitWaitTypeWaitUntilCompleted);
+    for (std::size_t alpha = 3; alpha < pixels.size(); alpha += 4) pixels[alpha] = 255; // As view() reads it.
+    return pixels;
 }
 
 } // namespace kumiusd::hgi_vulkan

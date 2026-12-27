@@ -4,6 +4,8 @@
 #pragma warning(push, 0)
 #include <pxr/imaging/hgi/texture.h>
 #pragma warning(pop)
+#include <cstdint>
+#include <vector>
 
 namespace kumiusd::hgi_vulkan {
 
@@ -25,6 +27,10 @@ public:
     // Unless `timestamps` is null, writes two of its queries, from `first`, before and after the copy.
     void copy_from(const pxr::HgiTextureHandle& source, VkQueryPool timestamps = VK_NULL_HANDLE,
                    std::uint32_t first = 0);
+
+    // The pixels of the last copy: tightly packed sRGB RGBA, top row first. Waits for the GPU. The image stays as it is
+    // for the borrower.
+    std::vector<std::uint8_t> read() const;
 
     VkImageView view() const; // Opaque: it reads alpha as one.
     VkExtent2D extent() const { return extent_; }

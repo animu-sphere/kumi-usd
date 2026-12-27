@@ -20,6 +20,7 @@ kumihimo::Modifiers modifiers() {
 std::optional<kumihimo::Key> key(WPARAM code) {
     using kumihimo::Key;
     if (code >= 'A' && code <= 'Z') return Key(int(Key::a) + int(code - 'A'));
+    if (code >= '0' && code <= '9') return Key(int(Key::digit0) + int(code - '0'));
     switch (code) {
         case VK_TAB:
             return Key::tab;

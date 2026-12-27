@@ -6,6 +6,7 @@
 #include <ui/prim_panel.hpp>
 #include <ui/property_panel.hpp>
 #include <ui/timeline_panel.hpp>
+#include <ui/view_menu.hpp>
 #include <kumihimo/default_fonts/font_roles.hpp>
 #include <kumihimo/fonts_builtin/builtin_font_shaper.hpp>
 #pragma warning(push, 0)
@@ -55,6 +56,10 @@ struct Host {
                           [this](workbench::Command command) { requested.push_back(std::move(command)); });
         timeline.emplace(*runtime, load_view("timeline.kumihimo"),
                          [this](workbench::Command command) { requested.push_back(std::move(command)); });
+        view_menu.emplace(
+            *runtime, load_view("view_menu.kumihimo"),
+            [this](workbench::Command command) { requested.push_back(std::move(command)); },
+            [this](ui::ViewMenu::ImageRequest request) { images.push_back(request); });
         (void)ui::take(runtime->command(authoring::Command("test.over", "Over").run([](authoring::Change&) {})));
         ui::take(runtime->mount([this, compose] {
             if (compose) return compose(*this);
@@ -82,6 +87,8 @@ struct Host {
         check(!inspector->show(workbench));
         timeline->show(workbench);
         check(!timeline->show(workbench));
+        view_menu->show(workbench);
+        check(!view_menu->show(workbench));
     }
     void open(const std::string& path) {
         requested.push_back(workbench::OpenStage{path});
@@ -144,6 +151,8 @@ struct Host {
     std::optional<ui::PropertyPanel> properties;
     std::optional<ui::InspectorPanel> inspector;
     std::optional<ui::TimelinePanel> timeline;
+    std::optional<ui::ViewMenu> view_menu;
+    std::vector<ui::ViewMenu::ImageRequest> images;
     std::vector<workbench::Command> requested;
     std::vector<std::string> executed; // IDs, since they were last cleared.
     int time = 0;
@@ -992,6 +1001,158 @@ void operates_the_timeline(const std::string& fixture) {
     check(time() == 8388608.123);
 }
 
+void operates_the_view_menu() {
+    const auto layer = SdfLayer::CreateAnonymous("view.usda");
+    for (const char* path : {"/Solo", "/A/Same", "/B/Same"}) {
+        const auto prim = SdfCreatePrimInLayer(layer, SdfPath(path));
+        prim->SetSpecifier(SdfSpecifierDef);
+        prim->SetTypeName("Camera");
+        if (prim->GetNameParent()) prim->GetNameParent()->SetSpecifier(SdfSpecifierDef);
+    }
+    Host host([](Host& self) {
+        const auto half = [](authoring::Element element) {
+            return authoring::Column({std::move(element)}, {.style = {.width = Dimension::points(450)}});
+        };
+        return authoring::Column({self.view_menu->compose(),
+                                  authoring::Row({half(self.panel->compose()), half(self.properties->compose())})},
+                                 {.style = {.height = Dimension::points(400)}});
+    });
+    host.open(layer->GetIdentifier());
+    using Ids = std::vector<std::string>;
+    const auto executed = [&] { return std::exchange(host.executed, {}); };
+    const auto& display = [&]() -> const workbench::DisplaySettings& { return host.workbench.display(); };
+    const auto item = [](const std::string& menu, const std::string& key) {
+        return "view-menus-" + menu + "-menu-item-" + key;
+    };
+    const auto choose = [&](const std::string& menu, const std::string& first, const std::string& second = "") {
+        host.click("view-menus-" + menu);
+        check(host.view_menu->open_menu() == menu);
+        host.click(item(menu, first));
+        if (!second.empty()) host.click(item(menu, first) + "-menu-item-" + second);
+        check(host.view_menu->open_menu().empty());
+    };
+    // Whether an item in a submenu is checked.
+    const auto checked = [&](const std::string& menu, const std::string& first, const std::string& second) {
+        host.click("view-menus-" + menu);
+        host.click(item(menu, first));
+        const auto node = host.runtime->semantic(item(menu, first) + "-menu-item-" + second);
+        check(bool(node));
+        const auto result = node.value->selected.value_or(false);
+        host.click("view-menus-" + menu); // Closes it.
+        check(host.view_menu->open_menu().empty());
+        return result;
+    };
+
+    using workbench::Shading;
+    check(checked("display", "shading", "smooth") && !checked("display", "shading", "points"));
+    choose("display", "shading", "points");
+    check(display().shading == Shading::points && executed() == Ids{"view.shading"});
+    check(checked("display", "shading", "points") && !checked("display", "shading", "smooth"));
+    choose("display", "complexity", "very_high");
+    check(display().complexity == workbench::Complexity::very_high && checked("display", "complexity", "very_high"));
+    choose("display", "background", "white");
+    check(display().background == workbench::Background::white && checked("display", "background", "white"));
+    executed();
+    // Every item that is on or off changes its own setting only, and back.
+    using Item = std::array<const char*, 3>;
+    const std::vector<std::pair<Item, bool workbench::Purposes::*>> purposes{
+        {{"display", "purposes", "guide"}, &workbench::Purposes::guide},
+        {{"display", "purposes", "proxy"}, &workbench::Purposes::proxy},
+        {{"display", "purposes", "render"}, &workbench::Purposes::render}};
+    const std::vector<std::pair<Item, bool workbench::BoundingBoxes::*>> boxes{
+        {{"display", "boxes", "shown"}, &workbench::BoundingBoxes::shown},
+        {{"display", "boxes", "aligned"}, &workbench::BoundingBoxes::aligned},
+        {{"display", "boxes", "oriented"}, &workbench::BoundingBoxes::oriented},
+        {{"display", "boxes", "playback"}, &workbench::BoundingBoxes::during_playback}};
+    const std::vector<std::pair<Item, bool workbench::Lights::*>> lights{
+        {{"display", "dome_visible", ""}, &workbench::Lights::dome_visible},
+        {{"lights", "scene", ""}, &workbench::Lights::scene},
+        {{"lights", "camera", ""}, &workbench::Lights::camera},
+        {{"lights", "dome", ""}, &workbench::Lights::dome}};
+    const auto toggles = [&](const auto& items, auto group, const char* command) {
+        for (const auto& [keys, member] : items) {
+            const auto before = display();
+            auto expected = before;
+            expected.*group.*member = !(before.*group.*member);
+            choose(keys[0], keys[1], keys[2]);
+            check(display() == expected && executed() == Ids{command});
+            choose(keys[0], keys[1], keys[2]);
+            check(display() == before && executed() == Ids{command});
+        }
+    };
+    toggles(purposes, &workbench::DisplaySettings::purposes, "view.purposes");
+    toggles(boxes, &workbench::DisplaySettings::boxes, "view.boxes");
+    toggles(lights, &workbench::DisplaySettings::lights, "view.lights");
+    choose("display", "info");
+    check(host.workbench.prim_info() && executed() == Ids{"pick.info"});
+    choose("select", "models");
+    check(host.workbench.pick_mode() == workbench::PickMode::models && executed() == Ids{"pick.mode"});
+
+    // The cameras by name, or by path where two have the same.
+    const SdfPath solo("/Solo"), same("/B/Same");
+    const auto label = [&](const std::string& key) {
+        host.click("view-menus-camera");
+        host.click(item("camera", "cameras"));
+        const auto node = host.runtime->semantic(item("camera", "cameras") + "-menu-item-" + key);
+        const auto result = node ? node.value->name : std::string();
+        host.click("view-menus-camera");
+        return result;
+    };
+    check(label("/Solo") == "Solo" && label("/B/Same") == "/B/Same" && label("more").empty());
+    check(checked("camera", "cameras", "free"));
+    choose("camera", "cameras", "/B/Same");
+    check(host.workbench.scene_camera() == same && checked("camera", "cameras", "/B/Same"));
+    choose("camera", "cameras", "free");
+    check(host.workbench.scene_camera().IsEmpty() && executed() == Ids{"camera.use", "camera.use"});
+    // Only a selected camera can be set active.
+    host.click("view-menus-camera");
+    host.click(item("camera", "use_selected"));
+    check(executed().empty() && host.workbench.scene_camera().IsEmpty());
+    host.click("view-menus-camera");
+    host.requested.push_back(workbench::SelectPrims{{solo}});
+    host.settle();
+    choose("camera", "use_selected");
+    check(host.workbench.scene_camera() == solo);
+    choose("camera", "reset");
+    check(host.workbench.scene_camera().IsEmpty() && host.images.empty());
+    choose("camera", "copy");
+    choose("camera", "save");
+    using ImageRequest = ui::ViewMenu::ImageRequest;
+    check(host.images == std::vector{ImageRequest::copy, ImageRequest::save});
+
+    // More cameras than the menu lists. The rest are in the prim tree.
+    const auto stage = host.workbench.stage();
+    for (int i = 0; i < 20; ++i) stage->DefinePrim(SdfPath("/More" + std::to_string(i)), TfToken("Camera"));
+    host.settle();
+    check(label("more").starts_with("3 more") && !label("/More16").empty() && label("/More17").empty());
+    executed();
+
+    // The keys that the menu shows.
+    const auto press = [&](KeyDown key) {
+        const InputEvent event{std::chrono::microseconds(++host.time), key};
+        host.view_menu->handle(event, ui::dispatch(*host.runtime, event), host.workbench);
+        host.settle();
+    };
+    const Modifiers control{.control = true};
+    const std::vector<std::pair<Key, Shading>> modes{
+        {Key::digit0, Shading::wireframe},       {Key::digit1, Shading::wireframe_on_surface},
+        {Key::digit2, Shading::smooth},          {Key::digit3, Shading::flat},
+        {Key::digit4, Shading::points},          {Key::digit6, Shading::geometry},
+        {Key::digit7, Shading::geometry_smooth}, {Key::digit8, Shading::geometry_flat}};
+    for (const auto& [key, mode] : modes) {
+        press({key, control});
+        check(display().shading == mode);
+    }
+    press({Key::b, control});
+    check(!display().boxes.shown);
+    executed();
+    press({Key::b, {}});
+    press({Key::digit0, {}});
+    press({Key::digit5, control});
+    press({.key = Key::b, .modifiers = control, .repeat = true});
+    check(executed().empty());
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1014,6 +1175,7 @@ int main(int argc, char** argv) {
         moves_the_camera(argv[1]);
         picks_in_the_scene(argv[1]);
         operates_the_timeline(argv[1]);
+        operates_the_view_menu();
         std::cout << "UI test passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

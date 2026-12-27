@@ -74,11 +74,18 @@ The edit kind changes the stage but reaches nothing outside the session, because
 | `time.step` | Goes a number of frames forward or back within the playback range, around its ends | View state |
 | `playback.set` | Plays or stops | View state |
 | `playback.range` | Sets the range that playback repeats, and moves the time into it | View state |
+| `camera.use` | Views the stage [through a camera prim](stage-session.md#implemented-camera), or hands its view to the free camera | View state |
 | `camera.orbit` | Turns the camera around the point it looks at, by angles | View state |
 | `camera.pan` | Moves the camera in the plane of the view, by stage units | View state |
 | `camera.zoom` | Scales the distance to that point or, for an orthographic camera, what is shown | View state |
 | `camera.frame` | Fits the selected prims, or the whole stage without a selection, into the view | View state |
 | `camera.reset` | Returns to the view that the stage opened with | View state |
+| `view.shading` | Chooses the [shading mode](stage-session.md#implemented-display) | View state |
+| `view.complexity` | Chooses how finely curved surfaces are divided | View state |
+| `view.purposes` | Chooses the prims to draw, frame and measure by their purpose | View state |
+| `view.lights` | Turns the stage's lights, a light at the camera and a dome light on or off, and shows or hides dome textures | View state |
+| `view.boxes` | Chooses the bounding boxes around the selected prims | View state |
+| `view.background` | Chooses the background color | View state |
 
 Each is a type with its own arguments, and a request holds one of them. A request can name the revision it is based on, and is refused if the stage has changed since, even when that change is not settled yet. With [one session at a time](stage-session.md#implemented-one-session), a request does not name its session.
 
@@ -98,17 +105,26 @@ The window is laid out as usdview's, which has no toolbar: a menu bar for the wi
 | File > Quit | Ctrl+Q | None; closes the window |
 | Edit > Load, Edit > Unload | | `prims.load`, for the selected prims |
 | Show > Inactive Prims, Prototype Prims, Undefined Prims, Abstract Prims | | `prims.show` |
-| View > Show Rollover Prim Info | Shift+I | `pick.info` |
+| Display > Shading Mode | Ctrl+0 to Ctrl+4, Ctrl+6 to Ctrl+8 | `view.shading` |
+| Display > Complexity | | `view.complexity` |
+| Display > Bounding Box | Ctrl+B shows or hides them | `view.boxes` |
+| Display > Display Purposes | | `view.purposes` |
+| Display > Show Rollover Prim Info | Shift+I | `pick.info` |
+| Display > Background Color | | `view.background` |
+| Display > Show Dome Light Textures | | `view.lights` |
 | Select > Select Prims, Select Models, Select Instances, Select Prototypes | | `pick.mode` |
+| Camera > Select Camera, Camera > Set As Active Camera | | `camera.use` |
 | Camera > Frame Selected | F | `camera.frame` |
 | Camera > Reset View | | `camera.reset` |
+| Camera > Copy Viewer Image, Save Viewer Image | | None; [reads the image](gpu-presentation.md#implemented-a-usd-scene-in-a-window), which the workbench does not have |
+| Lights > Enable Scene Lights, Default Camera Light, Default Dome Light | | `view.lights` |
 | Play, or Stop while the stage plays | Space | `playback.set` |
 | Frame slider and Frame field | Left and Right, [without another focus](stage-session.md#implemented-timeline) | `time.set`, and `time.step` by the keys |
 | Start and End fields | | `playback.range` |
 
-The menus show the keys of their items; the application handles them. F10 enters the window's menu bar. Unlike in usdview, Space belongs to a control that has the focus, such as a row of the prim tree, and only otherwise plays or stops.
+The menus show the keys of their items; the application handles them. F10 enters the window's menu bar. Unlike in usdview, Space belongs to a control that has the focus, such as a row of the prim tree, and only otherwise plays or stops. usdview's Ctrl+= and Ctrl+- for the complexity are missing, because Kumihimo [has no such keys](https://github.com/animu-sphere/kumihimo/issues/687).
 
-The native tests choose every item with the mouse and press these keys, except F, which the test `ui` covers, and Ctrl+Q, which no test presses.
+The test `ui` chooses from every menu and submenu over the viewport, with every item there that is on or off, and presses their keys except Shift+I. The native tests choose items of all menu bars with the mouse, and press the other keys and some of the viewport's. No test presses Ctrl+Q.
 
 ## Relation to Kumihimo commands
 

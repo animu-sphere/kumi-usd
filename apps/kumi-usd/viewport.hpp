@@ -21,7 +21,10 @@ public:
 
     // Call between the presenter's begin() and end(). Returns the handle that the slot's image is bound to.
     kumihimo::ImageHandle render(win32::Presenter&, const win32::Presenter::Frame&, VkExtent2D, pxr::UsdTimeCode,
-                                 const hydra::View&);
+                                 const hydra::View&, const hydra::Display&);
+    // The last rendered image as a person sees it, without what the UI shows over it. Nothing before the first one.
+    // Waits for the GPU, so it is for a person's request, not for every frame.
+    std::optional<win32::Capture> read() const;
 
     // As the renderer's: what to highlight in the next frames, and what the last one shows at a position in it.
     void highlight(const pxr::SdfPathVector& paths) { scene_->highlight(paths); }
@@ -44,6 +47,7 @@ private:
     pxr::TfToken renderer_;
     std::optional<hydra::SceneRenderer> scene_; // Always there, except while open() replaces it.
     VkSampler sampler_ = VK_NULL_HANDLE;
+    std::optional<std::uint32_t> last_slot_; // Of the last rendered image.
     Copies copies_;
     double cpu_render_ = 0;
     std::array<std::optional<hgi_vulkan::SampledImage>, win32::Presenter::frames_in_flight> images_;

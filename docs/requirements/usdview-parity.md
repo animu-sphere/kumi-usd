@@ -22,12 +22,13 @@ The tests `workbench` and `ui` need no window or GPU. The native tests operate t
 | Properties | Large array and spline values | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp) |
 | Variants | See and switch variant selections | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Viewport | Free camera; frame the selection; reset view | M1 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
-| Viewport | View through a scene camera | M2 | |
+| Viewport | View through a scene camera | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Viewport | Camera masks and reticles | Unscheduled | |
 | Viewport | Picking by prim, model, instance and prototype; selection highlight; rollover info | M2 | Works, except that [all instances of a point instancer are highlighted](../architecture/gpu-presentation.md#decision-picking-reads-the-gpu-on-demand), as in usdview: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
-| Viewport | Shading modes, complexity, purposes, lights, bounding boxes, background | M2 | |
+| Viewport | Shading modes, complexity, purposes, lights, bounding boxes, background | M2 | Works, except for the mode Hidden Surface Wireframe, and with bounding boxes [only in Storm](../architecture/stage-session.md#implemented-display): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
+| Viewport | Hidden Surface Wireframe; scene materials on and off; backface culling; colors of the highlight and the default material | Unscheduled | |
 | Viewport | Color correction, including OpenColorIO | Unscheduled | |
-| Viewport | Save or copy the viewer image | M2 | |
+| Viewport | Save or copy the viewer image | M2 | Works: [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Timeline | Step, play and scrub; frame range | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Rendering | Render through a standard renderer | M1 | Works: [native](../../apps/kumi-usd/main.cpp) |
 | Rendering | Switch renderer; view AOVs; edit renderer settings; pause and stop | M4 for switching, M3 for the rest | |

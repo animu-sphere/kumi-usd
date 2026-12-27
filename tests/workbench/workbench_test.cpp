@@ -88,6 +88,13 @@ void declares_commands() {
     check(id(SetPlaybackRange{}) == "playback.range" && kind(SetPlaybackRange{}) == Kind::view_state);
     check(id(SetTime{}) == "time.set" && kind(SetTime{}) == Kind::view_state);
     check(id(SetPlaying{}) == "playback.set" && kind(SetPlaying{}) == Kind::view_state);
+    check(id(UseCamera{}) == "camera.use" && kind(UseCamera{}) == Kind::view_state);
+    check(id(SetShading{}) == "view.shading" && kind(SetShading{}) == Kind::view_state);
+    check(id(SetComplexity{}) == "view.complexity" && kind(SetComplexity{}) == Kind::view_state);
+    check(id(ShowPurposes{}) == "view.purposes" && kind(ShowPurposes{}) == Kind::view_state);
+    check(id(SetLights{}) == "view.lights" && kind(SetLights{}) == Kind::view_state);
+    check(id(ShowBoundingBoxes{}) == "view.boxes" && kind(ShowBoundingBoxes{}) == Kind::view_state);
+    check(id(SetBackground{}) == "view.background" && kind(SetBackground{}) == Kind::view_state);
     check(id(OrbitCamera{}) == "camera.orbit" && kind(OrbitCamera{}) == Kind::view_state);
     check(id(PanCamera{}) == "camera.pan" && kind(PanCamera{}) == Kind::view_state);
     check(id(ZoomCamera{}) == "camera.zoom" && kind(ZoomCamera{}) == Kind::view_state);
@@ -810,6 +817,7 @@ def Xform "Source"
     def Xform "Inner"
     {
         def Cube "Deep" { }
+        def Camera "Eye" { }
     }
 }
 def Xform "One" (
@@ -912,7 +920,11 @@ def Material "Look"
             const auto action = pick(16);
             if (action == 0 && path.GetName() == "New") {
                 const auto parent = stage->GetPrimAtPath(path.GetParentPath());
-                if (parent.IsActive() && !parent.IsInstance()) UsdGeomCube::Define(stage, path);
+                if (!parent.IsActive() || parent.IsInstance()) continue;
+                if (pick(2))
+                    UsdGeomCube::Define(stage, path);
+                else
+                    UsdGeomCamera::Define(stage, path);
                 continue;
             }
             if (!prim || prim.IsInstanceProxy()) continue;
@@ -977,9 +989,12 @@ def Material "Look"
             stage->GetPrimAtPath(workbench.selection().front()).HasProperty(TfToken("note")))
             check_succeeds(workbench, {SelectProperty{"note"}});
         if (pick(10) == 0) {
+            const auto before = kinds;
             kinds = {pick(2) == 0, pick(2) == 0, pick(2) == 0, pick(2) == 0};
             check_succeeds(workbench, {ShowPrimKinds{kinds}});
-            for (const auto& each : workbench.selection()) check(shows(kinds, stage->GetPrimAtPath(each)));
+            // The same kinds again change nothing, even if a selected prim has become one of those that they hide.
+            for (const auto& each : workbench.selection())
+                check(kinds == before || shows(kinds, stage->GetPrimAtPath(each)));
         }
         if (pick(20) == 0) {
             search = search.empty() ? "e" : "";
@@ -1003,9 +1018,10 @@ def Material "Look"
         const auto value = read_value_rows(stage, inspected, {}, 0, 0);
         check(workbench.value_rows()->object == value.object && workbench.value_rows()->rows == value.rows &&
               workbench.value_rows()->state == value.state && workbench.value_rows()->type == value.type);
+        check(*workbench.cameras() == find_cameras(stage));
         properties_compared += !workbench.property().empty();
         const auto kept = workbench.stage_bounds();
-        const auto measured = bounds(stage, {SdfPath::AbsoluteRootPath()}, 0).value_or(Sphere{});
+        const auto measured = bounds(stage, {SdfPath::AbsoluteRootPath()}, 0, Purposes{}).value_or(Sphere{});
         check(GfIsClose(kept.center, measured.center, 1e-6) && std::abs(kept.radius - measured.radius) < 1e-6);
         compared += workbench.prim_rows()->rows.size() > 4 && !workbench.selection().empty();
     }
@@ -1899,6 +1915,166 @@ def Camera "Down"
     check(close(direction(workbench), {1, 0, 0}) && shown(workbench, {0, 0, 1})[1] > 0);
 }
 
+void chooses_cameras() {
+    const auto layer = SdfLayer::CreateAnonymous("cameras.usda");
+    check(layer->ImportFromString(R"(#usda 1.0
+def Camera "First"
+{
+    double3 xformOp:translate = (1, 2, 30)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+def Xform "Source"
+{
+    def Camera "Second" { }
+}
+def "Instance" (
+    instanceable = true
+    references = </Source>
+)
+{
+}
+class "Class"
+{
+    def Camera "Abstract" { }
+}
+def Camera "Off" (active = false) { }
+over Camera "Undefined" { }
+def Cube "Cube" { }
+)"));
+    const SdfPath first("/First"), second("/Source/Second"), cube("/Cube"), in_instance("/Instance/Second");
+    Workbench workbench;
+    check_refused(workbench, {UseCamera{first}});
+    check_refused(workbench, {UseCamera{}});
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier()}});
+    const auto cameras = workbench.cameras();
+    check(*cameras == SdfPathVector{first, second});
+
+    check_succeeds(workbench, {UseCamera{first}});
+    check(workbench.scene_camera() == first && close(eye(workbench), {1, 2, 30}));
+    for (const auto& wrong : {cube, SdfPath("/Nothing"), SdfPath("/Off")}) check_refused(workbench, {UseCamera{wrong}});
+    // The free camera takes over from the same view, and without a camera prim it stays.
+    const auto at = shown(workbench, {0.5, 0.5, 0});
+    for (int i = 0; i < 2; ++i) {
+        check_succeeds(workbench, {UseCamera{}});
+        check(workbench.scene_camera().IsEmpty() && same_place(shown(workbench, {0.5, 0.5, 0}), at));
+    }
+    // One in an instance is not listed, but can be selected and used.
+    check_succeeds(workbench, {UseCamera{in_instance}});
+    check(workbench.scene_camera() == in_instance && close(eye(workbench), {0, 0, 0}));
+    // The stage opened with the free camera, so that is where a reset leads.
+    check_succeeds(workbench, {ResetCamera{}});
+    check(workbench.scene_camera().IsEmpty());
+
+    const auto selects = [&](const SdfPathVector& paths) {
+        check_succeeds(workbench, {SelectPrims{paths}});
+        return workbench.selected_camera();
+    };
+    check(selects({}).IsEmpty() && selects({cube}).IsEmpty() && selects({first, second}).IsEmpty());
+    check(selects({second}) == second && selects({in_instance}) == in_instance);
+
+    // They are found again only after prims came or went.
+    const auto stage = workbench.stage();
+    check_succeeds(workbench, {SetTime{3}});
+    UsdGeomCube(stage->GetPrimAtPath(cube)).GetSizeAttr().Set(4.0);
+    workbench.settle();
+    check(workbench.cameras() == cameras);
+    const auto third = UsdGeomCamera::Define(stage, SdfPath("/Third")).GetPath();
+    workbench.settle();
+    check(*workbench.cameras() == SdfPathVector{first, second, third});
+    check_succeeds(workbench, {OpenStage{SdfLayer::CreateAnonymous("none.usda")->GetIdentifier()}});
+    check(workbench.cameras()->empty() && workbench.selected_camera().IsEmpty());
+}
+
+void shows_the_stage_as_asked() {
+    const auto layer = SdfLayer::CreateAnonymous("display.usda");
+    check(layer->ImportFromString(R"(#usda 1.0
+(
+    startTimeCode = 0
+    endTimeCode = 10
+)
+def Cube "Turned"
+{
+    double size = 2
+    double3 xformOp:translate.timeSamples = { 0: (0, 0, 0), 10: (10, 0, 0) }
+    double xformOp:rotateZ = 45
+    uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateZ"]
+}
+def Cube "Guide"
+{
+    uniform token purpose = "guide"
+    double3 xformOp:translate = (0, 100, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+def Scope "Nothing" { }
+)"));
+    const SdfPath turned("/Turned"), guide("/Guide");
+    Workbench workbench;
+    check(workbench.display() == DisplaySettings{} && workbench.selection_boxes().empty());
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier()}});
+    const auto revision = workbench.revision();
+
+    // Framing and measuring take in what is drawn. The camera only moves when it is asked to.
+    const auto before = workbench.camera().GetTransform();
+    const auto radius = workbench.stage_bounds().radius;
+    check(radius < 3);
+    check_succeeds(workbench, {SelectPrims{{guide}}});
+    check_refused(workbench, {FrameSelection{}});
+    check(workbench.selection_boxes().empty());
+    const Purposes all{true, true, true};
+    check_succeeds(workbench, {ShowPurposes{all}});
+    check(workbench.stage_bounds().radius > 50 && workbench.camera().GetTransform() == before);
+    check(workbench.selection_boxes().size() == 2);
+    check_succeeds(workbench, {FrameSelection{}});
+    check(same_place(shown(workbench, {0, 100, 0}), {0, 0, 0}));
+    check_succeeds(workbench, {ShowPurposes{}});
+    check(std::abs(workbench.stage_bounds().radius - radius) < 1e-6 && workbench.selection_boxes().empty());
+
+    // Two boxes around the selection: along the stage's axes, and along the prim's.
+    check_succeeds(workbench, {SelectPrims{{turned}}});
+    const auto boxes = workbench.selection_boxes();
+    const auto diagonal = std::sqrt(2.0);
+    check(boxes.size() == 2 && close(boxes[0].ComputeAlignedRange().GetMax(), {diagonal, diagonal, 1}));
+    check(close(boxes[1].GetRange().GetSize(), {2, 2, 2}) &&
+          close(boxes[1].GetMatrix().TransformDir(GfVec3d(1, 0, 0)), {diagonal / 2, diagonal / 2, 0}));
+    check_succeeds(workbench, {ShowBoundingBoxes{{.oriented = false}}});
+    check(workbench.selection_boxes() == std::vector{boxes[0]});
+    check_succeeds(workbench, {ShowBoundingBoxes{{.aligned = false}}});
+    check(workbench.selection_boxes() == std::vector{boxes[1]});
+    check_succeeds(workbench, {ShowBoundingBoxes{{.shown = false}}});
+    check(workbench.selection_boxes().empty());
+    check_succeeds(workbench, {ShowBoundingBoxes{}});
+    // They follow the time, the stage and the selection, but are gone while time passes.
+    const auto right = [&] { return workbench.selection_boxes().at(0).ComputeAlignedRange().GetMax()[0]; };
+    check_succeeds(workbench, {SetTime{5}});
+    check(std::abs(right() - 5 - diagonal) < 1e-6);
+    UsdGeomCube(workbench.stage()->GetPrimAtPath(turned)).GetSizeAttr().Set(4.0);
+    workbench.settle();
+    check(std::abs(right() - 5 - 2 * diagonal) < 1e-6);
+    check_succeeds(workbench, {SetPlaying{true}});
+    check(workbench.selection_boxes().empty());
+    check_succeeds(workbench, {ShowBoundingBoxes{{.during_playback = true}}});
+    check(workbench.selection_boxes().size() == 2);
+    check_succeeds(workbench, {SetPlaying{false}});
+    for (const auto& paths : {SdfPathVector{}, SdfPathVector{SdfPath("/Nothing")}}) {
+        check_succeeds(workbench, {SelectPrims{paths}});
+        check(workbench.selection_boxes().empty());
+    }
+
+    // The settings are the person's, not the stage's: they change no revision, and the next stage keeps them.
+    check_succeeds(workbench, {SetShading{Shading::geometry_flat}});
+    check_succeeds(workbench, {SetComplexity{Complexity::high}});
+    check_succeeds(workbench, {ShowPurposes{all}});
+    check_succeeds(workbench, {SetLights{{false, true, true, false}}});
+    check_succeeds(workbench, {SetBackground{Background::white}});
+    const DisplaySettings expected{Shading::geometry_flat,     Complexity::high,          all,
+                                   {false, true, true, false}, {.during_playback = true}, Background::white};
+    check(workbench.display() == expected && workbench.revision() == revision + 1); // The edit above.
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier()}});
+    check(workbench.display() == expected);
+    check(refinement(Complexity::low) == 1 && refinement(Complexity::very_high) > refinement(Complexity::high));
+    check(TfErrorMark().IsClean());
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1932,6 +2108,8 @@ int main(int argc, char** argv) {
         moves_the_camera(argv[1]);
         frames(argv[1]);
         looks_through_scene_cameras(argv[1]);
+        chooses_cameras();
+        shows_the_stage_as_asked();
         std::cout << "Workbench test passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
