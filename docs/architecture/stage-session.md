@@ -90,7 +90,7 @@ The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../
 - **A second column has the type** of each prim. usdview has more columns, such as the visibility. The first row is the root of the stage, which holds its metadata and layers. The search is below the tree, as in usdview.
 - **A search visits the stage** on the main thread. It lists the shown kinds of prims whose name contains the text, ignoring the case of ASCII letters, with their ancestors, and stops after 1000 matches, which the panel says.
 - **Selecting a prim expands its ancestors,** so it is in the tree once a search ends.
-- The table is composed in C++, because a view [cannot write a tree with columns](https://github.com/animu-sphere/kumihimo/issues/674) yet. Kumihimo realizes only the rows near the visible ones. It rejects trees deeper than 256 levels, so the panel leaves out what lies deeper; the rows still have it.
+- Kumihimo realizes only the rows near the visible ones. It rejects trees deeper than 256 levels, so the panel leaves out what lies deeper; the rows still have it.
 
 The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the rows and commands, and [`ui`](../../tests/ui/ui_test.cpp) the panel, with pointer, wheel, key and text events in Kumihimo's runtime. Neither needs a window or GPU. The native tests check that the window passes these events on.
 
@@ -137,7 +137,7 @@ The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the rows
 | --- | --- |
 | Reads the variant sets of the selected prim, with its properties | [`read_property_rows`](../../libs/workbench/property_rows.hpp) |
 | Selects a variant in the session layer | [`OpenedStage::select_variant`](../../libs/usd/opened_stage.hpp), for the command of [`Workbench`](../../libs/workbench/workbench.hpp) |
-| Shows a box to choose from for each set, above the metadata | [`InspectorPanel`](../../libs/ui/inspector_panel.hpp) |
+| Shows a box to choose from for each set, above the metadata | [`InspectorPanel`](../../libs/ui/inspector_panel.hpp), laid out by [`inspector.kumihimo`](../../apps/kumi-usd/views/inspector.kumihimo) |
 
 - **It shows what usdview shows:** every variant set of the prim with its variants and its selection, whether that is authored or a fallback, and also selections for sets that the prim does not have. A selection that no variant matches is shown as missing, where usdview shows an empty box.
 - **Switching is an [edit](#implemented-edits).** The selection in the session layer goes before all others. A box then also offers to reset, which removes it, so that the files decide again. usdview does this with its empty entry.
@@ -183,10 +183,9 @@ The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the came
 - **Frames follow the stage's frame rate** from the start of the playback range, as in usdview, where they are `timeCodesPerSecond / framesPerSecond` apart. Steps wrap around. usdview can also change the step size; KumiUSD cannot yet.
 - **Playback follows the clock** and also shows times between frames. usdview plays frame by frame, and falls behind when frames are slow.
 - **The playback range starts as the stage's own** and follows it until a person sets another. That one is not written to the stage, lasts while the stage is reopened, and moves the time into it. Setting the stage's own range again returns to following it.
-- **The Frame field takes a time between frames** within the range, where usdview goes to the nearest frame. Enter accepts a field's text, Escape gives it up, and so does leaving the field, which usdview takes as accepting ([kumihimo#671](https://github.com/animu-sphere/kumihimo/issues/671)). The field shows two decimals; the time keeps all of them.
+- **The Frame field takes a time between frames** within the range, where usdview goes to the nearest frame. Enter accepts a field's text, and so does leaving the field, as in usdview. Escape gives it up, and leaving also gives up a text that the field cannot take. The field shows two decimals; the time keeps all of them.
 - **Left and Right step** unless a control other than the Play button has the focus. In usdview this depends on what the pointer is over.
 - While the stage plays, the slider and the fields are updated as often as the property list, at most ten times a second. A field that is being typed into is left alone.
-- Kumihimo's controls hold numbers in single precision, so a person can choose a time to about seven digits ([kumihimo#672](https://github.com/animu-sphere/kumihimo/issues/672)). Commands and playback use double precision.
 
 The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../../tests/ui/ui_test.cpp) cover the commands and the panel without a window or GPU. The native tests click, drag, type and press keys in the window, and compare the pixels at each time.
 

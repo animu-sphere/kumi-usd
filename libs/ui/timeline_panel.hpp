@@ -29,13 +29,13 @@ public:
     bool handle(const kumihimo::InputEvent&);
 
 private:
-    // A number that Kumihimo's controls set as a float, with the text of its field.
+    // A number that controls set, with the text of its field.
     struct Number {
-        kumihimo::Signal<float> value;
+        kumihimo::Signal<double> value;
         kumihimo::Signal<kumihimo::TextEditState> draft;
-        std::string field;     // The control's ID.
-        double shown = 0;      // What the workbench had when it was last shown.
-        float shown_value = 0; // As the controls have it, within their limits.
+        std::string field;      // The control's ID.
+        double shown = 0;       // What the workbench had when it was last shown.
+        double shown_value = 0; // As the controls have it, within their limits.
         std::string shown_text = {};
     };
     Number number(const std::string& name, const std::string& field);
@@ -48,9 +48,9 @@ private:
     Submit submit_;
     bool playing_ = false;
     Number time_, start_, end_;
-    kumihimo::Signal<float> first_, last_, step_; // The slider's.
-    kumihimo::Signal<bool> still_;                // There are no frames to choose from.
-    kumihimo::Signal<std::string> play_label_;    // What the button does next.
+    kumihimo::Signal<double> first_, last_, step_; // The slider's.
+    kumihimo::Signal<bool> still_;                 // There are no frames to choose from.
+    kumihimo::Signal<std::string> play_label_;     // What the button does next.
 };
 
 } // namespace kumiusd::ui

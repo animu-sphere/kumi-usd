@@ -14,6 +14,23 @@ style Curve {
     part summary { display: none }
 }
 
+// A variant set of the prim, with the key of the variant that it selects. One that the prim does not have has a note
+// instead of a box. The ID includes the prim, so that a list does not stay open for another one.
+record VariantSet {
+    id: string
+    name: string
+    label: string
+    choice: string
+    note: string
+}
+
+record Variant {
+    set: string
+    key: string
+    label: string
+    disabled: bool
+}
+
 // What the selected prim or property is and how it came to be, as in usdview. libs/ui supplies the names. The rows have
 // their cells in the order of the columns here.
 view Inspector {
@@ -33,8 +50,10 @@ view Inspector {
     input curve: element
     input has_curve: bool
     input metadata: data
-    // A box to choose from for each variant set.
-    input variants: element
+    // A box to choose from for each variant set, and what all of them offer.
+    input variant_sets: list<VariantSet>
+    input variants: list<Variant>
+    input variants_locked: bool
     input has_variants: bool
     // Whether there are more than fit.
     input variants_scroll: bool
@@ -47,6 +66,7 @@ view Inspector {
     input opinion: string
     input composition: data
     command inspector.scroll
+    command variants.choose(set: string)
     Column {
         id: "inspector-area"
         grow: 1
@@ -110,7 +130,41 @@ view Inspector {
                 if has_variants {
                     Row {
                         id: "variants-area"
-                        HostElement { element: variants }
+                        // The columns are those of the table below. More than two sets scroll, so that they leave room
+                        // for it.
+                        ScrollView {
+                            id: variants
+                            width: 0
+                            grow: 1
+                            gap: 4
+                            max_height: 68
+                            for set in variant_sets {
+                                Row {
+                                    key: set.name
+                                    align: center
+                                    min_height: 32
+                                    Text { text: set.label  width: 0  grow: 2 }
+                                    if set.note != "" {
+                                        Text { id: set.id  text: set.note  width: 0  grow: 3 }
+                                    } else {
+                                        ComboBox {
+                                            id: set.id
+                                            label: set.label
+                                            selection: set.choice
+                                            on select: variants.choose(set: set.name)
+                                            disabled: variants_locked
+                                            width: 0
+                                            grow: 3
+                                            for variant in variants {
+                                                if variant.set == set.name {
+                                                    Option { key: variant.key  label: variant.label  disabled: variant.disabled }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         if variants_scroll {
                             VerticalScrollbar {
                                 id: "variants-scrollbar"

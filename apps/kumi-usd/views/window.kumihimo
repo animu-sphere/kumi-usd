@@ -29,13 +29,13 @@ view Window {
     command menu.file
     command menu.edit
     command menu.camera
-    // The same for the kinds of prims in the tree, with a mark at those that it shows.
+    // The same for the kinds of prims in the tree, which are checked while it shows them.
     input open_prim_menu: string
     command menu.show
-    input inactive_icon: string
-    input prototypes_icon: string
-    input undefined_icon: string
-    input abstract_icon: string
+    input inactive_shown: bool
+    input prototypes_shown: bool
+    input undefined_shown: bool
+    input abstract_shown: bool
     command prims.show_inactive
     command prims.show_prototypes
     command prims.show_undefined
@@ -100,10 +100,10 @@ view Window {
                             key: show
                             label: "Show"
                             on activate: menu.show
-                            MenuItem { key: inactive  label: "Inactive Prims"  icon: inactive_icon  on activate: prims.show_inactive }
-                            MenuItem { key: prototypes  label: "Prototype Prims"  icon: prototypes_icon  on activate: prims.show_prototypes }
-                            MenuItem { key: undefined  label: "Undefined Prims (Overs)"  icon: undefined_icon  on activate: prims.show_undefined }
-                            MenuItem { key: abstract  label: "Abstract Prims (Classes)"  icon: abstract_icon  on activate: prims.show_abstract }
+                            MenuItem { key: inactive  label: "Inactive Prims"  checked: inactive_shown  on activate: prims.show_inactive }
+                            MenuItem { key: prototypes  label: "Prototype Prims"  checked: prototypes_shown  on activate: prims.show_prototypes }
+                            MenuItem { key: undefined  label: "Undefined Prims (Overs)"  checked: undefined_shown  on activate: prims.show_undefined }
+                            MenuItem { key: abstract  label: "Abstract Prims (Classes)"  checked: abstract_shown  on activate: prims.show_abstract }
                         }
                     }
                     HostElement { element: prims }

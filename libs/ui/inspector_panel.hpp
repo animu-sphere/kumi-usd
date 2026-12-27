@@ -30,14 +30,8 @@ public:
 
 private:
     using Items = kumihimo::Signal<kumihimo::authoring::SharedRows<kumihimo::authoring::TableRow>>;
-    // What there is to choose from. The compositions read only this.
-    struct Variants {
-        std::vector<workbench::VariantSetRow> sets;
-        bool editable = false;
-        bool operator==(const Variants&) const = default;
-    };
-    kumihimo::authoring::Element compose_variants() const;
-    void choose(kumihimo::authoring::Change&);
+    using Records = kumihimo::Signal<std::vector<kumihimo::authoring::ViewRecord>>;
+    void choose(const kumihimo::authoring::Change&);
     void scroll_to_top(const char* id, kumihimo::authoring::Change&);
     kumihimo::authoring::Element compose_curve() const;
     bool show_value(const workbench::Workbench&);
@@ -71,9 +65,8 @@ private:
     Items value_items_, metadata_items_, layer_items_, composition_items_;
     kumihimo::Signal<bool> layers_offset_, layers_opinion_; // Whether these columns are shown.
     kumihimo::Signal<std::string> opinion_;
-    kumihimo::Signal<Variants> variants_;
-    kumihimo::Signal<std::string> open_; // The variant set whose list is open. Empty for none.
-    kumihimo::Signal<bool> has_variants_, variants_scroll_;
+    Records variant_sets_, variants_; // The boxes, and the options of all of them.
+    kumihimo::Signal<bool> variants_locked_, has_variants_, variants_scroll_;
 };
 
 } // namespace kumiusd::ui

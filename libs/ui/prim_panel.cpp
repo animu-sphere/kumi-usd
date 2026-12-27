@@ -27,13 +27,11 @@ std::vector<authoring::TreeTableRow> tree_items(const std::vector<PrimRow>& rows
     std::vector<authoring::TreeTableRow> items;
     while (at < rows.size() && rows[at].depth == depth) {
         const auto& row = rows[at++];
-        authoring::TreeTableRow item{
-            .key = row.path.GetString(), .cells = {{describe(row)}, {row.type}}, .action = "prims.select"};
+        authoring::TreeTableRow item{.key = row.path.GetString(), .cells = {{describe(row)}, {row.type}}};
         // Kumihimo rejects deeper trees, so what lies deeper is left out.
         if (depth == kumihimo::max_tree_depth) {
             while (at < rows.size() && rows[at].depth > depth) ++at;
         } else if (row.branch) {
-            item.toggle_action = "prims.toggle";
             item.expanded = row.expanded;
             item.unloaded_children = !row.expanded;
             if (row.expanded) item.children = tree_items(rows, at, depth + 1);
@@ -68,18 +66,15 @@ PrimPanel::PrimPanel(authoring::Runtime& runtime, authoring::LoadedView view, Su
     const auto command = [&](const char* id, const char* label, std::function<void(authoring::Change&)> run) {
         view_.command(id, take(runtime.command(authoring::Command(id, label).run(std::move(run)))));
     };
-    take(runtime.command(
-        authoring::Command("prims.select", "Select prim").run([this](authoring::Change& change) { select(change); })));
-    take(runtime.command(
-        authoring::Command("prims.toggle", "Expand or collapse prim").run([this](authoring::Change& change) {
-            toggle(change);
-        })));
+    command("prims.select", "Select prim", [this](authoring::Change& change) { select(change); });
+    command("prims.toggle", "Expand or collapse prim", [this](authoring::Change& change) { toggle(change); });
     // The runtime scrolls by itself; the command only accepts it.
     command("prims.scroll", "Scroll prims", [](authoring::Change&) {});
     (void)runtime.on_accept(search_, [this](const kumihimo::TextEditState& edited) {
         if (rows_ && edited.text != rows_->search) submit_(workbench::SearchPrims{edited.text});
     });
-    view_.element("tree", [this] { return compose_tree(); });
+    view_.data("tree", authoring::Value<authoring::SharedRows<authoring::TreeTableRow>>(items_))
+        .list("selected", authoring::Value<std::vector<std::string>>(selected_));
     view_.value("summary", summary_).bind("search", search_);
     // The runtime supplies these to the view it mounts, but not to one placed in it.
     placed_.scroll_boxes([&runtime](std::string_view id) { return runtime.scroll(id); })
@@ -87,21 +82,6 @@ PrimPanel::PrimPanel(authoring::Runtime& runtime, authoring::LoadedView view, Su
 }
 
 authoring::Element PrimPanel::compose() const { return take(view_.compose(placed_)); }
-
-// In C++, because a view cannot write a TreeTable: https://github.com/animu-sphere/kumihimo/issues/674. Its style is the
-// view's.
-authoring::Element PrimPanel::compose_tree() const {
-    using kumihimo::GridTrack;
-    authoring::TreeTableProps props{.node = {.id = tree_id,
-                                             .classes = {take(view_.style_class("Tree"))},
-                                             .style = {.width = kumihimo::Dimension::points(0), .grow = 1.f}},
-                                    .striped = true,
-                                    .virtual_rows = authoring::VirtualRows{.layout = runtime_.virtual_layout(tree_id)}};
-    return authoring::TreeTable(
-        "Prims", authoring::MultipleSelection{selected_.read()},
-        {{"name", "Prim Name", GridTrack::fraction(3)}, {"type", "Type", GridTrack::fraction(1)}}, items_.read(),
-        std::move(props));
-}
 
 bool PrimPanel::show(const workbench::Workbench& workbench) {
     const auto rows = workbench.prim_rows();

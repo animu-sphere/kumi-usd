@@ -139,12 +139,6 @@ constexpr std::array prim_kinds{
     PrimKindItem{"undefined", "Show undefined prims", &workbench::PrimKinds::undefined},
     PrimKindItem{"abstract", "Show abstract prims", &workbench::PrimKinds::abstract},
 };
-// Before an item that is on, and as much room before one that is off, until menu items can be checked:
-// https://github.com/animu-sphere/kumihimo/issues/676
-constexpr auto check_icon =
-    R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M3 8.5L6.5 12L13 4.5" )"
-    R"(fill="none" stroke="currentColor" stroke-width="2"/></svg>)";
-constexpr auto no_icon = R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"></svg>)";
 
 class Application {
 public:
@@ -229,8 +223,8 @@ public:
         // Each shows or hides one kind of prims.
         for (std::size_t i = 0; i < prim_kinds.size(); ++i) {
             const auto& [name, label, shown] = prim_kinds[i];
-            kind_icons[i] = runtime->state(std::string("icon-") + name, std::string(no_icon));
-            view.value(std::string(name) + "_icon", *kind_icons[i]);
+            kinds_shown[i] = runtime->state(std::string("shows-") + name, workbench.prim_kinds().*shown);
+            view.bind(std::string(name) + "_shown", *kinds_shown[i]);
             item((std::string("prims.show_") + name).c_str(), label, [this, shown = shown] {
                 auto kinds = workbench.prim_kinds();
                 kinds.*shown = !(kinds.*shown);
@@ -361,16 +355,14 @@ public:
         changed = true;
     }
 
-    // Marks the menu items of the kinds of prims that the tree shows.
+    // Checks the menu items of the kinds of prims that the tree shows.
     void show_prim_kinds() {
-        const auto icon = [&](std::size_t i) {
-            return std::string(workbench.prim_kinds().*prim_kinds[i].shown ? check_icon : no_icon);
-        };
+        const auto shown = [&](std::size_t i) { return workbench.prim_kinds().*prim_kinds[i].shown; };
         bool same = true;
-        for (std::size_t i = 0; i < prim_kinds.size(); ++i) same &= kind_icons[i]->read() == icon(i);
+        for (std::size_t i = 0; i < prim_kinds.size(); ++i) same &= kinds_shown[i]->read() == shown(i);
         if (same) return;
         take(runtime->update([&](authoring::Change& change) {
-            for (std::size_t i = 0; i < prim_kinds.size(); ++i) change.set(*kind_icons[i], icon(i));
+            for (std::size_t i = 0; i < prim_kinds.size(); ++i) change.set(*kinds_shown[i], shown(i));
         }));
         changed = true;
     }
@@ -472,7 +464,7 @@ public:
     using Text = std::optional<kumihimo::Signal<std::string>>;
     Text open_menu, open_view_menu, open_prim_menu; // The key of each menu bar's open menu; empty while all are closed.
     std::optional<kumihimo::Signal<bool>> loadable; // Whether a selected prim is.
-    std::array<Text, prim_kinds.size()> kind_icons;
+    std::array<std::optional<kumihimo::Signal<bool>>, prim_kinds.size()> kinds_shown;
     std::optional<ui::PrimPanel> prims;
     std::optional<ui::PropertyPanel> properties;
     std::optional<ui::InspectorPanel> inspector;
@@ -740,12 +732,19 @@ void check_menus(Application& app) {
     app.dispatch_input();
     expect(app.open_view_menu->read().empty() && app.workbench.scene_camera() == camera, "a press closes a menu");
 
-    // The menu over the prim tree marks the kinds of prims that it shows.
+    // The menu over the prim tree checks the kinds of prims that it shows.
     for (const bool shown : {true, false}) {
+        click(app, "prim-menus-show");
+        app.dispatch_input();
+        const auto item = take(app.runtime->semantic("prim-menus-show-menu-item-undefined"));
+        expect(item.role == kumihimo::SemanticRole::menu_item_checkbox && item.selected == !shown,
+               "the Show menu says what is shown");
+        press(app, VK_ESCAPE, {});
+        app.dispatch_input();
         choose(app, "prim-menus-show", "undefined");
         app.settle();
         expect(app.workbench.prim_kinds().undefined == shown && app.open_prim_menu->read().empty() &&
-                   (app.kind_icons[2]->read() == check_icon) == shown,
+                   app.kinds_shown[2]->read() == shown,
                "the Show menu shows and hides kinds of prims");
         expect(app.frame(), "the prim tree presents");
     }
@@ -1129,7 +1128,8 @@ def "World" (
     const auto name = root.u8string();
     require(app.workbench, workbench::OpenStage{std::string(name.begin(), name.end()), pxr::SdfPath("/Camera")});
     const auto choose = [&](const char* option) {
-        for (const std::string id : {std::string("variant-ground"), std::string("variant-ground-option-") + option}) {
+        const std::string box = "variant-/World-ground";
+        for (const auto& id : {box, box + "-option-" + option}) {
             click(app, id);
             app.dispatch_input();
             app.settle();

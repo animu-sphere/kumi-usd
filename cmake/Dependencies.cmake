@@ -1,5 +1,5 @@
 # Dependency pins. docs/reference/dependencies.md explains them; change both together.
-set(KUMIUSD_KUMIHIMO_REVISION 5cca7ca9156ab084bf7bb394af28e4d89c02515e)
+set(KUMIUSD_KUMIHIMO_REVISION 6535d42154772e4f0a15e6c3ec4ce8a6c9c93ffa)
 set(KUMIUSD_PXR_VERSION 2608)
 
 # hgiVulkan's exported link interface names Vulkan::shaderc_combined, so the component must be found first.
