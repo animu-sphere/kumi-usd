@@ -77,6 +77,16 @@ python benchmarks/interaction/run.py <empty directory>
 
 It operates the prim tree and the property list on stages with up to 100,000 prims, by `kumi-usd --interaction-benchmark <output.json>`, and prints the tables.
 
+## Bounds benchmark
+
+After building, run this with the same Python. It opens no window:
+
+```powershell
+python benchmarks/bounds/run.py <empty directory>   # Add --island <island.usda> for a production scene.
+```
+
+It measures the bounds of a stage after changes of prims, by `bounds_benchmark`, checks them against those of the whole stage, and prints the tables. With the [Moana Island Scene](../performance/workloads.md#moana-island-scene) it takes several minutes. `--checksum` identifies that scene.
+
 ## Picking benchmark
 
 With Merlin installed and the build finished, run this with the same Python and leave the desktop alone for about a minute and a half:

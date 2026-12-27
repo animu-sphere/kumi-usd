@@ -11,7 +11,6 @@ Milestones that are not started, in intended order. [Current work](current.md) h
 
 | Decision | Needed by | How to decide |
 | --- | --- | --- |
-| Cost of a change of prims on large stages | M2 | [Measured](../performance/baselines.md#2026-12-27-changes-on-the-stage): the bounds of the whole stage take most of it. Decide with real scenes whether that needs more than it has. The [published scenes](../performance/workloads.md#published-scenes) are too small to show it: from Python, the bounds of the whole Kitchen Set took about 5 ms, and 12 to 15 ms the first time |
 | Verifying external textures alongside UI replay | M2 | Design a scene verification contract separate from UI replay |
 | Agent transport | M3 | Implement the shared operation contract first, then choose among MCP, RPC and others |
 | Role of OpenStrata | M4 | Find out what is usable in practice for environments and distribution |

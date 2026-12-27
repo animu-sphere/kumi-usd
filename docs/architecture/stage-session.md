@@ -245,6 +245,7 @@ The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../
 | Records the paths that OpenUSD's notices name | [`OpenedStage`](../../libs/usd/opened_stage.hpp) |
 | Settles them, and drops only what they can affect | [`Workbench::settle`](../../libs/workbench/workbench.hpp) |
 | Tells whether a property can matter to the bounds | [`may_change_bounds`](../../libs/workbench/camera.hpp) |
+| Keeps the bounds of the stage in parts | [`StageBounds`](../../libs/workbench/stage_bounds.hpp) |
 
 USD reports changes through notices. The session collects them, settles them at a defined point in the [frame sequence](overview.md#frame-sequence), and advances the revision once for the batch. Notice handlers only record what changed: they do not update the UI or edit the stage, which prevents re-entrant updates.
 
@@ -255,14 +256,29 @@ USD reports changes through notices. The session collects them, settles them at 
 | Value of the selected property | As the properties of its prim, and a change of the root, because the curve of a spline covers the stage's time range |
 | Metadata of the selected prim or property | As its properties, and for the root of the stage a change of the root |
 | Layer stack and composition of the selection | Any change, because OpenUSD names only some prims when a layer is muted or an empty sublayer is added |
-| Bounds of the stage | A resync of any prim, and a change of a property that can place, hide, pose or shape what draws |
+| Bounds of the stage | A resync of any prim, and a change of a property that can place, hide, pose or shape what draws. Then only [the parts that it can affect](#decision-bounds-in-parts) |
 
 - **A resync** is OpenUSD's word for a possible change of structure. In 26.08, changing a prim's type, kind, active state, instancing, variants or value clips resyncs it, and setting a value or other metadata does not.
-- **Instances:** a change inside a prototype names the prototype, not the instances' prims, so it counts as a change to everything a proxy could show.
+- **Instances:** a change inside a prototype names the prototype, not the instances' prims, so it counts as a change to everything a proxy could show. For the bounds it is a change of the prototype's instances.
 - **When in doubt, it is read again.** For what draws, only material bindings and display colors are known not to matter to the bounds, because plugins can compute an extent from any other property.
-- **Cost:** a change that affects nothing shown no longer depends on the size of the stage. One that changes prims [still does](../performance/baselines.md#2026-12-27-changes-on-the-stage), because the bounds of the whole stage are measured again.
+- **Cost:** a change that affects nothing shown no longer depends on the size of the stage. One that changes prims [still does](../performance/baselines.md#2026-12-28-bounds-after-a-change-of-prims), because all rows are read again if one of them can differ.
 
-The test [`workbench`](../../tests/workbench/workbench_test.cpp) makes 1,500 rounds of random edits to a stage with instances, variants, payloads and materials, and compares what the session kept with reading everything anew.
+The test [`workbench`](../../tests/workbench/workbench_test.cpp) makes 1,500 rounds of random edits to a stage with instances, variants, payloads and materials, and compares what the session kept with reading everything anew. Another 6,000 rounds do so for the bounds alone, with nested point instancers, nested instances, a skeleton animated from elsewhere, components, extents hints and purposes.
+
+### Decision: bounds in parts
+
+The bounds of the stage are kept in parts, and a change of prims measures only the parts that it can affect. A part is the first prim on the way down that is a component, an instance or boundable, or has an extents hint.
+
+**Why.** Every change of prims measured the whole stage again, which took [about 1 s in a production scene](../performance/baselines.md#2026-12-28-bounds-after-a-change-of-prims).
+
+**Why these parts.** Above them, OpenUSD 26.08 only [unites the bounds of children](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/usd/usdGeom/bboxCache.cpp), aligned with the stage's axes. So the parts give the same bounds as measuring the root. `UsdGeomBBoxCache` itself can only be cleared as a whole.
+
+**Prims that depend on others elsewhere** are measured again with them, also through several steps: point instancers with their prototypes, what is bound to a skeleton or its animation, and boundable prims of plugins with whatever their relationships name.
+
+**What it does not solve**
+
+- A part is as slow as before. One element of that scene takes most of the time by itself.
+- Everything is still measured when a stage is opened, when the shown purposes change, and at the first such change after the time has moved, so that all parts are of one time. With very many parts this takes longer than before.
 
 After a change, selection and expanded rows are kept by path where the prim still exists. A selection that no longer resolves is cleared and reported, not silently moved to another prim.
 
@@ -278,4 +294,4 @@ Opening a stage, loading payloads and resolving assets can be slow. Loading shou
 
 - Which operations can run off the main thread, given USD's threading rules and the Hydra render that reads the same stage.
 - Whether one application window should later hold several sessions, and what they share.
-- How to measure the bounds after a change of prims without visiting the whole stage. Instancers and skeletons make the bounds of one prim depend on others.
+- How to follow a change of prims without reading all rows of the tree again, which also needs [kumihimo#689](https://github.com/animu-sphere/kumihimo/issues/689).

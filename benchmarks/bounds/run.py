@@ -4,8 +4,9 @@
                                     [--checksum]
 
 It uses a stage with 100,000 prims of its own and, with --island, the Moana Island Scene; docs/performance/workloads.md
-names its source. --checksum also reads all of the island's files. Needs a finished build and tools/setup-openusd.ps1,
-and the Python that the SDK requires. It opens no window. docs/performance/baselines.md explains the results.
+names its source. --checksum also reads all of the island's layers, but not its textures, which the bounds do not
+depend on. Needs a finished build and tools/setup-openusd.ps1, and the Python that the SDK requires. It opens no window.
+docs/performance/baselines.md explains the results.
 """
 
 import argparse
@@ -54,8 +55,8 @@ def main():
         scenes["Moana Island Scene"] = (options.island.resolve(), ISLAND_PRIMS)
         if options.checksum:
             program = ("import pathlib, sys; sys.path.insert(0, sys.argv[1]); import real_scene; "
-                       "print('Moana Island Scene: %d files, SHA-256 %s' "
-                       "% real_scene.checksum(pathlib.Path(sys.argv[2]).resolve()))")
+                       "print('Moana Island Scene: %d layers, SHA-256 %s' "
+                       "% real_scene.checksum(pathlib.Path(sys.argv[2]).resolve(), textures=False))")
             done = subprocess.run([sys.executable, "-c", program, str(HERE.parent / "usdview_comparison"),
                                    str(options.island)], env=environment, check=True, stdout=subprocess.PIPE, text=True)
             print(done.stdout.strip().splitlines()[-1], flush=True)

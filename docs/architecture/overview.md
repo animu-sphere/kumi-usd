@@ -85,7 +85,7 @@ kumi-usd/
 │   └── openstrata/     # only if environment configuration is not enough
 ├── resources/          # icons, themes, localization
 ├── tests/              # unit, integration, compatibility, scenarios, native, replay, fixtures
-├── benchmarks/         # presentation, rendering, stage_loading, interaction, usdview_comparison
+├── benchmarks/         # presentation, rendering, stage_loading, interaction, bounds, usdview_comparison
 ├── tools/  cmake/  packaging/  docs/
 └── .github/workflows/
 ```
