@@ -35,6 +35,9 @@ public:
 
     // Called for a size change while the OS runs its own modal resize loop, during which poll() does not return.
     std::function<void()> redraw;
+    // Drops the mouse and keyboard input that the OS queues, but not what is sent to the window directly. For tests,
+    // which a person may otherwise disturb by working on the same desktop.
+    bool ignores_user = false;
 
 private:
     static LRESULT CALLBACK procedure(HWND, UINT, WPARAM, LPARAM);

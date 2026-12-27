@@ -8,6 +8,8 @@
 #include <kumihimo/default_fonts/font_roles.hpp>
 #include <kumihimo/fonts_builtin/builtin_font_shaper.hpp>
 #pragma warning(push, 0)
+#include <pxr/base/vt/array.h>
+#include <pxr/usd/sdf/attributeSpec.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/primSpec.h>
 #include <pxr/usd/sdf/types.h>
@@ -519,6 +521,8 @@ void explains_the_selection(const std::string& fixture) {
     check(cell("composition", 0, "layer") == "flat_shapes.usda" && cell("composition", 0, "arc") == "root");
     check(cell("composition", 0, "path") == "/World/Object" && cell("composition", 0, "opinion") == "yes");
     host.key(Key::home); // The tab has the focus.
+    check(shown("value"));
+    host.key(Key::right);
     check(shown("metadata") && cell("metadata", 1, "value") == "/World/Object.xformOp:translate");
 
     // The stage's root has the layers of the whole stage. A longer list scrolls, and another object starts at the top.
@@ -541,6 +545,98 @@ void explains_the_selection(const std::string& fixture) {
     check(offset() > 0);
     select("/Prim");
     check(offset() == 0 && cell("layers", 0, "path") == "/Prim");
+}
+
+// The first tab has the whole value of the selected property.
+void shows_values() {
+    const auto layer = SdfLayer::CreateAnonymous("values.usda");
+    check(layer->ImportFromString(R"(#usda 1.0
+(
+    endTimeCode = 40
+)
+def "Prim" {
+    int[] a_list = []
+    double b_curve.spline = {
+        5: 1; post curve (1, 0.5),
+        15: 6; pre (2, 0),
+    }
+    string c_text = "one\ntwo"
+    rel d_targets = </Prim>
+}
+)"));
+    layer->GetAttributeAtPath(SdfPath("/Prim.a_list"))->SetDefaultValue(VtValue(VtIntArray(20000, 7)));
+    Host host;
+    host.open(layer->GetIdentifier());
+    const auto name = [&](const char* id) {
+        const auto shown = host.runtime->semantic(id);
+        return shown ? shown.value->name : "(not shown)";
+    };
+    const auto cell = [&](int row, const char* column) {
+        const auto found = host.runtime->semantic(authoring::table_cell_id("value", std::to_string(row), column));
+        return found ? found.value->value.value_or("") : "(no such cell)";
+    };
+    host.click("inspector-tab-value");
+    check(name("value-summary") == "No property selected");
+    host.click("prims-item-/Prim");
+    check(name("value-summary") == "No property selected" && name("value-slice") == "(not shown)");
+
+    // An array, of which a slice chooses the elements. Only the rows near the visible ones are made.
+    host.click("properties-item-a_list");
+    check(name("value-summary") == "a_list: int[], 20000 elements" && cell(1, "index") == "1" &&
+          cell(1, "value") == "7");
+    check(name("value-note").starts_with("The first 5000 of 20000 elements"));
+    check(host.runtime->inspection().semantics.nodes.size() < 300);
+    host.send(Scroll{host.center("value"), {0, 500}});
+    const auto offset = [&] { return host.runtime->scroll("value")->geometry.offset.y; };
+    check(offset() > 0);
+    host.executed.clear();
+    host.click("value-slice");
+    host.type("-2");
+    host.type(":x"); // Not a slice, so the last one stays.
+    check(host.workbench.value_slice() == workbench::ValueSlice{.stop = -2});
+    check(host.executed == std::vector<std::string>{"value.slice"} && offset() == 0);
+    host.key(Key::backspace);
+    check(host.runtime->semantic("value-slice").value->value == "-2:" && cell(0, "index") == "19998");
+    check(cell(2, "index") == "(no such cell)" && name("value-note") == "(not shown)");
+
+    // A spline has a curve and its knots, and the next property starts without a slice.
+    host.click("properties-item-b_curve");
+    check(host.workbench.value_slice() == workbench::ValueSlice{} && name("value-slice") == "(not shown)");
+    check(name("value-summary") == "b_curve: double spline, 2 knots, held before, held after");
+    check(name("curve") == "Time 0 to 40" && host.box("curve-area").size.height == 80);
+    check(cell(0, "time") == "5" && cell(0, "value") == "1" && cell(0, "after") == "width 1, slope 0.5");
+    check(cell(1, "interpolation") == "held" && cell(1, "before") == "width 2, slope 0");
+    host.requested.push_back(workbench::SetTime{20});
+    host.settle();
+    host.requested.push_back(workbench::SetTime{-5}); // Outside the curve.
+    host.settle();
+
+    host.click("properties-item-c_text");
+    check(cell(0, "value") == "one" && cell(1, "value") == "two" && cell(0, "index") == "(no such cell)");
+    check(name("curve") == "(not shown)" && name("value-summary") == "c_text: string");
+    host.click("properties-item-d_targets");
+    check(cell(0, "value") == "/Prim" && name("value-summary") == "d_targets: 1 target");
+    host.click("properties-item-a_list");
+    check(host.runtime->semantic("value-slice").value->value == "" && cell(0, "index") == "0");
+}
+
+// The tree says what kind a prim is of, and its type.
+void shows_kinds_of_prims() {
+    const auto layer = SdfLayer::CreateAnonymous("kinds.usda");
+    check(layer->ImportFromString(R"(#usda 1.0
+def Xform "Shown" {}
+class Xform "Class" {}
+over "Over" {}
+)"));
+    Host host;
+    host.open(layer->GetIdentifier());
+    check(host.rows() == "Shown\n");
+    check(host.runtime->semantic(authoring::table_cell_id("prims", "/Shown", "type")).value->value == "Xform");
+    const auto header = host.box("prims-header");
+    check(header.size.height > 20 && header.origin.y == host.box("prims").origin.y);
+    host.requested.push_back(workbench::ShowPrimKinds{{.undefined = true, .abstract = true}});
+    host.settle();
+    check(host.rows() == "Shown\nClass (abstract)\nOver (undefined)\n");
 }
 
 // Only the rows near the visible ones are made, and any text in a value is only shown.
@@ -793,6 +889,8 @@ int main(int argc, char** argv) {
         survives_deep_stages();
         inspects(argv[1]);
         explains_the_selection(argv[1]);
+        shows_values();
+        shows_kinds_of_prims();
         shows_many_properties();
         moves_the_camera(argv[1]);
         operates_the_timeline(argv[1]);

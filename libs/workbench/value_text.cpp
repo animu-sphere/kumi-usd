@@ -1,5 +1,6 @@
 #include <workbench/value_text.hpp>
 #pragma warning(push, 0)
+#include <pxr/base/gf/traits.h>
 #include <pxr/base/tf/stringUtils.h>
 #include <pxr/base/tf/unicodeUtils.h>
 #include <pxr/base/vt/array.h>
@@ -13,6 +14,7 @@
 #include <pxr/usd/sdf/types.h>
 #include <pxr/usd/sdf/valueTypeName.h>
 #pragma warning(pop)
+#include <algorithm>
 #include <array>
 #include <sstream>
 #include <utility>
@@ -117,9 +119,57 @@ struct Describe {
     }
 };
 
+struct DescribeEach {
+    const std::vector<std::size_t>& indices;
+
+    template<class T> std::vector<std::string> operator()(const VtArray<T>& array) const {
+        std::vector<std::string> result;
+        for (const auto index : indices) result.push_back(describe_one(array[index]));
+        return result;
+    }
+    std::vector<std::string> operator()(const VtValue&) const { return {}; }
+};
+
+// The whole value, with a line break wherever a new line starts.
+struct Write {
+    template<class T> std::string operator()(const T& value) const {
+        if constexpr (std::is_same_v<T, bool>) {
+            return describe_one(value);
+        } else if constexpr (std::is_same_v<T, std::string>) {
+            return value;
+        } else if constexpr (std::is_same_v<T, TfToken>) {
+            return value.GetString();
+        } else {
+            std::ostringstream text;
+            if constexpr (GfIsGfMatrix<T>::value) {
+                for (std::size_t i = 0; i < T::numRows; ++i) {
+                    if (i) text << '\n';
+                    VtStreamOut(value.GetRow(int(i)), text);
+                }
+            } else {
+                VtStreamOut(value, text);
+            }
+            return text.str();
+        }
+    }
+    std::string operator()(const VtValue& value) const { return TfStringify(value); }
+};
+
+// Replaces what would break the line or is not meant to be seen.
+void write_visible(TfUtf8CodePoint character, std::ostream& result) {
+    const auto code = character.AsUInt32();
+    if (code < 0x20 || (code >= 0x7f && code < 0xa0) || code == 0x2028 || code == 0x2029)
+        result << ' ';
+    else
+        result << character;
+}
+
 } // namespace
 
 std::string one_line(std::string_view text) {
+    // Most names and values need no change, and a stage can have very many of them.
+    if (text.size() <= line_limit && std::ranges::all_of(text, [](char c) { return c >= 0x20 && c < 0x7f; }))
+        return std::string(text);
     std::ostringstream result;
     std::size_t length = 0;
     for (const auto character : TfUtf8CodePointView(text)) {
@@ -127,17 +177,46 @@ std::string one_line(std::string_view text) {
             result << "...";
             break;
         }
-        const auto code = character.AsUInt32();
-        if (code < 0x20 || (code >= 0x7f && code < 0xa0) || code == 0x2028 || code == 0x2029)
-            result << ' ';
-        else
-            result << character;
+        write_visible(character, result);
     }
     return result.str();
 }
 
 std::string describe(const VtValue& value, const std::string& element_type) {
     return VtVisitValue(value, Describe{value, element_type});
+}
+
+std::vector<std::string> describe_each(const VtValue& array, const std::vector<std::size_t>& indices) {
+    return VtVisitValue(array, DescribeEach{indices});
+}
+
+std::vector<std::string> lines_of(const VtValue& value, std::size_t limit, bool& complete) {
+    const auto text = VtVisitValue(value, Write{});
+    std::vector<std::string> result;
+    std::ostringstream line;
+    std::size_t length = 0;
+    const auto end_line = [&] {
+        result.push_back(line.str());
+        line.str({});
+        length = 0;
+    };
+    complete = false;
+    for (const auto character : TfUtf8CodePointView(text)) {
+        if (character.AsUInt32() == '\n') {
+            end_line();
+            if (result.size() == limit) return result;
+            continue;
+        }
+        if (length == line_limit) {
+            end_line();
+            if (result.size() == limit) return result;
+        }
+        write_visible(character, line);
+        ++length;
+    }
+    end_line();
+    complete = true;
+    return result;
 }
 
 std::string describe(const SdfPathVector& paths) { return one_line(describe_elements(paths)); }

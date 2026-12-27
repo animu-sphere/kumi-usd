@@ -4,13 +4,14 @@
 #include <kumihimo/ui/runtime.hpp>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace kumiusd::ui {
 
-// The metadata, layer stack and composition of the selected property or prim, in a tab each, and the variant sets of the
-// prim. Shows the workbench's state, and requests commands to switch variants. Which tab is shown is the panel's own.
+// The value, metadata, layer stack and composition of the selected property or prim, in a tab each, and the variant sets of the
+// prim. Shows the workbench's state, and requests commands to switch variants and to slice an array. Which tab is shown is the panel's own.
 class InspectorPanel {
 public:
     using Submit = std::function<void(workbench::Command)>;
@@ -38,6 +39,8 @@ private:
     kumihimo::authoring::Element compose_variants() const;
     void choose(kumihimo::authoring::Change&);
     void scroll_to_top(const char* id, kumihimo::authoring::Change&);
+    kumihimo::authoring::Element compose_curve() const;
+    bool show_value(const workbench::Workbench&);
     bool show_metadata(const workbench::Workbench&);
     bool show_layers(const workbench::Workbench&);
     bool show_composition(const workbench::Workbench&);
@@ -48,11 +51,24 @@ private:
     kumihimo::authoring::ViewScope placed_;
     kumihimo::Signal<std::string> section_; // The key of the current tab.
     // What the workbench had when each tab was last shown.
+    std::shared_ptr<const workbench::ValueRows> value_;
     std::shared_ptr<const workbench::PropertyRows> properties_;
     std::shared_ptr<const workbench::MetadataRows> metadata_;
     std::shared_ptr<const workbench::LayerRows> layers_;
     std::shared_ptr<const workbench::CompositionRows> composition_;
-    Items metadata_items_, layer_items_, composition_items_;
+    // What a curve shows. The compositions read only this.
+    struct Curve {
+        std::vector<std::optional<double>> values; // Empty for none.
+        double start = 0, end = 0;
+        bool operator==(const Curve&) const = default;
+    };
+    workbench::ValueSlice slice_; // As the workbench had it, unlike what a person is typing.
+    kumihimo::Signal<kumihimo::TextEditState> slice_text_;
+    kumihimo::Signal<std::string> value_summary_, value_note_, value_label_;
+    kumihimo::Signal<bool> has_slice_, has_curve_, value_index_, value_knots_;
+    kumihimo::Signal<Curve> curve_;
+    kumihimo::Signal<int> curve_time_; // The sample at the current time, from 1. 0 for none.
+    Items value_items_, metadata_items_, layer_items_, composition_items_;
     kumihimo::Signal<bool> layers_offset_, layers_opinion_; // Whether these columns are shown.
     kumihimo::Signal<std::string> opinion_;
     kumihimo::Signal<Variants> variants_;

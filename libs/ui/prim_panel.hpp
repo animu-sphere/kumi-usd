@@ -28,6 +28,7 @@ public:
     bool show(const workbench::Workbench&);
 
 private:
+    kumihimo::authoring::Element compose_tree() const;
     void select(const kumihimo::authoring::Change&);
     void toggle(const kumihimo::authoring::Change&);
 
@@ -39,7 +40,7 @@ private:
     std::shared_ptr<const workbench::PrimRows> rows_;
     pxr::SdfPathVector selection_;
     std::optional<std::string> anchor_; // The row that a range selection starts from.
-    kumihimo::Signal<kumihimo::authoring::SharedRows<kumihimo::authoring::TreeItem>> items_;
+    kumihimo::Signal<kumihimo::authoring::SharedRows<kumihimo::authoring::TreeTableRow>> items_;
     kumihimo::Signal<std::vector<std::string>> selected_; // Only keys of `items_`.
     kumihimo::Signal<kumihimo::TextEditState> search_;
     kumihimo::Signal<std::string> summary_; // Of a search; empty without one.

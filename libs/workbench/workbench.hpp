@@ -5,6 +5,7 @@
 #include <workbench/composition_rows.hpp>
 #include <workbench/prim_rows.hpp>
 #include <workbench/property_rows.hpp>
+#include <workbench/value_rows.hpp>
 #pragma warning(push, 0)
 #include <pxr/usd/sdf/path.h>
 #pragma warning(pop)
@@ -94,6 +95,19 @@ struct SearchPrims {
     static constexpr Kind kind = Kind::view_state;
     std::string text; // UTF-8.
 };
+// Chooses the kinds of prims in the prim tree. Prims that it hides are not selected any more. Stages that are opened
+// later show the same kinds.
+struct ShowPrimKinds {
+    static constexpr std::string_view id = "prims.show";
+    static constexpr Kind kind = Kind::view_state;
+    PrimKinds kinds;
+};
+// Chooses the elements to list of the selected property's array. Lasts until another property is selected.
+struct SliceValue {
+    static constexpr std::string_view id = "value.slice";
+    static constexpr Kind kind = Kind::view_state;
+    ValueSlice slice;
+};
 struct SetTime {
     static constexpr std::string_view id = "time.set";
     static constexpr Kind kind = Kind::view_state;
@@ -150,8 +164,8 @@ struct ResetCamera {
     static constexpr Kind kind = Kind::view_state;
 };
 using Command = std::variant<OpenStage, ReopenStage, ReloadLayers, LoadPrims, SetVariant, SelectPrims, SelectProperty,
-                             ExpandPrim, SearchPrims, SetTime, SetPlaying, StepTime, SetPlaybackRange, OrbitCamera,
-                             PanCamera, ZoomCamera, FrameSelection, ResetCamera>;
+                             ExpandPrim, SearchPrims, ShowPrimKinds, SliceValue, SetTime, SetPlaying, StepTime,
+                             SetPlaybackRange, OrbitCamera, PanCamera, ZoomCamera, FrameSelection, ResetCamera>;
 
 std::string_view id(const Command&);
 Kind kind(const Command&);
@@ -199,6 +213,9 @@ public:
     const pxr::SdfPathVector& selection() const { return session_.selection; } // Without duplicates.
     // The name of the selected property, of the one selected prim. Empty for none.
     const std::string& property() const { return session_.property; }
+    // The elements to list of its value, if that is an array.
+    const ValueSlice& value_slice() const { return session_.slice; }
+    const PrimKinds& prim_kinds() const { return session_.browsing.kinds; }
     // Whether LoadPrims would accept the selected prims.
     bool selection_loadable() const;
     // The rows of the prim tree. A new object only when they changed. Changes that are not settled yet are left out.
@@ -212,6 +229,9 @@ public:
     std::shared_ptr<const MetadataRows> metadata_rows() const;
     std::shared_ptr<const LayerRows> layer_rows() const;
     std::shared_ptr<const CompositionRows> composition_rows() const;
+    // The value of the selected property at the current time, and nothing without one. Also read when first asked for, and
+    // a new object only after a change that can affect it or, if it is animated, of the time. Call settle() first.
+    std::shared_ptr<const ValueRows> value_rows() const;
     // The camera prim that the stage is viewed through. Empty for the free camera.
     const pxr::SdfPath& scene_camera() const { return session_.scene_camera; }
     // The view at the current time, before it is fitted to a viewport. Needs a stage. Call settle() first.
@@ -233,6 +253,7 @@ private:
         std::unique_ptr<usd::OpenedStage> opened;
         pxr::SdfPathVector selection;
         std::string property; // Of the only prim in the selection. Empty for none.
+        ValueSlice slice;     // Of its value.
         PrimBrowsing browsing;
         pxr::SdfPath first_camera; // To return to.
         pxr::SdfPath scene_camera; // In use, unless empty.
@@ -250,6 +271,8 @@ private:
     Result run(const SelectProperty&);
     Result run(const ExpandPrim&);
     Result run(const SearchPrims&);
+    Result run(const ShowPrimKinds&);
+    Result run(const SliceValue&);
     Result run(const SetTime&);
     Result run(const SetPlaying&);
     Result run(const StepTime&);
@@ -265,6 +288,8 @@ private:
     void forget_missing();
     // Drops what was read about the selection.
     void drop_selected();
+    // Selects a property, or none, of the one selected prim.
+    void select_property(std::string name);
     // The path of the selected property, or of the only selected prim. Empty without either.
     pxr::SdfPath inspected() const;
     // The end of a command that could not open a stage. Reading files again may have changed the current one.
@@ -282,6 +307,7 @@ private:
     mutable bool prim_rows_outdated_ = false;                   // They must be read again.
     mutable std::shared_ptr<const PropertyRows> property_rows_; // Null when they must be read again.
     // Likewise. The composition is that of the prim, so it stays when only the selected property changes.
+    mutable std::shared_ptr<const ValueRows> value_rows_;
     mutable std::shared_ptr<const MetadataRows> metadata_rows_;
     mutable std::shared_ptr<const LayerRows> layer_rows_;
     mutable std::shared_ptr<const CompositionRows> composition_rows_;

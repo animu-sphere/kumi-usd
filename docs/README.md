@@ -18,6 +18,7 @@ Each fact has one owning page. Other pages link to it.
 | [Reference](reference/support-matrix.md) | Support status, dependency versions, licensing | Future plans |
 | [Guides](guides/build.md) | How to build, run and test | Version pins |
 | [Integrations](integrations/openusd-plugins.md) | How plugins and renderers connect | Shared contracts |
+| [Reports](reports/2026-12-27-storm-blank-viewport.md) | What an investigation of a defect saw, tried and left open, as of its date | Support status |
 | [Roadmap](roadmap/current.md) | Unfinished work, exit criteria, open decisions | Completed work |
 
 Add `proposals/` and `releases/` when they have a first page: a proposal when a design needs comparison before adoption, and a release page at the first release.
@@ -35,6 +36,7 @@ Architecture pages describe **intended design**, except for sections marked as i
 | Kumihimo gap found, reported or fixed | [Kumihimo desktop requirements](requirements/kumihimo-desktop.md) |
 | Implemented or validated scope | [Support matrix](reference/support-matrix.md) |
 | Dependency or pinned revision | [Dependencies](reference/dependencies.md) |
+| Defect investigated but not solved | A dated page in `reports/`, linked from the [support matrix](reference/support-matrix.md) |
 | Measurement taken | [Baselines](performance/baselines.md) |
 | Milestone work finished or selected | [Current](roadmap/current.md) or [backlog](roadmap/backlog.md) |
 
@@ -67,6 +69,10 @@ Architecture pages describe **intended design**, except for sections marked as i
 ### Integrations
 
 [OpenUSD plugins and renderers](integrations/openusd-plugins.md)
+
+### Reports
+
+[2026-12-27: Storm sometimes shows an empty viewport](reports/2026-12-27-storm-blank-viewport.md)
 
 ### Roadmap
 

@@ -66,6 +66,8 @@ The edit kind changes the stage but reaches nothing outside the session, because
 | `property.select` | Selects a property of the one selected prim, [to inspect it](stage-session.md#implemented-inspector), or none | View state |
 | `prims.expand` | Shows or hides the children of a prim in the prim tree | View state |
 | `prims.search` | Limits the prim tree to prims whose name contains a text | View state |
+| `prims.show` | Chooses the kinds of prims [in the prim tree](stage-session.md#implemented-prim-tree), and deselects those it hides | View state |
+| `value.slice` | Chooses which elements to list of the selected property's array | View state |
 | `time.set` | Sets the time code, which may lie outside the stage's range | View state |
 | `time.step` | Goes a number of frames forward or back within the playback range, around its ends | View state |
 | `playback.set` | Plays or stops | View state |
@@ -84,7 +86,7 @@ Not implemented: the source of a request, permissions and approval, cancellation
 
 ### Menus and shortcuts
 
-The window is laid out as usdview's, which has no toolbar: a menu bar for the window, the prim tree at the top left, the viewport with its own menu bar at the top right, the properties at the bottom left, the [inspector](stage-session.md#implemented-inspector) at the bottom right, and below, the Play button beside the frame slider and its fields. The borders between the four can be moved. Menus and items are named and placed as in usdview, and only those that work are there.
+The window is laid out as usdview's, which has no toolbar: a menu bar for the window, the prim tree with a menu bar of its own at the top left, the viewport with its own menu bar at the top right, the properties at the bottom left, the [inspector](stage-session.md#implemented-inspector) at the bottom right, and below, the Play button beside the frame slider and its fields. The borders between the four can be moved. Menus and items are named and placed as in usdview, and only those that work are there.
 
 | Menu or button | Key | Command |
 | --- | --- | --- |
@@ -93,6 +95,7 @@ The window is laid out as usdview's, which has no toolbar: a menu bar for the wi
 | File > Reload All Layers | Ctrl+R | `stage.reload` |
 | File > Quit | Ctrl+Q | None; closes the window |
 | Edit > Load, Edit > Unload | | `prims.load`, for the selected prims |
+| Show > Inactive Prims, Prototype Prims, Undefined Prims, Abstract Prims | | `prims.show` |
 | Camera > Frame Selected | F | `camera.frame` |
 | Camera > Reset View | | `camera.reset` |
 | Play, or Stop while the stage plays | Space | `playback.set` |

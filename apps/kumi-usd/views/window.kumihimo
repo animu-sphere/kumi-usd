@@ -29,6 +29,17 @@ view Window {
     command menu.file
     command menu.edit
     command menu.camera
+    // The same for the kinds of prims in the tree, with a mark at those that it shows.
+    input open_prim_menu: string
+    command menu.show
+    input inactive_icon: string
+    input prototypes_icon: string
+    input undefined_icon: string
+    input abstract_icon: string
+    command prims.show_inactive
+    command prims.show_prototypes
+    command prims.show_undefined
+    command prims.show_abstract
     binding top_height: float
     binding prims_width: float
     binding properties_width: float
@@ -79,7 +90,24 @@ view Window {
                 pointer_through: true
                 height: 0
                 grow: 1
-                HostElement { element: prims }
+                Column {
+                    id: "tree-panel"
+                    MenuBar {
+                        id: "prim-menus"
+                        label: "Prim tree menu"
+                        open: open_prim_menu
+                        MenuBarMenu {
+                            key: show
+                            label: "Show"
+                            on activate: menu.show
+                            MenuItem { key: inactive  label: "Inactive Prims"  icon: inactive_icon  on activate: prims.show_inactive }
+                            MenuItem { key: prototypes  label: "Prototype Prims"  icon: prototypes_icon  on activate: prims.show_prototypes }
+                            MenuItem { key: undefined  label: "Undefined Prims (Overs)"  icon: undefined_icon  on activate: prims.show_undefined }
+                            MenuItem { key: abstract  label: "Abstract Prims (Classes)"  icon: abstract_icon  on activate: prims.show_abstract }
+                        }
+                    }
+                    HostElement { element: prims }
+                }
                 Column {
                     id: view
                     pointer_through: true

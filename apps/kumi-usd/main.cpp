@@ -128,6 +128,24 @@ authoring::LoadedView load_view(const char* file) {
 
 constexpr VkExtent2D initial_size{1280, 840}; // Of the window's content, without a display scale.
 
+// The items of the Show menu.
+struct PrimKindItem {
+    const char *name, *label;
+    bool workbench::PrimKinds::* shown;
+};
+constexpr std::array prim_kinds{
+    PrimKindItem{"inactive", "Show inactive prims", &workbench::PrimKinds::inactive},
+    PrimKindItem{"prototypes", "Show prototype prims", &workbench::PrimKinds::prototypes},
+    PrimKindItem{"undefined", "Show undefined prims", &workbench::PrimKinds::undefined},
+    PrimKindItem{"abstract", "Show abstract prims", &workbench::PrimKinds::abstract},
+};
+// Before an item that is on, and as much room before one that is off, until menu items can be checked:
+// https://github.com/animu-sphere/kumihimo/issues/676
+constexpr auto check_icon =
+    R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M3 8.5L6.5 12L13 4.5" )"
+    R"(fill="none" stroke="currentColor" stroke-width="2"/></svg>)";
+constexpr auto no_icon = R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"></svg>)";
+
 class Application {
 public:
     explicit Application(const Options& options)
@@ -146,6 +164,7 @@ public:
                                                   .composes_from_state = true});
         open_menu = runtime->state("open-menu", std::string());
         open_view_menu = runtime->state("open-view-menu", std::string());
+        open_prim_menu = runtime->state("open-prim-menu", std::string());
         caption = runtime->state("caption", std::string());
         message = runtime->state("message", std::string());
         status.emplace(Status{runtime->state("status-path", std::string("Path: not measured yet")),
@@ -176,6 +195,7 @@ public:
             const auto close_and_run = [this, run = std::move(run)](authoring::Change& change) {
                 change.set(*open_menu, std::string());
                 change.set(*open_view_menu, std::string());
+                change.set(*open_prim_menu, std::string());
                 run();
             };
             command(id, label, close_and_run, std::move(enabled));
@@ -193,16 +213,30 @@ public:
         item("camera.frame", "Frame Selected", [this] { requested.push_back(workbench::FrameSelection{}); });
         item("camera.reset", "Reset View", [this] { requested.push_back(workbench::ResetCamera{}); });
         // Opens the menu, or closes it while it is open.
-        const auto menu = [&](const char* id, const char* label, const char* key, Text& open, Text& other) {
-            command(id, label, [&open, &other, key](authoring::Change& change) {
-                change.set(*open, open->read() == key ? std::string() : std::string(key));
-                change.set(*other, std::string());
+        const auto menu = [&](const char* id, const char* label, const char* key, Text& open) {
+            command(id, label, [this, &open, key](authoring::Change& change) {
+                const auto next = open->read() == key ? std::string() : std::string(key);
+                for (auto* bar : {&open_menu, &open_view_menu, &open_prim_menu})
+                    change.set(**bar, bar == &open ? next : std::string());
             });
         };
-        menu("menu.file", "File menu", "file", open_menu, open_view_menu);
-        menu("menu.edit", "Edit menu", "edit", open_menu, open_view_menu);
-        menu("menu.camera", "Camera menu", "camera", open_view_menu, open_menu);
+        menu("menu.file", "File menu", "file", open_menu);
+        menu("menu.edit", "Edit menu", "edit", open_menu);
+        menu("menu.camera", "Camera menu", "camera", open_view_menu);
+        menu("menu.show", "Show menu", "show", open_prim_menu);
         view.value("open_menu", *open_menu).value("open_view_menu", *open_view_menu);
+        view.value("open_prim_menu", *open_prim_menu);
+        // Each shows or hides one kind of prims.
+        for (std::size_t i = 0; i < prim_kinds.size(); ++i) {
+            const auto& [name, label, shown] = prim_kinds[i];
+            kind_icons[i] = runtime->state(std::string("icon-") + name, std::string(no_icon));
+            view.value(std::string(name) + "_icon", *kind_icons[i]);
+            item((std::string("prims.show_") + name).c_str(), label, [this, shown = shown] {
+                auto kinds = workbench.prim_kinds();
+                kinds.*shown = !(kinds.*shown);
+                requested.push_back(workbench::ShowPrimKinds{kinds});
+            });
+        }
         view.value("caption", *caption).value("message", *message);
         view.value("path", (*status)[0]).value("cpu", (*status)[1]).value("gpu", (*status)[2]);
         view.element("prims", [this] { return prims->compose(); });
@@ -214,6 +248,8 @@ public:
         properties->show(workbench);
         inspector->show(workbench);
         timeline->show(workbench);
+        show_prim_kinds();
+        window.ignores_user = options.smoke;
         window.redraw = [this] { frame(); };
         show_title();
     }
@@ -295,6 +331,7 @@ public:
         changed |= prims->show(workbench);
         if (any) {
             show_loadable();
+            show_prim_kinds();
             show_time();
         } else {
             changed |= inspector->show(workbench); // Another of its tabs may be chosen, which requests no command.
@@ -321,6 +358,20 @@ public:
         const bool now = workbench.selection_loadable();
         if (loadable->read() == now) return;
         take(runtime->update([&](authoring::Change& change) { change.set(*loadable, now); }));
+        changed = true;
+    }
+
+    // Marks the menu items of the kinds of prims that the tree shows.
+    void show_prim_kinds() {
+        const auto icon = [&](std::size_t i) {
+            return std::string(workbench.prim_kinds().*prim_kinds[i].shown ? check_icon : no_icon);
+        };
+        bool same = true;
+        for (std::size_t i = 0; i < prim_kinds.size(); ++i) same &= kind_icons[i]->read() == icon(i);
+        if (same) return;
+        take(runtime->update([&](authoring::Change& change) {
+            for (std::size_t i = 0; i < prim_kinds.size(); ++i) change.set(*kind_icons[i], icon(i));
+        }));
         changed = true;
     }
 
@@ -419,8 +470,9 @@ public:
     kumihimo::Theme theme = kumihimo::dark_theme();
     std::optional<authoring::Runtime> runtime;
     using Text = std::optional<kumihimo::Signal<std::string>>;
-    Text open_menu, open_view_menu;                 // The key of each menu bar's open menu; empty while all are closed.
+    Text open_menu, open_view_menu, open_prim_menu; // The key of each menu bar's open menu; empty while all are closed.
     std::optional<kumihimo::Signal<bool>> loadable; // Whether a selected prim is.
+    std::array<Text, prim_kinds.size()> kind_icons;
     std::optional<ui::PrimPanel> prims;
     std::optional<ui::PropertyPanel> properties;
     std::optional<ui::InspectorPanel> inspector;
@@ -687,6 +739,16 @@ void check_menus(Application& app) {
     click(app, "viewport");
     app.dispatch_input();
     expect(app.open_view_menu->read().empty() && app.workbench.scene_camera() == camera, "a press closes a menu");
+
+    // The menu over the prim tree marks the kinds of prims that it shows.
+    for (const bool shown : {true, false}) {
+        choose(app, "prim-menus-show", "undefined");
+        app.settle();
+        expect(app.workbench.prim_kinds().undefined == shown && app.open_prim_menu->read().empty() &&
+                   (app.kind_icons[2]->read() == check_icon) == shown,
+               "the Show menu shows and hides kinds of prims");
+        expect(app.frame(), "the prim tree presents");
+    }
 }
 
 // The button requests a command, and says what it does next.

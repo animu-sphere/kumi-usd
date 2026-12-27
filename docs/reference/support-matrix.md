@@ -9,7 +9,7 @@ This page is the answer to "what works now?". Plans are in the [roadmap](../road
 | Unvalidated | Intended or possible. Not implemented or tried; no claim is made |
 | Out of scope | Not planned |
 
-KumiUSD opens a USD stage from the command line or a file dialog, or again from disk, and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play, scrub and step through the stage's time range or a part of it, and it reports the presentation path, waits and GPU times. Prims can be browsed, searched by name and selected in a tree, and the properties of the selected prim are listed with their values at the current time. The metadata, layer stack and composition of the selected prim or property are shown. The camera can orbit, pan, zoom, frame the selection and return to the first view.
+KumiUSD opens a USD stage from the command line or a file dialog, or again from disk, and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play, scrub and step through the stage's time range or a part of it, and it reports the presentation path, waits and GPU times. Prims can be browsed, searched by name and selected in a tree, and the properties of the selected prim are listed with their values at the current time. The value, metadata, layer stack and composition of the selected prim or property are shown. The camera can orbit, pan, zoom, frame the selection and return to the first view.
 
 ## Platforms
 
@@ -31,6 +31,8 @@ KumiUSD opens a USD stage from the command line or a file dialog, or again from 
 | Validation layers | 1.3.290 and 1.4.350, with synchronization validation; no errors except [one known in HgiVulkan](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window) |
 | Scene | A [fixture](../../tests/fixtures/flat_shapes.usda) with three flat emissive meshes, one animated |
 | Display scale | 100% |
+
+Known defect: with Storm, the viewport sometimes shows only its background after a stage is opened or soon after, and more frames do not bring the scene back. The cause is unknown. [The report](../reports/2026-12-27-storm-blank-viewport.md) says what was seen and tried.
 
 A lit scene with Z up was also viewed by eye with Storm, not compared with a reference. Merlin was tried only on the fixture: no lit surfaces, Gaussian splats or depth and ID outputs.
 
@@ -58,7 +60,7 @@ Opening a stage from the menu, searching, selecting, inspecting, framing and res
 
 ## Prim tree
 
-The [prim tree](../architecture/stage-session.md#implemented-prim-tree) is Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window, on 2026-12-27. Expanding, selecting one or several prims by pointer and keyboard, searching and scrolling were exercised. The largest stage in the tests had 20,000 prims below one parent, and in the [measurements](../performance/baselines.md#2026-12-27-prim-tree-and-properties) 100,000. All input was injected.
+The [prim tree](../architecture/stage-session.md#implemented-prim-tree) is Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window, on 2026-12-27. Expanding, selecting one or several prims by pointer and keyboard, searching, scrolling, and showing or hiding each kind of prims were exercised. In the window, only undefined prims were shown and hidden. The largest stage in the tests had 20,000 prims below one parent, and in the [measurements](../performance/baselines.md#2026-12-27-prim-tree-and-properties) 100,000. All input was injected.
 
 Not exercised: production stages, a real wheel or keyboard, an IME, and pasting into the search, which has no clipboard yet.
 
@@ -70,9 +72,9 @@ Not exercised: production stages, value clips, splines, and animated arrays that
 
 ## Inspector
 
-The [inspector](../architecture/stage-session.md#implemented-inspector) is Validated by the tests `workbench` and `ui` without a window or GPU, on 2026-12-27. The native tests above show the layers of a prim and select a property in the window, but do not open the Composition tab. All input was injected.
+The [inspector](../architecture/stage-session.md#implemented-inspector) is Validated by the tests `workbench` and `ui` without a window or GPU, on 2026-12-27. The native tests above show the layers of a prim and select a property in the window, but do not open the Value and Composition tabs. An array of a million integers, slices, texts, matrices, targets and a spline with a jump in its value were exercised. All input was injected.
 
-Not exercised: production stages, and the time that reading a deep composition takes. The rows were not compared with usdview's automatically.
+Not exercised: production stages, looping splines, splines in value clips, large animated arrays while the stage plays, and the time that reading a deep composition takes. The curve's image is not checked by a test; it was looked at once. The rows were not compared with usdview's automatically.
 
 ## Variants
 

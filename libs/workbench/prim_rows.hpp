@@ -2,6 +2,7 @@
 
 #pragma warning(push, 0)
 #include <pxr/usd/sdf/path.h>
+#include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/stage.h>
 #pragma warning(pop)
 #include <cstddef>
@@ -15,17 +16,32 @@ namespace kumiusd::workbench {
 // both the stage and its content. 0 means that no stage has been opened.
 using Revision = std::uint64_t;
 
+// The kinds of prims that the prim tree can leave out, and what it shows at first, which are both as in usdview.
+struct PrimKinds {
+    bool inactive = true;
+    bool prototypes = false; // Which instances share. They follow the other prims below the stage's root.
+    bool undefined = false;  // Only "over" says something about them or an ancestor.
+    bool abstract = false;   // A "class", or in one.
+    bool operator==(const PrimKinds&) const = default;
+};
+// Whether the prim tree has a prim, unless a collapsed ancestor or a search hides it.
+bool shows(const PrimKinds&, const pxr::UsdPrim&);
+
 // How a person looks at the prim tree.
 struct PrimBrowsing {
     pxr::SdfPathSet expanded{pxr::SdfPath::AbsoluteRootPath()};
     std::string search;        // Empty to browse.
     pxr::SdfPathSet collapsed; // While searching, whose results start out expanded.
+    PrimKinds kinds;
 };
 
 struct PrimRow {
     pxr::SdfPath path;
     std::size_t depth = 1; // 1 for the stage's root, which is the first row.
+    std::string type;      // Of the schema, such as "Mesh". Empty for none.
     bool active = true;
+    bool defined = true;
+    bool abstract = false;
     bool branch = false; // Has children to show. They follow it if it is expanded.
     bool expanded = false;
     bool unloaded = false; // Has a payload that is not loaded, so more may be in it.
@@ -49,8 +65,7 @@ struct PrimRows {
     }
 };
 
-// Reads the stage's root and the prims that usdview shows by default: also inactive ones and those in instances, but no undefined or
-// abstract ones and no prototypes. Browsing reads only the children of expanded prims. A search visits the stage, and
+// Reads the stage's root and the prims of the chosen kinds, also those in instances. Browsing reads only the children of expanded prims. A search visits the stage, and
 // lists the prims whose name contains the text, ignoring the case of ASCII letters, with their ancestors.
 PrimRows read_prim_rows(const pxr::UsdStageRefPtr&, const PrimBrowsing&, Revision);
 

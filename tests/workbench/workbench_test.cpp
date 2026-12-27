@@ -48,6 +48,7 @@ void check_refused(Workbench& workbench, const Request& request,
     const auto property = workbench.property();
     const auto rows = workbench.prim_rows();
     const auto properties = workbench.property_rows();
+    const auto value = workbench.value_rows();
     const auto scene_camera = workbench.scene_camera();
     const auto camera = stage ? workbench.camera() : GfCamera();
     const auto result = workbench.execute(request);
@@ -56,7 +57,8 @@ void check_refused(Workbench& workbench, const Request& request,
               workbench.selection() == selection && workbench.property() == property && workbench.time() == time &&
               workbench.playing() == playing && (!workbench.stage() || workbench.playback_range() == range) &&
               workbench.prim_rows() == rows && workbench.property_rows() == properties &&
-              workbench.scene_camera() == scene_camera && (!stage || workbench.camera() == camera),
+              workbench.value_rows() == value && workbench.scene_camera() == scene_camera &&
+              (!stage || workbench.camera() == camera),
           where);
 }
 
@@ -78,6 +80,8 @@ void declares_commands() {
     check(id(SelectProperty{}) == "property.select" && kind(SelectProperty{}) == Kind::view_state);
     check(id(ExpandPrim{}) == "prims.expand" && kind(ExpandPrim{}) == Kind::view_state);
     check(id(SearchPrims{}) == "prims.search" && kind(SearchPrims{}) == Kind::view_state);
+    check(id(ShowPrimKinds{}) == "prims.show" && kind(ShowPrimKinds{}) == Kind::view_state);
+    check(id(SliceValue{}) == "value.slice" && kind(SliceValue{}) == Kind::view_state);
     check(id(StepTime{}) == "time.step" && kind(StepTime{}) == Kind::view_state);
     check(id(SetPlaybackRange{}) == "playback.range" && kind(SetPlaybackRange{}) == Kind::view_state);
     check(id(SetTime{}) == "time.set" && kind(SetTime{}) == Kind::view_state);
@@ -743,6 +747,7 @@ def Material "Look"
     const auto pick = [&](std::size_t count) { return std::size_t(random() % count); };
     SdfPathSet expanded{SdfPath::AbsoluteRootPath()};
     std::string search;
+    PrimKinds kinds;
     int compared = 0, properties_compared = 0;
     for (int i = 0; i < 1500; ++i) {
         // Several edits can be settled at once.
@@ -759,6 +764,11 @@ def Material "Look"
             const double number = double(1 + pick(20));
             // Without an effect on the scene, but not on how it is composed.
             if (action == 13) SdfCreatePrimInLayer(stage->GetSessionLayer(), path);
+            if (action == 13 && pick(4) == 0) stage->OverridePrim(SdfPath("/Over"));
+            if (action == 13 && pick(4) == 0) stage->RemovePrim(SdfPath("/Over"));
+            if (action == 13 && pick(4) == 0) stage->CreateClassPrim(SdfPath("/Class"));
+            if (action == 13 && pick(4) == 0) stage->RemovePrim(SdfPath("/Class"));
+            if (action == 14 && pick(4) == 0) stage->SetEndTimeCode(number);
             if (action == 14) stage->GetSessionLayer()->SetTimeCodesPerSecond(number);
             if (action == 15)
                 if (const auto spec = SdfCreatePrimInLayer(stage->GetSessionLayer(), path))
@@ -811,6 +821,11 @@ def Material "Look"
         if (pick(4) == 0 && workbench.selection().size() == 1 &&
             stage->GetPrimAtPath(workbench.selection().front()).HasProperty(TfToken("note")))
             check_succeeds(workbench, {SelectProperty{"note"}});
+        if (pick(10) == 0) {
+            kinds = {pick(2) == 0, pick(2) == 0, pick(2) == 0, pick(2) == 0};
+            check_succeeds(workbench, {ShowPrimKinds{kinds}});
+            for (const auto& each : workbench.selection()) check(shows(kinds, stage->GetPrimAtPath(each)));
+        }
         if (pick(20) == 0) {
             search = search.empty() ? "e" : "";
             check_succeeds(workbench, {SearchPrims{search}});
@@ -818,7 +833,8 @@ def Material "Look"
 
         const auto selection = workbench.selection();
         const auto selected = selection.empty() ? SdfPath() : selection.front();
-        check(*workbench.prim_rows() == read_prim_rows(stage, {.expanded = expanded, .search = search}, 0));
+        check(*workbench.prim_rows() ==
+              read_prim_rows(stage, {.expanded = expanded, .search = search, .kinds = kinds}, 0));
         check(workbench.property_rows()->prim == selected &&
               workbench.property_rows()->rows == read_property_rows(stage, selected, 0, 0).rows &&
               workbench.property_rows()->variant_sets == read_property_rows(stage, selected, 0, 0).variant_sets &&
@@ -829,6 +845,9 @@ def Material "Look"
               workbench.metadata_rows()->rows == read_metadata_rows(stage, inspected, 0).rows &&
               workbench.layer_rows()->rows == read_layer_rows(stage, inspected, 0, 0).rows &&
               workbench.composition_rows()->rows == read_composition_rows(stage, inspected, 0).rows);
+        const auto value = read_value_rows(stage, inspected, {}, 0, 0);
+        check(workbench.value_rows()->object == value.object && workbench.value_rows()->rows == value.rows &&
+              workbench.value_rows()->state == value.state && workbench.value_rows()->type == value.type);
         properties_compared += !workbench.property().empty();
         const auto kept = workbench.stage_bounds();
         const auto measured = bounds(stage, {SdfPath::AbsoluteRootPath()}, 0).value_or(Sphere{});
@@ -1228,6 +1247,205 @@ def "Instance" (
     check(composition().find(" root.usda reference </Holder> yes\n") != std::string::npos);
 }
 
+// The kinds of prims that the tree leaves out at first.
+void shows_kinds_of_prims() {
+    const auto layer = SdfLayer::CreateAnonymous("kinds.usda");
+    check(layer->ImportFromString(R"(#usda 1.0
+def Xform "Shown" {
+    def Cube "Off" (active = false) {}
+    over "Part" {
+        def Cube "Below" {}
+    }
+}
+class Xform "Class" {
+    def Cube "Model" {}
+}
+over "Over" {}
+def "One" (
+    instanceable = true
+    references = </Class>
+) {}
+)"));
+    Workbench workbench;
+    check_refused(workbench, {ShowPrimKinds{}});
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier()}});
+    for (const char* path : {"/Shown", "/Class", "/One"}) check_succeeds(workbench, {ExpandPrim{SdfPath(path), true}});
+    check(tree(workbench) == "-Shown\n Off!\n-One\n Model\n");
+    const auto show = [&](PrimKinds kinds) {
+        check_succeeds(workbench, {ShowPrimKinds{kinds}});
+        check(workbench.prim_kinds() == kinds);
+    };
+    show({.inactive = false});
+    check(tree(workbench) == "Shown\n-One\n Model\n");
+    show({.undefined = true});
+    check(tree(workbench) == "-Shown\n Off!\n +Part\nOver\n-One\n Model\n");
+    show({.abstract = true});
+    check(tree(workbench) == "-Shown\n Off!\n-Class\n Model\n-One\n Model\n");
+    show({.prototypes = true});
+    const auto prototype = workbench.stage()->GetPrototypes().front().GetPath();
+    check(tree(workbench) == "-Shown\n Off!\n-One\n Model\n+" + prototype.GetName() + "\n");
+
+    // Each row says what it is.
+    show({.undefined = true, .abstract = true});
+    const auto row = [&](const char* path) {
+        const auto& rows = workbench.prim_rows()->rows;
+        return *std::ranges::find(rows, SdfPath(path), &PrimRow::path);
+    };
+    check(row("/Shown").type == "Xform" && row("/Shown").defined && !row("/Shown").abstract);
+    check(row("/Over").type.empty() && !row("/Over").defined && row("/Class/Model").abstract);
+
+    // A search looks through the same prims.
+    check_succeeds(workbench, {SearchPrims{"model"}});
+    check(workbench.prim_rows()->matches == 2);
+    show({.prototypes = true});
+    check(workbench.prim_rows()->matches == 2 && workbench.prim_rows()->rows.back().path.HasPrefix(prototype));
+    show({});
+    check(workbench.prim_rows()->matches == 1);
+    check_succeeds(workbench, {SearchPrims{}});
+
+    // What is hidden is not selected any more, and what stays keeps its property.
+    const SdfPath off("/Shown/Off"), one("/One");
+    check_succeeds(workbench, {SelectPrims{{off, one}}});
+    show({.inactive = false});
+    check(workbench.selection() == SdfPathVector{one} && workbench.property_rows()->prim == one);
+    show({.prototypes = true});
+    check_succeeds(workbench, {SelectPrims{{prototype.AppendChild(TfToken("Model"))}}});
+    check_succeeds(workbench, {SelectProperty{"size"}});
+    show({.prototypes = true, .abstract = true});
+    check(workbench.property() == "size");
+    show({});
+    check(workbench.selection().empty() && workbench.property().empty() && workbench.value_rows()->rows.empty());
+
+    // A new instance brings a prototype, although no row above it is shown. Another stage shows the same kinds.
+    show({.prototypes = true});
+    check(tree(workbench).ends_with(prototype.GetName() + "\n Model\n"));
+    layer->GetPrimAtPath(SdfPath("/One"))->SetInstanceable(false);
+    workbench.settle();
+    check(tree(workbench) == "-Shown\n Off!\n-One\n Model\n");
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier()}});
+    check(workbench.prim_kinds() == PrimKinds{.prototypes = true});
+}
+
+void slices() {
+    using Slice = ValueSlice;
+    check(parse_slice("") == Slice{} && parse_slice(" : ") == Slice{} && parse_slice("::") == Slice{});
+    check(parse_slice("5") == Slice{.stop = 5} && parse_slice("1:-2") == Slice{1, -2});
+    check(parse_slice("+3::-1") == Slice{.start = 3, .step = -1});
+    for (const char* text : {"a", "1:2:0", "1:2:3:4", "1.5", "--1", "+-1", "1 2", "99999999999999999999", "-", "+"})
+        check(!parse_slice(text));
+    for (const Slice& slice : {Slice{}, {.stop = 5}, {1, -2}, {.step = -1}, {1, 2, 3}})
+        check(parse_slice(describe(slice)) == slice);
+    check(describe(Slice{}).empty() && describe(Slice{.step = -1}) == "::-1");
+}
+
+void lists_values() {
+    const auto layer = SdfLayer::CreateAnonymous("values.usda");
+    check(layer->ImportFromString(R"(#usda 1.0
+(
+    endTimeCode = 20
+)
+def "Prim" {
+    int[] some = [10, 11, 12, 13, 14]
+    int[] none = []
+    int[] blocked = None
+    int[] moving.timeSamples = { 0: [1], 10: [1, 2] }
+    string text = """one
+two	three"""
+    matrix2d matrix = ((1, 2), (3, 4))
+    bool yes = 1
+    rel to = [</Prim>, </Other>]
+    double curve.spline = {
+        bezier,
+        pre: held,
+        post: linear,
+        5: 1; post held,
+        10: 2 & 4; post curve (1, 0.5),
+        15: 6; pre (2, 0),
+    }
+}
+)"));
+    Workbench workbench;
+    check(workbench.value_rows()->kind == ValueRows::Kind::none);
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier()}});
+    check_succeeds(workbench, {SelectPrims{{SdfPath("/Prim")}}});
+    check_refused(workbench, {SliceValue{{.start = 1}}});
+    check(workbench.value_rows()->object.IsEmpty());
+    const auto rows = [&] {
+        std::string result;
+        for (const auto& row : workbench.value_rows()->rows)
+            result += (row.index.empty() ? "" : row.index + ": ") + row.value + "\n";
+        return result;
+    };
+    const auto select = [&](const char* name) {
+        check_succeeds(workbench, {SelectProperty{name}});
+        return workbench.value_rows();
+    };
+    const auto slice = [&](const char* text) {
+        check_succeeds(workbench, {SliceValue{*parse_slice(text)}});
+        check(workbench.value_rows()->size == 5);
+        return rows();
+    };
+
+    // Which elements a slice has, as in Python.
+    check(select("some")->kind == ValueRows::Kind::array && workbench.value_rows()->type == "int[]");
+    check(rows() == "0: 10\n1: 11\n2: 12\n3: 13\n4: 14\n" && workbench.value_rows()->complete);
+    check(slice("2") == "0: 10\n1: 11\n" && slice("3:") == "3: 13\n4: 14\n" && slice("-2:") == "3: 13\n4: 14\n");
+    check(slice("::2") == "0: 10\n2: 12\n4: 14\n" && slice("::-2") == "4: 14\n2: 12\n0: 10\n");
+    check(slice("1:-3") == "1: 11\n" && slice("3:1").empty() && slice("-99:1") == "0: 10\n" && slice("9:").empty());
+    check(slice("9:-99:-3") == "4: 14\n1: 11\n" && slice("3:1:-1") == "3: 13\n2: 12\n" && slice("-99::-1").empty());
+    check(slice("::9223372036854775807") == "0: 10\n" && slice("::-9223372036854775808") == "4: 14\n");
+    check(slice("-9223372036854775808:9223372036854775807:4") == "0: 10\n4: 14\n");
+    check_refused(workbench, {SliceValue{{.step = 0}}});
+    const auto kept = workbench.value_rows();
+    check_succeeds(workbench, {SetTime{5}});
+    check_succeeds(workbench, {SliceValue{workbench.value_slice()}});
+    check(workbench.value_rows() == kept);
+
+    // Another property starts with all of its elements.
+    check(select("moving")->rows.size() == 1 && workbench.value_slice() == ValueSlice{});
+    check_succeeds(workbench, {SetTime{12}});
+    check(rows() == "0: 1\n1: 2\n");
+    check(select("none")->state == PropertyRow::State::value && workbench.value_rows()->size == 0);
+    check(select("blocked")->state == PropertyRow::State::blocked && workbench.value_rows()->rows.empty());
+
+    // Other values are whole, by lines.
+    check(select("text")->kind == ValueRows::Kind::single && rows() == "one\ntwo three\n");
+    select("matrix");
+    check(rows() == "(1, 2)\n(3, 4)\n");
+    select("yes");
+    check(rows() == "true\n");
+    check(select("to")->kind == ValueRows::Kind::targets && rows() == "0: /Prim\n1: /Other\n");
+
+    // A spline has its knots and a curve over the stage's time range.
+    const auto spline = select("curve");
+    check(spline->kind == ValueRows::Kind::spline && spline->type == "double" && !spline->animated);
+    check(spline->extrapolation == "held before, linear after" && spline->size == 3 && spline->rows.empty());
+    check(spline->knots == std::vector<KnotRow>{{"5", "1", "held"},
+                                                {"10", "2 to 4", "curve", "", "width 1, slope 0.5"},
+                                                {"15", "6", "held", "width 2, slope 0"}});
+    check(spline->curve.size() == ValueRows::curve_samples && spline->curve_start == 0 && spline->curve_end == 20);
+    check(spline->curve[0] == 1 && spline->curve[199] == 1 && spline->curve[200] == 4 && spline->curve[300] == 6);
+    check_succeeds(workbench, {SetTime{3}});
+    check(workbench.value_rows() == spline);
+    layer->SetEndTimeCode(0);
+    workbench.settle();
+    check(workbench.value_rows()->curve_start == 5 && workbench.value_rows()->curve_end == 15);
+
+    // Of a long value only a part is listed, which says so. A line has a limit too.
+    const auto prim = workbench.stage()->GetPrimAtPath(SdfPath("/Prim"));
+    prim.GetAttribute(TfToken("some")).Set(VtIntArray(1000000, 7));
+    check(select("some")->rows.size() == ValueRows::row_limit && !workbench.value_rows()->complete);
+    check(workbench.value_rows()->size == 1000000 && workbench.value_rows()->chosen == 1000000);
+    check_succeeds(workbench, {SliceValue{*parse_slice("-5000:")}});
+    check(workbench.value_rows()->complete && workbench.value_rows()->rows.back().index == "999999");
+    prim.GetAttribute(TfToken("text")).Set(std::string(1000, 'x') + "\n\xff");
+    check(select("text")->rows.size() == 6 && workbench.value_rows()->rows[4].value.size() == 40 &&
+          workbench.value_rows()->rows[5].value == "\xef\xbf\xbd");
+    prim.GetAttribute(TfToken("text")).Set(std::string(1000000, '\n'));
+    workbench.settle();
+    check(workbench.value_rows()->rows.size() == ValueRows::row_limit && !workbench.value_rows()->complete);
+}
+
 void passes_time(const std::string& fixture) {
     // The fixture has 48 time codes at 24 per second, from 0.
     Workbench workbench;
@@ -1549,6 +1767,9 @@ int main(int argc, char** argv) {
         inspects(argv[1]);
         summarizes_values();
         explains_composition();
+        shows_kinds_of_prims();
+        slices();
+        lists_values();
         passes_time(argv[1]);
         steps_through_frames(argv[1]);
         limits_playback(argv[1]);

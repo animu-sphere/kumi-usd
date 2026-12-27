@@ -15,11 +15,11 @@ The tests `workbench` and `ui` need no window or GPU. The native tests operate t
 | Stage | Load and unload payloads; open with payloads unloaded; population mask | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Stage | Save overrides; save flattened | Unscheduled | |
 | Prim tree | Browse, expand and collapse, select, search | M1 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
-| Prim tree | Show or hide inactive, prototype, undefined and abstract prims | M2 | |
+| Prim tree | Show or hide inactive, prototype, undefined and abstract prims | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Prim tree | Activate and deactivate; visibility overrides in the session | Unscheduled | |
 | Properties | List attributes and relationships with values at the current time | M1 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Properties | Metadata, layer stack and composition of the selection | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
-| Properties | Large array and spline values | M2 | |
+| Properties | Large array and spline values | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp) |
 | Variants | See and switch variant selections | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Viewport | Free camera; frame the selection; reset view | M1 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Viewport | View through a scene camera | M2 | |
