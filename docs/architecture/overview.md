@@ -46,7 +46,7 @@ UI (Kumihimo panels, view models) → Workbench → USD / viewport
 
 - `usd` and `workbench` build and run without Kumihimo, a window or a GPU, so most behavior can be tested headlessly.
 - Backend-specific presentation code (Vulkan handles, barriers, renderer bridges) stays in `hosts/` and `adapters/`.
-- Panels are written as `.kumihimo` views where the view language allows it, now the [toolbar, viewport and status bar](../../apps/kumi-usd/views/). The build checks them. The prim tree is C++ [until views can hold it](../requirements/kumihimo-desktop.md).
+- The window and its panels are written as [`.kumihimo` views](../../apps/kumi-usd/views/), which the build checks. C++ supplies their data and commands.
 - `apps/kumi-usd` is the composition root. CMake selects the implementations it links.
 - Ordinary OpenUSD plugins are discovered at run time and do not get their own build options.
 

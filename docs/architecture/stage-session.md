@@ -46,7 +46,7 @@ Not implemented: the camera, which is still fixed when the window opens; instanc
 | --- | --- |
 | Projects the prims to rows, without USD objects | [`read_prim_rows`](../../libs/workbench/prim_rows.hpp) |
 | Holds the expanded prims and the search, and keeps the rows until something changes them | [`Workbench`](../../libs/workbench/workbench.hpp) |
-| Shows the rows in a Kumihimo tree, and turns input into commands | [`PrimPanel`](../../libs/ui/prim_panel.hpp) |
+| Shows the rows in a Kumihimo tree, and turns input into commands | [`PrimPanel`](../../libs/ui/prim_panel.hpp), laid out by [`prims.kumihimo`](../../apps/kumi-usd/views/prims.kumihimo) |
 
 - **Browsing reads only the children of expanded prims,** and whether each of those has children. Any change on the stage reads the rows again.
 - **It shows what usdview shows by default:** also inactive prims and those in instances, but no undefined or abstract prims and no prototypes. Unlike usdview, it has no row for the pseudo-root.

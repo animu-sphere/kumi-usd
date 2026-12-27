@@ -1,0 +1,62 @@
+view Window {
+    // The prim tree with its search box.
+    input prims: element
+    // The size of the rendered image, in pixels.
+    input caption: string
+    // The presentation path, CPU times and GPU times.
+    input path: string
+    input cpu: string
+    input gpu: string
+    // Follows the workbench. The application turns a change by the user into a command.
+    binding playing: bool
+    binding prims_width: float
+    // Text takes this color unless a panel gives it another.
+    Column {
+        id: workbench
+        background: #1F1F1F
+        color: #D9DEE6
+        Row {
+            id: toolbar
+            padding: 8
+            gap: 16
+            Text { id: title  text: "KumiUSD" }
+            Checkbox {
+                id: animate
+                label: "Animate"
+                checked: bind(playing)
+                padding: 4 8
+            }
+        }
+        HorizontalSplitPane {
+            id: panes
+            label: "Resize prim tree"
+            size: bind(prims_width)
+            min_first: 160
+            min_second: 160
+            height: 0
+            grow: 1
+            HostElement { element: prims }
+            ExternalTextureView {
+                id: viewport
+                label: "Viewport"
+                texture: "viewport"
+                Text {
+                    id: caption
+                    text: caption
+                    margin: 8
+                    color: #FFFFFF
+                    stack_horizontal: start
+                    stack_vertical: start
+                }
+            }
+        }
+        Column {
+            id: status
+            padding: 8
+            gap: 4
+            Text { id: "status-path"  text: path }
+            Text { id: "status-cpu"  text: cpu }
+            Text { id: "status-gpu"  text: gpu }
+        }
+    }
+}

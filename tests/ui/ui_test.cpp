@@ -8,7 +8,9 @@
 #include <pxr/usd/sdf/primSpec.h>
 #include <pxr/usd/usd/prim.h>
 #pragma warning(pop)
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <source_location>
 #include <stdexcept>
 
@@ -22,11 +24,20 @@ void check(bool condition, std::source_location where = std::source_location::cu
     if (!condition) throw std::runtime_error("Check failed at line " + std::to_string(where.line()));
 }
 
+std::string view_path;
+
+authoring::LoadedView load_view() {
+    std::ifstream file(view_path, std::ios::binary);
+    const std::string source{std::istreambuf_iterator<char>(file), {}};
+    return ui::take(authoring::Runtime::load_view(source, "prims.kumihimo"));
+}
+
 struct Host {
     Host() {
         ui::take(default_fonts::register_default_fonts(fonts));
-        runtime.emplace(authoring::RuntimeOptions{.viewport = {300, 400}, .text = &fonts});
-        panel.emplace(*runtime, [this](workbench::Command command) { requested.push_back(std::move(command)); });
+        runtime.emplace(authoring::RuntimeOptions{.viewport = {300, 400}, .text = &fonts, .composes_from_state = true});
+        panel.emplace(*runtime, load_view(),
+                      [this](workbench::Command command) { requested.push_back(std::move(command)); });
         ui::take(runtime->mount([this] { return panel->compose(); }));
     }
 
@@ -47,9 +58,9 @@ struct Host {
     }
     template<class Event> void send(Event event) {
         const InputEvent input{std::chrono::microseconds(++time), std::move(event)};
-        if (!panel->take_input(input))
-            for (const auto& execution : ui::dispatch(*runtime, input).executions)
-                check(execution.outcome.status == CommandOutcomeStatus::success);
+        panel->observe(input);
+        for (const auto& execution : ui::dispatch(*runtime, input).executions)
+            check(execution.outcome.status == CommandOutcomeStatus::success);
         settle();
     }
     void key(Key key, Modifiers modifiers = {}) { send(KeyDown{key, modifiers}); }
@@ -101,6 +112,7 @@ void browses(const std::string& fixture) {
     host.click("prims-toggle-/World");
     check(host.rows() == "Camera\nWorld\nGround\nHidden\nObject\nMaterials\n");
     check(host.workbench.selection().empty() && host.executed == std::vector<std::string>{"prims.expand"});
+    check(host.runtime->focused() == "prims-item-/World"); // The arrow keys go on from there.
 
     host.click("prims-item-/World/Object");
     check(host.workbench.selection() == SdfPathVector{SdfPath("/World/Object")});
@@ -150,7 +162,9 @@ void searches(const std::string& fixture) {
     check(host.rows() == "World\nMaterials\n>Orange\n");
 
     // Clearing the search shows the selected prim where it belongs.
+    host.executed.clear();
     host.click("prim-search-clear");
+    check(host.executed == std::vector<std::string>{"prims.search"});
     check(host.workbench.prim_rows()->search.empty() && !host.runtime->semantic("prim-summary"));
     check(host.rows() == "Camera\nWorld\nGround\nHidden\nObject\nMaterials\nGreen\n>Orange\n");
     check(host.runtime->focused() == "prim-search");
@@ -226,7 +240,8 @@ void survives_deep_stages() {
 
 int main(int argc, char** argv) {
     try {
-        if (argc != 2) throw std::runtime_error("Usage: ui_test <tests/fixtures/flat_shapes.usda>");
+        if (argc != 3) throw std::runtime_error("Usage: ui_test <tests/fixtures/flat_shapes.usda> <prims.kumihimo>");
+        view_path = argv[2];
         browses(argv[1]);
         searches(argv[1]);
         follows_the_stage(argv[1]);

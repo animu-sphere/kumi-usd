@@ -1,0 +1,48 @@
+// The prim tree with its search box. libs/ui supplies the names.
+view Prims {
+    input rows: data
+    // The keys of the selected rows, which are prim paths.
+    input selection: list<string>
+    // Of a search; empty without one.
+    input summary: string
+    binding search: text_edit
+    command prims.select
+    command prims.toggle
+    command prims.scroll
+    Column {
+        id: "prim-panel"
+        padding: 8
+        gap: 8
+        SearchBox {
+            id: "prim-search"
+            label: "Search prims"
+            value: bind(search)
+            placeholder: "Search prims by name"
+        }
+        if summary != "" {
+            Text { id: "prim-summary"  text: summary }
+        }
+        Row {
+            id: "prims-area"
+            height: 0
+            grow: 1
+            TreeView {
+                id: prims
+                label: "Prims"
+                rows: rows
+                selection: selection
+                on select: prims.select
+                on toggle: prims.toggle
+                virtual_rows: true
+                width: 0
+                grow: 1
+            }
+            VerticalScrollbar {
+                id: "prims-scrollbar"
+                label: "Scroll prims"
+                target: prims
+                on activate: prims.scroll
+            }
+        }
+    }
+}

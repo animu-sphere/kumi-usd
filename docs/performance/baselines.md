@@ -41,7 +41,7 @@ With vsync, all six had a p50 of 16.67 ms on the flat scene at 1280×720, over 5
 | | |
 | --- | --- |
 | KumiUSD | The commit that adds this entry; Release, MSVC 19.40 (v143) |
-| Others | OpenUSD 26.08, Hydra Merlin 0.18.4 (`c8d5a6d731669fad4d491f8c65b5ee30809999ef`) and Kumihimo 0.11.0 at the [pinned revision](../reference/dependencies.md#reference-revisions); usdview from the same OpenUSD SDK, with PySide6 6.8.3 |
+| Others | OpenUSD 26.08, Hydra Merlin 0.18.4 (`c8d5a6d731669fad4d491f8c65b5ee30809999ef`) and Kumihimo 0.11.0 (`add3ffe8f46b06a983b1451595a55ebba5d9d81b`); usdview from the same OpenUSD SDK, with PySide6 6.8.3 |
 | Machine | Ryzen 9 7950X, NVIDIA RTX A5000 with driver 597.16, Windows 11 Pro 10.0.26300, 3840×2160 at 60 Hz and 100% scale |
 | Power | Balanced plan; clocks not fixed. The GPU was mostly at 1695 MHz without vsync, and lower with it |
 | Validation layers | Off |

@@ -92,22 +92,9 @@ std::string read_file(const std::filesystem::path& path) {
     return text;
 }
 
-// The parts of the window written in .kumihimo files. The prim tree is C++ until views have trees and search boxes,
-// https://github.com/animu-sphere/kumihimo/issues/636, and so are the panes around it until a view can place
-// an element made in C++, https://github.com/animu-sphere/kumihimo/issues/637.
-struct Views {
-    std::filesystem::path directory = executable_directory() / "views";
-    authoring::LoadedView toolbar = view("toolbar.kumihimo"), viewport = view("viewport.kumihimo"),
-                          status = view("status.kumihimo");
-    authoring::LoadedStyles styles =
-        take(authoring::LoadedStyles::parse(read_file(directory / "window.style.kumihimo"), "window.style.kumihimo"));
-    kumihimo::StyleSheet sheet = take(styles.sheet());
-
-private:
-    authoring::LoadedView view(const char* file) const {
-        return take(authoring::Runtime::load_view(read_file(directory / file), file));
-    }
-};
+authoring::LoadedView load_view(const char* file) {
+    return take(authoring::Runtime::load_view(read_file(executable_directory() / "views" / file), file));
+}
 
 class Application {
 public:
@@ -119,8 +106,10 @@ public:
           viewport(hgi, device, workbench.stage(), options.camera, options.renderer),
           presenter(device, window.handle(), executable_directory() / "shaders", fonts, options.vsync) {
         kumihimo::set_font_roles(theme, take(kumihimo::default_fonts::register_default_fonts(fonts)));
-        runtime.emplace(authoring::RuntimeOptions{
-            .viewport = {1280, 720}, .text = &fonts, .sheet = &views.sheet, .theme = &theme}); // Resized by frame().
+        runtime.emplace(authoring::RuntimeOptions{.viewport = {1280, 720}, // Resized by frame().
+                                                  .text = &fonts,
+                                                  .theme = &theme,
+                                                  .composes_from_state = true});
         playing = runtime->state("playing", workbench.playing());
         (void)runtime->on_accept(*playing, [this](bool value) {
             if (value != workbench.playing()) requested.push_back(workbench::SetPlaying{value});
@@ -129,33 +118,24 @@ public:
         status.emplace(Status{runtime->state("status-path", std::string("Path: not measured yet")),
                               runtime->state("status-cpu", std::string("CPU ms: not measured yet")),
                               runtime->state("status-gpu", std::string("GPU ms: not measured yet"))});
-        prims.emplace(*runtime, [this](workbench::Command command) { requested.push_back(std::move(command)); });
-        const auto prims_width = runtime->state("prims_width", 280.f);
-        views.toolbar.bind("playing", *playing);
-        views.viewport.value("caption", *caption);
-        views.status.value("path", (*status)[0]).value("cpu", (*status)[1]).value("gpu", (*status)[2]);
-        take(runtime->mount([this, prims_width, look = take(views.styles.style_class("Window"))] {
-            return authoring::Column(
-                {take(views.toolbar.compose()),
-                 authoring::HorizontalSplitPane(
-                     prims->compose(), take(views.viewport.compose()), authoring::bind(prims_width),
-                     {.node = {.id = "panes", .style = {.height = kumihimo::Dimension::points(0), .grow = 1.f}},
-                      .limits = {.minimum_first = 160, .minimum_second = 160},
-                      .label = "Resize prim tree"}),
-                 take(views.status.compose())},
-                {.id = "workbench", .classes = {look}});
-        }));
+        prims.emplace(*runtime, load_view("prims.kumihimo"),
+                      [this](workbench::Command command) { requested.push_back(std::move(command)); });
+        auto view = load_view("window.kumihimo");
+        view.bind("playing", *playing).bind("prims_width", runtime->state("prims_width", 280.f));
+        view.value("caption", *caption);
+        view.value("path", (*status)[0]).value("cpu", (*status)[1]).value("gpu", (*status)[2]);
+        view.element("prims", [this] { return prims->compose(); });
+        take(runtime->mount(view));
         prims->show(workbench);
         window.redraw = [this] { frame(); };
     }
 
     void dispatch_input() {
         for (const auto& event : window.take_input()) {
-            if (!prims->take_input(event)) {
-                const auto update = ui::dispatch(*runtime, event);
-                changed |= update.replaced;
-                for (const auto& problem : update.diagnostics) std::cerr << problem.message << '\n';
-            }
+            prims->observe(event);
+            const auto update = ui::dispatch(*runtime, event);
+            changed |= update.replaced;
+            for (const auto& problem : update.diagnostics) std::cerr << problem.message << '\n';
             execute_requested(); // Before the next event, which may depend on the new state.
         }
     }
@@ -255,7 +235,6 @@ public:
     Viewport viewport;
     win32::Presenter presenter;
     kumihimo::Theme theme = kumihimo::dark_theme();
-    Views views;
     std::optional<authoring::Runtime> runtime;
     std::optional<kumihimo::Signal<bool>> playing; // Shows the workbench's.
     std::optional<ui::PrimPanel> prims;
