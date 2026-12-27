@@ -5,6 +5,8 @@
 #include <pxr/base/tf/weakBase.h>
 #include <pxr/usd/usd/notice.h>
 #include <pxr/usd/usd/stage.h>
+#include <pxr/usd/usd/stageLoadRules.h>
+#include <pxr/usd/usd/stagePopulationMask.h>
 #pragma warning(pop)
 #include <memory>
 #include <optional>
@@ -28,22 +30,38 @@ struct StageChanges {
     pxr::SdfPathVector assets;   // Below these, asset paths may resolve to other files.
 };
 
+// The part of a scene that a stage holds.
+struct WorkingSet {
+    pxr::UsdStageLoadRules payloads = pxr::UsdStageLoadRules::LoadAll();
+    // Prims to include, with their ancestors and descendants.
+    pxr::UsdStagePopulationMask mask = pxr::UsdStagePopulationMask::All();
+};
+
 // Owns a stage and notes what changed on it. Edits must come from the thread that uses this object.
 class OpenedStage : public pxr::TfWeakBase {
 public:
-    // Opens a root layer with all payloads. Null when that fails. Appends OpenUSD's errors, and as warnings what is
-    // wrong with a stage that opens anyway, such as a missing reference.
+    // Opens a root layer. Null when that fails. Appends OpenUSD's errors, and as warnings what is wrong with a stage
+    // that opens anyway, such as a missing reference.
     // The stage is as on disk: layers that are still loaded, for example by another stage, are read again if their
     // files changed, which OpenUSD tells by modification times, on Windows in whole seconds. That discards unsaved edits to them, and changes the other stage too. If the root layer cannot be
     // read, no layer changes.
-    static std::unique_ptr<OpenedStage> open(const std::string& path, std::vector<Diagnostic>&);
+    static std::unique_ptr<OpenedStage> open(const std::string& path, std::vector<Diagnostic>&, const WorkingSet& = {});
 
     explicit OpenedStage(pxr::UsdStageRefPtr);
     ~OpenedStage();
     OpenedStage(const OpenedStage&) = delete;
     OpenedStage& operator=(const OpenedStage&) = delete;
 
+    // Reads all layers again whose files changed or that have unsaved edits, and looks again for those that were
+    // missing. Edits to layers without a file, such as the session layer, stay. A layer that cannot be read keeps its
+    // content. Appends that, and all else that is wrong with the stage, as warnings.
+    void reload(std::vector<Diagnostic>&);
+    // Loads the payloads of prims and of all below them, or unloads them. The prims must be active, and none may be in a
+    // prototype. Appends as warnings what is wrong with the stage only since then.
+    void set_loaded(const pxr::SdfPathSet&, bool loaded, std::vector<Diagnostic>&);
+
     const pxr::UsdStageRefPtr& stage() const { return stage_; }
+    WorkingSet working_set() const { return {stage_->GetLoadRules(), stage_->GetPopulationMask()}; }
     // What changed in content or composition since the last call, or nothing.
     std::optional<StageChanges> take_changes() { return std::exchange(changes_, std::nullopt); }
 

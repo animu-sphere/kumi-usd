@@ -28,12 +28,31 @@ struct OpenStage {
     // The camera prim to view the stage through at first and after a reset. Empty for a free camera that frames the
     // whole stage.
     pxr::SdfPath camera = {};
+    bool payloads = true; // Whether to load them.
+    // The only prims to include, with their ancestors and descendants. Empty for all. For as long as the stage is open.
+    pxr::SdfPathVector mask = {};
 };
 // Opens the current stage anew, as it is on disk now. Drops edits that were not saved, also those in the session layer.
-// Keeps the selection, prim tree, time, playback, its range and the camera, except for prims that no longer exist.
+// Keeps the selection, prim tree, time, playback, its range and the camera, except for prims that no longer exist, and
+// also which payloads are loaded and which prims are included.
 struct ReopenStage {
     static constexpr std::string_view id = "stage.reopen";
     static constexpr Kind kind = Kind::external_access;
+};
+// Reads the layers of the current stage again, as they are on disk now. Drops edits to them that were not saved, but
+// keeps those in the session layer. Otherwise, the session stays as after reopening.
+struct ReloadLayers {
+    static constexpr std::string_view id = "stage.reload";
+    static constexpr Kind kind = Kind::external_access;
+};
+// Loads the payloads of prims and of all below them, or unloads them. Leaves out prims that are not loadable, and is
+// refused if none is. As in usdview, those are loadable that are active and have a payload or are a model group. The
+// pseudo-root counts as such a group.
+struct LoadPrims {
+    static constexpr std::string_view id = "prims.load";
+    static constexpr Kind kind = Kind::external_access; // Payloads are files.
+    pxr::SdfPathVector paths;
+    bool loaded = true;
 };
 // Replaces the selection. An empty list clears it. Expands the ancestors of the selected prims in the prim tree.
 struct SelectPrims {
@@ -109,9 +128,9 @@ struct ResetCamera {
     static constexpr std::string_view id = "camera.reset";
     static constexpr Kind kind = Kind::view_state;
 };
-using Command =
-    std::variant<OpenStage, ReopenStage, SelectPrims, ExpandPrim, SearchPrims, SetTime, SetPlaying, StepTime,
-                 SetPlaybackRange, OrbitCamera, PanCamera, ZoomCamera, FrameSelection, ResetCamera>;
+using Command = std::variant<OpenStage, ReopenStage, ReloadLayers, LoadPrims, SelectPrims, ExpandPrim, SearchPrims,
+                             SetTime, SetPlaying, StepTime, SetPlaybackRange, OrbitCamera, PanCamera, ZoomCamera,
+                             FrameSelection, ResetCamera>;
 
 std::string_view id(const Command&);
 Kind kind(const Command&);
@@ -157,6 +176,8 @@ public:
     // Null before the first stage is opened. For reading and rendering; people's changes go through commands.
     pxr::UsdStageRefPtr stage() const { return session_.opened ? session_.opened->stage() : nullptr; }
     const pxr::SdfPathVector& selection() const { return session_.selection; } // Without duplicates.
+    // Whether LoadPrims would accept the selected prims.
+    bool selection_loadable() const;
     // The rows of the prim tree. A new object only when they changed. Changes that are not settled yet are left out.
     std::shared_ptr<const PrimRows> prim_rows() const;
     // The properties of the selected prim, without rows unless exactly one is selected, as in usdview. Gives a new object
@@ -192,6 +213,8 @@ private:
 
     Result run(const OpenStage&);
     Result run(const ReopenStage&);
+    Result run(const ReloadLayers&);
+    Result run(const LoadPrims&);
     Result run(const SelectPrims&);
     Result run(const ExpandPrim&);
     Result run(const SearchPrims&);

@@ -11,8 +11,8 @@ The tests `workbench` and `ui` need no window or GPU. The native tests operate t
 | Area | usdview workflow | Milestone | Status |
 | --- | --- | --- | --- |
 | Stage | Open from the command line or a file dialog; reopen | M1 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
-| Stage | Reload all layers | M2 | |
-| Stage | Load and unload payloads; open with payloads unloaded; population mask | M2 | |
+| Stage | Reload all layers | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
+| Stage | Load and unload payloads; open with payloads unloaded; population mask | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Stage | Save overrides; save flattened | Unscheduled | |
 | Prim tree | Browse, expand and collapse, select, search | M1 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Prim tree | Show or hide inactive, prototype, undefined and abstract prims | M2 | |

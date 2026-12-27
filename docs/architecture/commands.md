@@ -55,8 +55,10 @@ The rules for agents are in [automation](automation.md#permissions).
 
 | ID | Does | Kind |
 | --- | --- | --- |
-| `stage.open` | Opens a stage as it is on disk in place of the current one, viewed through one of its cameras or a free camera | External access |
+| `stage.open` | Opens a stage as it is on disk in place of the current one, viewed through one of its cameras or a free camera, and if asked [only in part](stage-session.md#implemented-loading) | External access |
 | `stage.reopen` | Opens the current stage anew [from disk](stage-session.md#implemented-opening-and-reopening), and keeps the session's state | External access |
+| `stage.reload` | Reads the layers of the current stage again [from disk](stage-session.md#implemented-loading), and keeps its session layer | External access |
+| `prims.load` | Loads the payloads of prims and of all below them, or unloads them | External access |
 | `selection.set` | Replaces the selected prims, and expands their ancestors in the prim tree | View state |
 | `prims.expand` | Shows or hides the children of a prim in the prim tree | View state |
 | `prims.search` | Limits the prim tree to prims whose name contains a text | View state |
@@ -84,7 +86,9 @@ The window is laid out as usdview's, which has no toolbar: a menu bar for the wi
 | --- | --- | --- |
 | File > Open | Ctrl+O | `stage.open`, after the file dialog |
 | File > Reopen Stage | Ctrl+Shift+R | `stage.reopen` |
+| File > Reload All Layers | Ctrl+R | `stage.reload` |
 | File > Quit | Ctrl+Q | None; closes the window |
+| Edit > Load, Edit > Unload | | `prims.load`, for the selected prims |
 | Camera > Frame Selected | F | `camera.frame` |
 | Camera > Reset View | | `camera.reset` |
 | Play, or Stop while the stage plays | Space | `playback.set` |

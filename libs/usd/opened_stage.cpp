@@ -21,25 +21,17 @@ bool read_again(const SdfLayerHandle& layer) {
     return layer->IsAnonymous() || SdfLayer::ReloadLayers({layer}); // Without a file, it would lose its content.
 }
 
-} // namespace
+// Moves OpenUSD's errors to the diagnostics, each once.
+void take_errors(TfErrorMark& errors, Diagnostic::Severity severity, std::vector<Diagnostic>& diagnostics) {
+    for (const auto& error : errors)
+        if (std::ranges::find(diagnostics, error.GetCommentary(), &Diagnostic::message) == diagnostics.end())
+            diagnostics.push_back({severity, error.GetCommentary()});
+    errors.Clear(); // The caller has them now.
+}
 
-std::unique_ptr<OpenedStage> OpenedStage::open(const std::string& path, std::vector<Diagnostic>& diagnostics) {
-    TfErrorMark errors;
-    const auto take_errors = [&](Diagnostic::Severity severity) {
-        for (const auto& error : errors) diagnostics.push_back({severity, error.GetCommentary()});
-        errors.Clear(); // The caller has them now.
-    };
-    // OpenUSD would open a layer that is still loaded even if its file is gone or broken, so read that one first.
-    if (const auto loaded = SdfLayer::Find(path); loaded && !read_again(loaded)) {
-        take_errors(Diagnostic::Severity::error);
-        diagnostics.push_back({Diagnostic::Severity::error, "Cannot read the layer " + path + " again"});
-        return nullptr;
-    }
-    auto stage = UsdStage::Open(path);
-    take_errors(Diagnostic::Severity::error);
-    if (!stage) return nullptr;
-
-    // Then the other layers. A layer that changed can bring in more that were loaded before.
+// Reads the layers of a stage again whose files changed, and appends all that is wrong with the stage.
+void update(const UsdStageRefPtr& stage, TfErrorMark& errors, std::vector<Diagnostic>& diagnostics) {
+    // A layer that changed can bring in more that were loaded before.
     std::set<SdfLayerHandle> read;
     for (bool more = true; more;) {
         more = false;
@@ -53,9 +45,29 @@ std::unique_ptr<OpenedStage> OpenedStage::open(const std::string& path, std::vec
                      "Cannot read the layer " + layer->GetIdentifier() + " again, so its former content is used"});
         }
     }
-    take_errors(Diagnostic::Severity::warning);
+    take_errors(errors, Diagnostic::Severity::warning, diagnostics);
     for (const auto& error : stage->GetCompositionErrors())
         diagnostics.push_back({Diagnostic::Severity::warning, error->ToString()});
+}
+
+} // namespace
+
+std::unique_ptr<OpenedStage> OpenedStage::open(const std::string& path, std::vector<Diagnostic>& diagnostics,
+                                               const WorkingSet& working_set) {
+    TfErrorMark errors;
+    // OpenUSD would open a layer that is still loaded even if its file is gone or broken, so read that one first.
+    if (const auto loaded = SdfLayer::Find(path); loaded && !read_again(loaded)) {
+        take_errors(errors, Diagnostic::Severity::error, diagnostics);
+        diagnostics.push_back({Diagnostic::Severity::error, "Cannot read the layer " + path + " again"});
+        return nullptr;
+    }
+    const bool all = working_set.payloads == UsdStageLoadRules::LoadAll();
+    auto stage = UsdStage::OpenMasked(path, working_set.mask, all ? UsdStage::LoadAll : UsdStage::LoadNone);
+    take_errors(errors, Diagnostic::Severity::error, diagnostics);
+    if (!stage) return nullptr;
+    if (!all) stage->SetLoadRules(working_set.payloads);
+
+    update(stage, errors, diagnostics);
     return std::make_unique<OpenedStage>(std::move(stage));
 }
 
@@ -64,6 +76,27 @@ OpenedStage::OpenedStage(UsdStageRefPtr stage)
       notice_(TfNotice::Register(TfCreateWeakPtr(this), &OpenedStage::on_changed, UsdStageWeakPtr(stage_))) {}
 
 OpenedStage::~OpenedStage() { TfNotice::Revoke(notice_); }
+
+void OpenedStage::reload(std::vector<Diagnostic>& diagnostics) {
+    TfErrorMark errors;
+    stage_->Reload(); // Also finds what was missing, and reads value clips.
+    // Tells which layers it could not read, and reads those that only now came in.
+    update(stage_, errors, diagnostics);
+}
+
+void OpenedStage::set_loaded(const SdfPathSet& paths, bool loaded, std::vector<Diagnostic>& diagnostics) {
+    const auto problems = [this] {
+        std::set<std::string> result;
+        for (const auto& error : stage_->GetCompositionErrors()) result.insert(error->ToString());
+        return result;
+    };
+    const auto before = problems();
+    TfErrorMark errors;
+    stage_->LoadAndUnload(loaded ? paths : SdfPathSet(), loaded ? SdfPathSet() : paths);
+    take_errors(errors, Diagnostic::Severity::warning, diagnostics);
+    for (const auto& problem : problems())
+        if (!before.contains(problem)) diagnostics.push_back({Diagnostic::Severity::warning, problem});
+}
 
 void OpenedStage::on_changed(const UsdNotice::ObjectsChanged& notice) {
     if (!changes_) changes_.emplace();

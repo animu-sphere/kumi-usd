@@ -33,12 +33,12 @@ Window layout, theme and other preferences belong to the workspace, not the sess
 - **One session at a time.** Opening a stage replaces the session. Revisions keep increasing across sessions, so a revision alone tells which stage it belongs to.
 - **Changes are settled** once in each frame, and before each command. A batch gives one revision. A selected prim that no longer exists is dropped with a diagnostic.
 - **A failed open keeps the session.** Composition errors, such as a missing reference, do not fail an open; they are returned as warnings.
-- **Everything runs on the main thread**, including opening, which therefore blocks the window. Payloads are always loaded.
+- **Everything runs on the main thread**, including opening and loading, which therefore block the window.
 - Playback repeats the stage's own time range, or [one that a command set](#implemented-timeline). Its time moves with the clock, not by commands.
 
 The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers this without a window, GPU or Kumihimo. The native tests also check that a change on the stage reaches the screen.
 
-Not implemented: instances and properties in the selection; load rules, population masks, progress and cancellation; and projections other than the prim tree and the properties.
+Not implemented: instances and properties in the selection; progress and cancellation; and projections other than the prim tree and the properties.
 
 ## Implemented: opening and reopening
 
@@ -50,13 +50,32 @@ Not implemented: instances and properties in the selection; load rules, populati
 | Gives the new stage to a new instance of the renderer, before the next frame | [`Viewport::open`](../../apps/kumi-usd/viewport.hpp) |
 
 - **Opening always gives what is on disk.** OpenUSD shares layers that are still loaded, also between stages, so those whose files changed are read again. Edits that were not saved are dropped.
-- **Reopening keeps the session's state:** the selection, the prim tree, the time, playback with its range, and the camera, except for prims that no longer exist. usdview clears the selection and resets the view. Opening a stage, even the same one, starts anew and stopped; only the command line starts playback.
+- **Reopening keeps the session's state:** the selection, the prim tree, the time, playback with its range, the camera, and [what is loaded](#implemented-loading), except for prims that no longer exist. usdview clears the selection and resets the view. Opening a stage, even the same one, starts anew and stopped; only the command line starts playback.
 - **A root layer that is gone or broken fails the command,** and the current stage keeps its content. OpenUSD alone would open the content that is still loaded. For any other layer that cannot be read again, the former content is used, with a warning.
 - **A change can be missed on Windows** if a file was read and then saved again within the same second, because OpenUSD 26.08 [compares modification times in whole seconds](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/base/arch/fileSystem.cpp) there. Saving the file once more helps.
 - **Both stages are in memory** while the new one opens, so that a failure can keep the current one. usdview closes the current one first.
 - The dialog lists the file types that OpenUSD and its plugins read, and starts beside the current stage. The window's title names the stage. What went wrong is shown above the status bar until the next command, and printed to the console in full.
 
 The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the commands with files that change, disappear and break. The native tests use the menu and its shortcuts, and compare the pixels, with the dialog replaced by a given path.
+
+## Implemented: loading
+
+| Part | Code |
+| --- | --- |
+| Opens part of a stage, reads its layers again, and loads and unloads payloads | [`OpenedStage`](../../libs/usd/opened_stage.hpp) |
+| Holds the commands, and which prims they accept | [`Workbench`](../../libs/workbench/workbench.hpp) |
+| Marks prims whose payload is not loaded | [`PrimPanel`](../../libs/ui/prim_panel.hpp) |
+
+- **A stage can open in part:** without its payloads, or with only the prims of a population mask, their ancestors and their descendants. As in usdview, only the command line offers this, with `--unloaded` and `--mask`. Stages opened later from the File menu follow `--unloaded` but not `--mask`, because its paths belong to one stage; in usdview they follow both. A prim in the mask that does not exist gives a warning.
+- **Loading includes all payloads below the prim.** As in usdview, a prim can be loaded or unloaded if it is active and has a payload or is a model group. Of several prims, those that cannot are left out, and the menu's items are disabled if none can.
+- **An unloaded prim says so in the prim tree,** which usdview does not show there. Unloading drops the selected prims in the payload, with a diagnostic.
+- **Reopening keeps what is loaded,** and the mask. usdview returns to what the command line asked for.
+- **Reloading keeps the stage** and the edits in its session layer, and otherwise the same state as reopening. Edits to other layers that were not saved are dropped. It also finds files that were missing before. usdview resets the timeline to the stage's; KumiUSD keeps the time and a playback range that a person set.
+- **A layer that cannot be read again keeps its content,** with a warning. Unlike when reopening, this also holds for the root layer.
+- **What is wrong is told once it matters:** loading reports only the problems that were not there before, such as a payload whose file is missing.
+- **Loading costs as much as other changes of prims:** the bounds of the whole stage [are measured again](#implemented-following-stage-changes), on top of OpenUSD's own work. The time was not measured.
+
+The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../../tests/ui/ui_test.cpp) cover this without a window or GPU. The native tests unload, load and reload through the menus and the keyboard, and compare the pixels.
 
 ## Implemented: prim tree
 
@@ -145,7 +164,7 @@ USD reports changes through notices. The session collects them, settles them at 
 - **When in doubt, it is read again.** For what draws, only material bindings and display colors are known not to matter to the bounds, because plugins can compute an extent from any other property.
 - **Cost:** a change that affects nothing shown no longer depends on the size of the stage. One that changes prims [still does](../performance/baselines.md#2026-12-27-changes-on-the-stage), because the bounds of the whole stage are measured again.
 
-The test [`workbench`](../../tests/workbench/workbench_test.cpp) makes 1,500 rounds of random edits to a stage with instances, variants and materials, and compares what the session kept with reading everything anew.
+The test [`workbench`](../../tests/workbench/workbench_test.cpp) makes 1,500 rounds of random edits to a stage with instances, variants, payloads and materials, and compares what the session kept with reading everything anew.
 
 After a change, selection and expanded rows are kept by path where the prim still exists. A selection that no longer resolves is cleared and reported, not silently moved to another prim.
 

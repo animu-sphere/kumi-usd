@@ -28,10 +28,10 @@ cmake --build --preset windows-release --target run
 The `run` target opens a test fixture. To open another stage, configure with `-DKUMIUSD_RUN_STAGE=<path>`, or start the program yourself:
 
 ```text
-kumi-usd [--camera <prim path>] [--renderer <plugin ID>] <stage>
+kumi-usd [--camera <prim path>] [--unloaded] [--mask <prim path>[,<prim path>...]] [--renderer <plugin ID>] <stage>
 ```
 
-Without `--camera`, a free camera frames the whole stage. The File menu opens another stage, and reopens the current one from disk ([menus and shortcuts](../architecture/commands.md#menus-and-shortcuts)). Space plays and stops, and Left and Right [step through the frames](../architecture/stage-session.md#implemented-timeline). Move the camera with [Alt and the mouse](../architecture/stage-session.md#implemented-camera). The default renderer is Storm, `HdStormRendererPlugin`. The `run` target sets up the environment. To start `kumi-usd.exe` another way, first add the SDK's `bin` and `lib` directories and the Python directory to `PATH`, and set `HGI_ENABLE_VULKAN=1` ([why](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window)).
+Without `--camera`, a free camera frames the whole stage. `--unloaded` leaves out payloads, and `--mask` all prims but these, their ancestors and their descendants ([loading](../architecture/stage-session.md#implemented-loading)). The File menu opens another stage, and reopens or reloads the current one from disk; the Edit menu loads and unloads the payloads of the selected prims ([menus and shortcuts](../architecture/commands.md#menus-and-shortcuts)). Space plays and stops, and Left and Right [step through the frames](../architecture/stage-session.md#implemented-timeline). Move the camera with [Alt and the mouse](../architecture/stage-session.md#implemented-camera). The default renderer is Storm, `HdStormRendererPlugin`. The `run` target sets up the environment. Git Bash rewrites arguments that start with `/`, such as prim paths, unless `MSYS_NO_PATHCONV=1` is set. To start `kumi-usd.exe` another way, first add the SDK's `bin` and `lib` directories and the Python directory to `PATH`, and set `HGI_ENABLE_VULKAN=1` ([why](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window)).
 
 To build against a local Kumihimo checkout, configure with `-DFETCHCONTENT_SOURCE_DIR_KUMIHIMO=<path>`.
 

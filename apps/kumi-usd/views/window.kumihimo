@@ -15,6 +15,9 @@ view Window {
     input message: string
     command stage.open
     command stage.reopen
+    command stage.reload
+    command prims.load
+    command prims.unload
     command camera.frame
     command camera.reset
     command app.quit
@@ -22,6 +25,7 @@ view Window {
     input open_menu: string
     input open_view_menu: string
     command menu.file
+    command menu.edit
     command menu.camera
     binding prims_width: float
     binding prims_height: float
@@ -42,8 +46,16 @@ view Window {
                 on activate: menu.file
                 MenuItem { key: open  label: "Open"  shortcut: "Ctrl+O"  on activate: stage.open }
                 MenuItem { key: reopen  label: "Reopen Stage"  shortcut: "Ctrl+Shift+R"  on activate: stage.reopen }
+                MenuItem { key: reload  label: "Reload All Layers"  shortcut: "Ctrl+R"  on activate: stage.reload }
                 MenuSeparator { }
                 MenuItem { key: quit  label: "Quit"  shortcut: "Ctrl+Q"  on activate: app.quit }
+            }
+            MenuBarMenu {
+                key: edit
+                label: "Edit"
+                on activate: menu.edit
+                MenuItem { key: load  label: "Load"  on activate: prims.load }
+                MenuItem { key: unload  label: "Unload"  on activate: prims.unload }
             }
         }
         HorizontalSplitPane {

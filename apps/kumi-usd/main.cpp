@@ -18,6 +18,7 @@
 #include <kumihimo/style/widget_tokens.hpp>
 #include <kumihimo/ui/runtime.hpp>
 #pragma warning(push, 0)
+#include <pxr/base/tf/stringUtils.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/attribute.h>
 #include <pxr/usd/usd/prim.h>
@@ -61,9 +62,9 @@ void require(workbench::Workbench& workbench, workbench::Command command) {
     if (!message.empty()) std::cerr << message << '\n';
 }
 
-workbench::Workbench open_workbench(const std::string& path, const pxr::SdfPath& camera) {
+workbench::Workbench open_workbench(workbench::OpenStage command) {
     workbench::Workbench result;
-    require(result, workbench::OpenStage{path, camera});
+    require(result, std::move(command));
     require(result, workbench::SetPlaying{true});
     return result;
 }
@@ -95,7 +96,9 @@ std::string summarize(const std::vector<usd::Diagnostic>& diagnostics) {
 
 struct Options {
     std::string stage;
-    pxr::SdfPath camera; // Empty for a free camera that frames the stage.
+    pxr::SdfPath camera;     // Empty for a free camera that frames the stage.
+    bool payloads = true;    // Whether to load them, also for stages that the File menu opens.
+    pxr::SdfPathVector mask; // The only prims to include. Empty for all.
     pxr::TfToken renderer = hydra::storm();
     bool smoke = false;
     // A benchmark run writes its raw samples to this file and its last image beside it, as .ppm.
@@ -125,9 +128,10 @@ authoring::LoadedView load_view(const char* file) {
 class Application {
 public:
     explicit Application(const Options& options)
-        : workbench(open_workbench(options.stage, options.camera)), window(L"KumiUSD", 1280, 720),
-          device{hgi.instance(), hgi.physical_device(), hgi.device(), hgi.graphics_queue(),
-                 hgi.graphics_queue_family()},
+        : payloads(options.payloads),
+          workbench(open_workbench({options.stage, options.camera, options.payloads, options.mask})),
+          window(L"KumiUSD", 1280, 720), device{hgi.instance(), hgi.physical_device(), hgi.device(),
+                                                hgi.graphics_queue(), hgi.graphics_queue_family()},
           renderer(options.renderer.GetString()), rendered(workbench.stage()),
           viewport(hgi, device, rendered, options.renderer),
           presenter(device, window.handle(), executable_directory() / "shaders", fonts, options.vsync) {
@@ -153,19 +157,30 @@ public:
         auto view = load_view("window.kumihimo");
         view.bind("prims_width", runtime->state("prims_width", 360.f));
         view.bind("prims_height", runtime->state("prims_height", 300.f));
-        const auto command = [&](const char* id, const char* label, std::function<void(authoring::Change&)> run) {
-            view.command(id, take(runtime->command(authoring::Command(id, label).run(std::move(run)))));
+        const auto command = [&](const char* id, const char* label, std::function<void(authoring::Change&)> run,
+                                 authoring::Value<bool> enabled = true) {
+            view.command(id, take(runtime->command(
+                                 authoring::Command(id, label).enabled(std::move(enabled)).run(std::move(run)))));
         };
         // Those in the menus, whose shortcuts request them too. Each closes the menu it was chosen from.
-        const auto item = [&](const char* id, const char* label, std::function<void()> run) {
-            command(id, label, [this, run = std::move(run)](authoring::Change& change) {
+        const auto item = [&](const char* id, const char* label, std::function<void()> run,
+                              authoring::Value<bool> enabled = true) {
+            const auto close_and_run = [this, run = std::move(run)](authoring::Change& change) {
                 change.set(*open_menu, std::string());
                 change.set(*open_view_menu, std::string());
                 run();
-            });
+            };
+            command(id, label, close_and_run, std::move(enabled));
         };
         item("stage.open", "Open", [this] { choosing = true; });
         item("stage.reopen", "Reopen Stage", [this] { requested.push_back(workbench::ReopenStage{}); });
+        item("stage.reload", "Reload All Layers", [this] { requested.push_back(workbench::ReloadLayers{}); });
+        loadable = runtime->state("loadable", workbench.selection_loadable());
+        const auto load = [this](bool loaded) {
+            requested.push_back(workbench::LoadPrims{workbench.selection(), loaded});
+        };
+        item("prims.load", "Load", [load] { load(true); }, *loadable);
+        item("prims.unload", "Unload", [load] { load(false); }, *loadable);
         item("app.quit", "Quit", [this] { window.close(); });
         item("camera.frame", "Frame Selected", [this] { requested.push_back(workbench::FrameSelection{}); });
         item("camera.reset", "Reset View", [this] { requested.push_back(workbench::ResetCamera{}); });
@@ -177,6 +192,7 @@ public:
             });
         };
         menu("menu.file", "File menu", "file", open_menu, open_view_menu);
+        menu("menu.edit", "Edit menu", "edit", open_menu, open_view_menu);
         menu("menu.camera", "Camera menu", "camera", open_view_menu, open_menu);
         view.value("open_menu", *open_menu).value("open_view_menu", *open_view_menu);
         view.value("caption", *caption).value("message", *message);
@@ -212,7 +228,8 @@ public:
             frame(); // Without the menu, because nothing else presents while the dialog is open.
             if (const auto path = choose_stage()) {
                 const auto name = path->u8string();
-                requested.push_back(workbench::OpenStage{std::string(name.begin(), name.end())});
+                requested.push_back(
+                    workbench::OpenStage{.path = std::string(name.begin(), name.end()), .payloads = payloads});
                 execute_requested();
             }
         }
@@ -225,6 +242,7 @@ public:
         constexpr kumihimo::Modifiers control{.control = true}, both{.shift = true, .control = true};
         if (key.modifiers == control && key.key == Key::o) return "stage.open";
         if (key.modifiers == control && key.key == Key::q) return "app.quit";
+        if (key.modifiers == control && key.key == Key::r) return "stage.reload";
         if (key.modifiers == both && key.key == Key::r) return "stage.reopen";
         // A focused control takes Space for itself.
         if (key.modifiers == kumihimo::Modifiers{} && key.key == Key::space && !update.claimed)
@@ -256,28 +274,42 @@ public:
     void execute_requested() {
         const bool any = !requested.empty();
         for (auto& command : std::exchange(requested, {})) {
-            const bool opens = workbench::kind(command) == workbench::Kind::external_access;
+            const bool reads_files = workbench::kind(command) == workbench::Kind::external_access;
             auto diagnostics = workbench.execute({std::move(command)}).diagnostics;
             for (auto& diagnostic : workbench.take_diagnostics()) diagnostics.push_back(std::move(diagnostic));
             show_diagnostics(diagnostics);
-            blocked |= opens;
-            if (opens) show_title();
+            blocked |= reads_files;
+            if (reads_files) show_title();
             changed = true;
         }
         changed |= prims->show(workbench);
-        if (any) show_time();
+        if (any) {
+            show_loadable();
+            show_time();
+        }
     }
 
     // Takes in what changed on the stage since the last frame.
     void settle() {
         const auto before = workbench.revision();
         workbench.settle();
-        changed |= workbench.revision() != before;
+        if (workbench.revision() != before) {
+            changed = true;
+            show_loadable();
+        }
         changed |= prims->show(workbench);
         // While time passes, the values follow it at a pace that can be read and leaves the frames their time.
         if (!workbench.animating() || std::chrono::steady_clock::now() - time_shown >= std::chrono::milliseconds(100))
             show_time();
         if (const auto diagnostics = workbench.take_diagnostics(); !diagnostics.empty()) show_diagnostics(diagnostics);
+    }
+
+    // Enables the menu items that load and unload the selected prims, or disables them.
+    void show_loadable() {
+        const bool now = workbench.selection_loadable();
+        if (loadable->read() == now) return;
+        take(runtime->update([&](authoring::Change& change) { change.set(*loadable, now); }));
+        changed = true;
     }
 
     // Shows what depends on the time.
@@ -362,6 +394,7 @@ public:
 
     // Declared in construction order: each object is destroyed before what it borrows.
     hgi_vulkan::Device hgi;
+    bool payloads; // Whether opening a stage loads them.
     workbench::Workbench workbench;
     win32::Window window;
     win32::VulkanDevice device;
@@ -373,7 +406,8 @@ public:
     kumihimo::Theme theme = kumihimo::dark_theme();
     std::optional<authoring::Runtime> runtime;
     using Text = std::optional<kumihimo::Signal<std::string>>;
-    Text open_menu, open_view_menu; // The key of each menu bar's open menu; empty while all are closed.
+    Text open_menu, open_view_menu;                 // The key of each menu bar's open menu; empty while all are closed.
+    std::optional<kumihimo::Signal<bool>> loadable; // Whether a selected prim is.
     std::optional<ui::PrimPanel> prims;
     std::optional<ui::PropertyPanel> properties;
     std::optional<ui::TimelinePanel> timeline;
@@ -913,6 +947,71 @@ void check_opening(Application& app, const Options& options) {
     check_frame(app, {1280, 720});
 }
 
+// The Edit menu loads and unloads the selected prim, and the File menu reads the layers again, in the same renderer.
+void check_loading(Application& app, const Options& options) {
+    const auto directory =
+        std::filesystem::temp_directory_path() / (L"kumi-usd-loading-" + std::to_wstring(GetCurrentProcessId()));
+    std::filesystem::create_directory(directory);
+    // The fixture's scene as a payload, first without its ground and then with it.
+    const auto whole = read_file(path_of(options.stage));
+    auto part = whole;
+    const std::string ground = "def Mesh \"Ground\"";
+    part.replace(part.find(ground), ground.size(), "def Scope \"Ground\"");
+    const auto world = directory / "world.usda", root = directory / "root.usda";
+    const auto write = [](const std::filesystem::path& path, const std::string& text) {
+        std::ofstream(path, std::ios::binary) << text;
+    };
+    write(world, part);
+    write(root, "#usda 1.0\ndef \"Camera\" (references = @./world.usda@</Camera>) {}\n"
+                "def \"World\" (payload = @./world.usda@</World>) {}\n");
+    const auto name = root.u8string();
+    require(app.workbench, workbench::OpenStage{std::string(name.begin(), name.end()), pxr::SdfPath("/Camera")});
+    const auto shows = [&](const Color& color) {
+        app.dispatch_input();
+        app.settle();
+        win32::Capture capture;
+        expect(app.frame(&capture), "a frame presents while loading");
+        return close(viewport_pixel(app, capture, 0.5, 0.9), color);
+    };
+    expect(shows(encode_srgb(1, 0.3, 0.02)), "without its ground, the payload shows what lies behind");
+    expect(!app.loadable->read(), "without a selection, there is nothing to load");
+    click(app, "menus-edit");
+    app.dispatch_input();
+    expect(app.frame(), "the Edit menu presents");
+    click(app, "menus-edit-menu-item-unload");
+    app.dispatch_input();
+    expect(app.workbench.stage()->GetPrimAtPath(pxr::SdfPath("/World")).IsLoaded(), "a disabled item does nothing");
+    press(app, VK_ESCAPE, {});
+    expect(app.open_menu->read().empty(), "Escape closes the Edit menu");
+
+    click(app, "prims-item-/World");
+    app.dispatch_input();
+    app.settle();
+    expect(app.frame() && app.loadable->read(), "a prim with a payload can be unloaded");
+    const auto stage = app.workbench.stage();
+    choose(app, "menus-edit", "unload");
+    expect(shows(fixture_color(0, 0.9, 0)), "an unloaded payload disappears");
+    choose(app, "menus-edit", "load");
+    expect(shows(encode_srgb(1, 0.3, 0.02)), "a loaded payload appears");
+
+    write(world, whole);
+    // OpenUSD compares modification times in whole seconds on Windows.
+    std::filesystem::last_write_time(world, std::filesystem::last_write_time(world) + std::chrono::seconds(2));
+    press(app, 'R', {VK_CONTROL});
+    expect(shows(fixture_color(0, -0.8, 0)), "reloading shows what is on disk");
+    choose(app, "menus-file", "reload");
+    app.settle();
+    expect(app.workbench.stage() == stage && app.rendered == stage && app.message->read().empty(),
+           "reloading keeps the stage");
+    check_frame(app, {1280, 720});
+
+    require(app.workbench, workbench::OpenStage{options.stage, pxr::SdfPath("/Camera")});
+    require(app.workbench, workbench::SetPlaying{true});
+    app.settle();
+    check_frame(app, {1280, 720});
+    std::filesystem::remove_all(directory);
+}
+
 // What a person does with a stage that they do not know yet: open it, search for a prim, select it, read its properties
 // and look at it. Only input to the window, so every part of the application takes part.
 void check_workflow(Application& app, const Options& options) {
@@ -1016,6 +1115,7 @@ void smoke(Options options) {
         check_camera(app);
         check_stage_change(app);
         check_opening(app, options);
+        check_loading(app, options);
         check_workflow(app, options);
         check_frame(app, {1280, 720});
         expect_no_errors(app, "in steady frames");
@@ -1305,7 +1405,8 @@ void interaction_benchmark(const Options& options) {
 
 Options parse(const std::vector<std::string>& arguments) {
     const std::runtime_error usage(
-        "Usage: kumi-usd [--camera <prim path>] [--renderer <plugin ID>] <stage>\n"
+        "Usage: kumi-usd [--camera <prim path>] [--unloaded] [--mask <prim path>[,<prim path>...]]\n"
+        "                [--renderer <plugin ID>] <stage>\n"
         "       kumi-usd --smoke [--renderer <plugin ID>] <tests/fixtures/flat_shapes.usda>\n"
         "       kumi-usd --benchmark <output.json> [--viewport <width>x<height>] [--frames <count>] [--no-vsync]\n"
         "                [--camera <prim path>] [--renderer <plugin ID>] <stage>\n"
@@ -1319,6 +1420,15 @@ Options parse(const std::vector<std::string>& arguments) {
             options.smoke = true;
         } else if (argument == "--camera" && !last && pxr::SdfPath::IsValidPathString(arguments[i + 1])) {
             options.camera = pxr::SdfPath(arguments[++i]);
+        } else if (argument == "--unloaded") {
+            options.payloads = false;
+        } else if (argument == "--mask" && !last) {
+            // Separated as for usdview.
+            for (const auto& path : pxr::TfStringTokenize(arguments[++i], ", ")) {
+                if (!pxr::SdfPath::IsValidPathString(path)) throw usage;
+                options.mask.emplace_back(path);
+            }
+            if (options.mask.empty()) throw usage;
         } else if (argument == "--renderer" && !last) {
             options.renderer = pxr::TfToken(arguments[++i]);
         } else if (argument == "--benchmark" && !last) {
@@ -1341,7 +1451,9 @@ Options parse(const std::vector<std::string>& arguments) {
             throw usage;
         }
     }
-    if (options.stage.empty() || (options.smoke && !options.camera.IsEmpty())) throw usage;
+    if (options.stage.empty() ||
+        (options.smoke && (!options.camera.IsEmpty() || !options.payloads || !options.mask.empty())))
+        throw usage;
     return options;
 }
 

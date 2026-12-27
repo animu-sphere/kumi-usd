@@ -6,14 +6,13 @@ M2 authors only to the session layer and saves nothing. Later milestones are in 
 
 ## Order of work
 
-The [timeline](../architecture/stage-session.md#implemented-timeline) is done, and a change on the stage makes the session [read again only what it can affect](../architecture/stage-session.md#implemented-following-stage-changes). What remains, in this order:
+The [timeline](../architecture/stage-session.md#implemented-timeline) is done, and a change on the stage makes the session [read again only what it can affect](../architecture/stage-session.md#implemented-following-stage-changes). [Loading](../architecture/stage-session.md#implemented-loading) is done too. What remains, in this order:
 
-1. **Loading.** Reload all layers, load and unload payloads, open with payloads unloaded, and open with a population mask.
-2. **Variants.** Show the variant sets of the selected prim and switch them. This is the first command that edits, so it settles where edits go and what the edit kind needs.
-3. **Composition.** Show the metadata, layer stack and composition of the selection, and large array and spline values. Show or hide inactive, prototype, undefined and abstract prims in the tree.
-4. **Picking.** Pick prims, models, instances and prototypes in the view, highlight the selection, and show what is under the pointer. Decide [how picking reads the GPU](backlog.md#open-decisions) first, with its latency measured.
-5. **View.** Look through a scene camera, choose the shading mode, complexity, purposes, lights, bounding boxes and background, and save or copy the image.
-6. **Real scenes.** Choose public production-like scenes for the [workloads](../performance/workloads.md), repeat the usdview comparison on them, and publish the results.
+1. **Variants.** Show the variant sets of the selected prim and switch them. This is the first command that edits, so it settles where edits go and what the edit kind needs.
+2. **Composition.** Show the metadata, layer stack and composition of the selection, and large array and spline values. Show or hide inactive, prototype, undefined and abstract prims in the tree.
+3. **Picking.** Pick prims, models, instances and prototypes in the view, highlight the selection, and show what is under the pointer. Decide [how picking reads the GPU](backlog.md#open-decisions) first, with its latency measured.
+4. **View.** Look through a scene camera, choose the shading mode, complexity, purposes, lights, bounding boxes and background, and save or copy the image.
+5. **Real scenes.** Choose public production-like scenes for the [workloads](../performance/workloads.md), repeat the usdview comparison on them, and publish the results.
 
 ## Exit criteria
 

@@ -20,7 +20,9 @@ std::vector<authoring::TreeItem> tree_items(const std::vector<PrimRow>& rows, st
     while (at < rows.size() && rows[at].depth == depth) {
         const auto& row = rows[at++];
         authoring::TreeItem item{.key = row.path.GetString(),
-                                 .label = row.path.GetName() + (row.active ? "" : " (inactive)")};
+                                 .label = row.path.GetName() + (!row.active    ? " (inactive)"
+                                                                : row.unloaded ? " (unloaded)"
+                                                                               : "")};
         // Kumihimo rejects deeper trees, so what lies deeper is left out.
         if (depth == kumihimo::max_tree_depth) {
             while (at < rows.size() && rows[at].depth > depth) ++at;
