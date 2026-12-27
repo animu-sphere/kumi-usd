@@ -13,6 +13,52 @@ Each entry records:
 - known differences between the compared configurations;
 - where the raw data and the command to reproduce it are kept.
 
+## 2026-12-28: bounds after a change of prims
+
+**In short:** after a change of prims, KumiUSD measures only the parts of the stage that it can affect. In the Moana Island Scene this takes 2.6 ms for a small element, and 0.88 s for the slowest, instead of about 1 s for any. With 100,000 prims, a deactivated prim shows after 0.24 s instead of 0.45 s. Measuring everything takes longer than before on a flat stage.
+
+**The bounds alone,** in milliseconds: p50, with the maximum in parentheses. Each element was deactivated and activated nine times in three runs. Deactivating one took 0.2 ms or less, because nothing is left to measure.
+
+| Moana Island Scene | Bounds | Edit and settle |
+| --- | --- | --- |
+| Whole stage at once, as after every change before (102 samples) | 990.6 (1230.2) | |
+| Activate `isKava` | 2.6 (2.7) | 17.7 (18.6) |
+| Activate `isBeach` | 17.5 (26.6) | 6.3 (6.9) |
+| Activate `isMountainB` | 49.8 (57.3) | 7.4 (7.5) |
+| Activate `isCoral` | 215.1 (223.3) | 268.1 (271.3) |
+| Activate `isDunesB` | 881.1 (927.8) | 84.7 (87.9) |
+
+| Measuring everything | Whole stage at once | In parts |
+| --- | --- | --- |
+| Moana Island Scene | 990.6 (1230.2) | 1067.4 (1155.0) |
+| 100,000 prims without geometry, below one parent | 227.7 (242.6) | 336.1 (350.9) |
+
+**In the application,** milliseconds from the change until the frame that shows it is submitted: p50, with p95 and p99 in parentheses, over 30 samples in three runs. "Before" is the parent commit's `libs`, measured right after "After" on the same machine.
+
+| Deactivate a prim that has a row | 1,000 prims | 10,000 prims | 100,000 prims |
+| --- | --- | --- | --- |
+| Before | 9.1 (11.1, 11.4) | 39.6 (42.4, 43.3) | 450.4 (461.4, 469.2) |
+| After | 6.8 (7.9, 8.9) | 22.2 (25.6, 26.6) | 235.2 (253.6, 267.9) |
+
+- **What was saved** is in the frame: 2.8 ms at the median instead of 220.5 with 100,000 prims.
+- **What remains** with 100,000 prims is 232 ms before the frame, for the rows. Reading them took 12 ms in a separate program. Kumihimo alone took about 45 ms to take in 100,000 rows of which one differs, and making such rows about 100 ms, reported as [kumihimo#689](https://github.com/animu-sphere/kumihimo/issues/689). The rest was not separated.
+- **`isDunesB` stays slow** because one point instancer in it, `xgTreeFill`, takes most of the time. Why was not examined.
+- **Measuring everything in parts costs more when there are many parts.** It happens when a stage is opened, when the shown purposes change, and at the first change of prims after the time has moved. Opening the stage with 100,000 prims took 1334 ms at the median instead of 1288, over nine samples whose ranges overlap.
+- **The first measurement after opening** took 347 to 996 ms with 100,000 prims, in three samples. The spread was not explained.
+- The other steps of the interaction benchmark differed by less than their spread.
+
+| | |
+| --- | --- |
+| Versions | The KumiUSD commit that adds this entry, and the [pinned dependencies](../reference/dependencies.md) |
+| Machine | Ryzen 9 7950X, NVIDIA RTX A5000 with driver 597.16, Windows 11 Pro 10.0.26300. Clocks and power were not controlled |
+| Build | Release, without validation layers |
+| Scenes | [Moana Island Scene](workloads.md#moana-island-scene). 100,000 prims from [`make_scene.py`](../../benchmarks/interaction/make_scene.py) with 10 attributes, SHA-256 `2dc7149f6811011f1cca0fcf147be1f076fb465dffdd05cf8a359d765bf5dda1`; in the application, the scenes [below](#2026-12-27-prim-tree-and-properties) |
+| Correctness | After every step, the bounds in parts were those of the whole stage measured at once, within a millionth of their radius |
+
+Not measured: the island in the application, loading payloads and switching variants, many changes at once, animated stages, and other machines.
+
+**Reproduce** with `python benchmarks/bounds/run.py <empty directory> --island <island.usda> --samples 3`, after [building](../guides/build.md#bounds-benchmark), and with the [interaction benchmark](../guides/build.md#interaction-benchmark). All samples are in [`2026-12-28-rtx-a5000.json`](../../benchmarks/bounds/results/2026-12-28-rtx-a5000.json), [`2026-12-28-rtx-a5000-bounds-in-parts.json`](../../benchmarks/interaction/results/2026-12-28-rtx-a5000-bounds-in-parts.json) and [`2026-12-28-rtx-a5000-bounds-in-parts-before.json`](../../benchmarks/interaction/results/2026-12-28-rtx-a5000-bounds-in-parts-before.json).
+
 ## 2026-12-28: usdview and KumiUSD with real scenes
 
 **In short:** with Pixar's Kitchen Set and the Open Chess Set, KumiUSD had the shortest frames of all configurations. Compared with usdview on the same renderer and Hgi, its median was 0.4 to 0.8 ms shorter with Merlin and 0.7 to 1.4 ms shorter with Storm. None of these four cases was slower in KumiUSD, unlike the [synthetic instances with Storm](#2026-12-27-usdview-and-kumiusd).
@@ -118,7 +164,7 @@ The conditions and the checks are otherwise those of the next entry, with the Ku
 
 ## 2026-12-27: changes on the stage
 
-**In short:** after a change of a value that nothing shown depends on, KumiUSD submits the next frame in about 1 ms, whatever the size of the stage. It took 0.37 s with 100,000 prims when every change read all rows and the bounds again. A change that adds, removes or deactivates prims still takes as long as before.
+**In short:** after a change of a value that nothing shown depends on, KumiUSD submits the next frame in about 1 ms, whatever the size of the stage. It took 0.37 s with 100,000 prims when every change read all rows and the bounds again. A change that adds, removes or deactivates prims still takes as long as before; it was [improved later](#2026-12-28-bounds-after-a-change-of-prims).
 
 The same measurement as [below](#2026-12-27-prim-tree-and-properties), with a new step that deactivates a prim, and with Kumihimo 0.11.3. "Before" is the parent commit's `libs` with the new step, measured right after "After" on the same machine. Milliseconds from the change until the frame that shows it is submitted: p50, with p95 and p99 in parentheses, over 30 samples in three runs.
 

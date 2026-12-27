@@ -22,15 +22,18 @@ VIEWS = {
 }
 
 
-def checksum(scene):
+def checksum(scene, textures=True):
     """Of the relative paths and contents of all files that the scene uses, so that other files beside it do not count.
 
     Git can check out text with other line ends, so these do not count either.
+    Without `textures`, only of the USD layers.
     """
     layers, assets, unresolved = UsdUtils.ComputeAllDependencies(str(scene))
     if unresolved:
         raise SystemExit(f"{scene} lacks files: {unresolved}")
-    files = {pathlib.Path(layer.realPath) for layer in layers} | {pathlib.Path(asset) for asset in assets}
+    files = {pathlib.Path(layer.realPath) for layer in layers}
+    if textures:
+        files |= {pathlib.Path(asset) for asset in assets}
     digest = hashlib.sha256()
     for name, file in sorted((file.resolve().relative_to(scene.parent).as_posix(), file) for file in files):
         data = file.read_bytes()

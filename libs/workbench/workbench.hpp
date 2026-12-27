@@ -7,6 +7,7 @@
 #include <workbench/picking.hpp>
 #include <workbench/prim_rows.hpp>
 #include <workbench/property_rows.hpp>
+#include <workbench/stage_bounds.hpp>
 #include <workbench/value_rows.hpp>
 #pragma warning(push, 0)
 #include <pxr/usd/sdf/path.h>
@@ -400,7 +401,7 @@ private:
     mutable std::shared_ptr<const CompositionRows> composition_rows_;
     // Measuring a stage can be slow, so these wait until a view needs them. The bounds are those at the time when they
     // were measured. Without a free camera, the next view frames the stage.
-    mutable std::optional<Sphere> stage_bounds_;
+    mutable StageBounds stage_bounds_;
     mutable std::optional<FreeCamera> free_camera_;
     mutable std::shared_ptr<const pxr::SdfPathVector> cameras_; // Null when they must be read again.
     // The boxes of the selection, and what they were measured for.

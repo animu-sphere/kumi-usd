@@ -1,6 +1,6 @@
 # Performance workloads
 
-These are the workload categories to cover. The [baselines](baselines.md) cover animation and camera motion with two synthetic scenes, and operating the prim tree and the property list with a third. Two [published scenes](#published-scenes) cover camera motion with real content. Scenes for the others have not been selected; each needs a license that allows its use, a fixed source and a checksum.
+These are the workload categories to cover. The [baselines](baselines.md) cover animation and camera motion with two synthetic scenes, and operating the prim tree and the property list with a third. Two [published scenes](#published-scenes) cover camera motion with real content, and [a third](#moana-island-scene) the bounds of a large stage. Scenes for the others have not been selected; each needs a license that allows its use, a fixed source and a checksum.
 
 | Workload | Exercises |
 | --- | --- |
@@ -34,3 +34,17 @@ They are not part of this repository. Download them from their source, and check
 Neither has a camera, a light or animation. [`real_scene.py`](../../benchmarks/usdview_comparison/real_scene.py) writes a layer over each that adds a camera, which moves around the scene in 48 frames.
 
 Both are small next to a production shot, so they say little about scaling.
+
+### Moana Island Scene
+
+A production scene, for what grows with the size of a stage. It is not part of this repository either.
+
+| | |
+| --- | --- |
+| Source | [Walt Disney Animation Studios](https://www.disneyanimation.com/resources/moana-island-scene/), the USD version 2.1 of June 2023; 17 GB unpacked |
+| Root layer | `usd/island.usda` |
+| License | Its own: research and software development only, including benchmarking. Redistribution must include the notice. The names of Disney may not be used to promote or endorse, and the scene and its output may only be called "Moana Island Scene". Read its `License.txt` before use, and do not add the scene here |
+| Contents | 135,034 prims outside prototypes, 25 prototypes, 69 point instancers with 30.9 million instances counted once per prototype |
+| SHA-256 | `ec16845cac752f606a0fe4e45979d90157443b681124741ed7a346e3d49b2266`, of the 467 layers without the textures, as the [bounds benchmark](../guides/build.md#bounds-benchmark) prints it |
+
+OpenUSD 26.08 opens it without composition errors or missing files. **It cannot be used for rendering yet.** In one attempt on 2026-12-28, KumiUSD with Storm lost the Vulkan device after 79 s, with about 10.7 GB of GPU memory in use. With only `isKava` and `isBeach` it had not finished after 60 s. Shaders that read Ptex failed to compile in both. The cause was not examined, and usdview and Merlin were not tried. With `--unloaded` it opened and drew.
