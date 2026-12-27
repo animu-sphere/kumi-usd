@@ -304,44 +304,47 @@ def "Holder" {
     host.open(layer->GetIdentifier());
     const auto shown = [&](const char* id) { return host.runtime->semantic(id); };
     const auto open = [&](const char* id) { return shown(id).value->expanded.value_or(false); };
-    check(!shown("variant-shape"));
+    check(!shown("variant-/Model-shape"));
     host.click("prims-item-/Model");
-    check(shown("variant-shape").value->value == "one" && shown("variant-shape").value->name == "shape variant");
-    check(shown("variant-size").value->value == "(none)");
-    check(shown("variant-gone").value->name == "old (no such variant set)");
+    check(shown("variant-/Model-shape").value->value == "one" &&
+          shown("variant-/Model-shape").value->name == "shape variant");
+    check(shown("variant-/Model-size").value->value == "(none)");
+    check(shown("variant-/Model-gone").value->name == "old (no such variant set)");
 
     // By pointer. Only one list is open at a time.
     host.executed.clear();
-    host.click("variant-shape");
-    check(open("variant-shape") && shown("variant-shape-option-two") && !shown("variant-shape-option-(reset)"));
-    host.click("variant-shape-option-two");
-    check(host.executed == std::vector<std::string>{"variant.set"} && !open("variant-shape"));
-    check(shown("variant-shape").value->value == "two" && host.value("from_two") == "2");
+    host.click("variant-/Model-shape");
+    check(open("variant-/Model-shape") && shown("variant-/Model-shape-option-two") &&
+          !shown("variant-/Model-shape-option-(reset)"));
+    host.click("variant-/Model-shape-option-two");
+    check(host.executed == std::vector<std::string>{"variant.set"} && !open("variant-/Model-shape"));
+    check(shown("variant-/Model-shape").value->value == "two" && host.value("from_two") == "2");
 
     // By keyboard, back to what the files say. The box keeps the focus.
-    check(host.runtime->focused() == "variant-shape");
+    check(host.runtime->focused() == "variant-/Model-shape");
     host.key(Key::enter);
-    check(open("variant-shape") && host.runtime->focused() == "variant-shape-option-two");
+    check(open("variant-/Model-shape") && host.runtime->focused() == "variant-/Model-shape-option-two");
     host.key(Key::down);
-    check(host.runtime->focused() == "variant-shape-option-(reset)");
+    check(host.runtime->focused() == "variant-/Model-shape-option-(reset)");
     host.key(Key::enter);
-    check(shown("variant-shape").value->value == "one" && host.value("from_one") == "1");
+    check(shown("variant-/Model-shape").value->value == "one" && host.value("from_one") == "1");
     host.key(Key::enter);
     host.key(Key::escape);
-    check(!open("variant-shape") && host.executed.size() == 2);
+    check(!open("variant-/Model-shape") && host.executed.size() == 2);
 
     // They belong to the prim, so a property has none.
     host.click("properties-item-from_one");
-    check(host.workbench.property() == "from_one" && !shown("variant-shape"));
+    check(host.workbench.property() == "from_one" && !shown("variant-/Model-shape"));
     host.requested.push_back(workbench::SelectProperty{});
     host.settle();
-    check(bool(shown("variant-shape")));
+    check(bool(shown("variant-/Model-shape")));
 
     // Another prim starts with its lists closed.
-    host.click("variant-shape");
+    host.click("variant-/Model-shape");
     host.workbench.execute({workbench::SelectPrims{{SdfPath("/Other")}}});
     host.settle();
-    check(shown("variant-shape").value->value == "(none)" && !open("variant-shape") && !shown("variant-size"));
+    check(shown("variant-/Other-shape").value->value == "(none)" && !open("variant-/Other-shape") &&
+          !shown("variant-/Other-size"));
 
     // Many sets scroll, and leave room for the metadata.
     const auto scrolls = [&] { return bool(host.runtime->presentation().tree.find("variants-scrollbar")); };
@@ -350,21 +353,21 @@ def "Holder" {
     host.settle();
     check(scrolls() && host.box("metadata-area").size.height > 100);
     host.send(Scroll{host.center("variants"), {0, 1000}});
-    host.click("variant-last");
-    host.click("variant-last-option-one");
-    check(shown("variant-last").value->value == "one");
+    host.click("variant-/Many-last");
+    host.click("variant-/Many-last-option-one");
+    check(shown("variant-/Many-last").value->value == "one");
 
     // A prim without any has no room for them.
     host.workbench.execute({workbench::SelectPrims{{SdfPath("/Instance")}}});
     host.settle();
-    check(!scrolls() && !shown("variant-last"));
+    check(!scrolls() && !shown("variant-/Many-last"));
 
     // What is in an instance cannot be edited.
     host.workbench.execute({workbench::SelectPrims{{SdfPath("/Instance/Inner")}}});
     host.settle();
-    check(!shown("variant-shape").value->enabled);
-    host.click("variant-shape");
-    check(!open("variant-shape"));
+    check(!shown("variant-/Instance/Inner-shape").value->enabled);
+    host.click("variant-/Instance/Inner-shape");
+    check(!open("variant-/Instance/Inner-shape"));
 }
 
 void shows_unloaded_prims() {
@@ -788,7 +791,7 @@ void operates_the_timeline(const std::string& fixture) {
     };
     check(text("frame") == "0" && text("range-start") == "0" && text("range-end") == "48");
     check(host.box("frames-track").size.width > 150); // It takes the room that the fields leave.
-    check(host.runtime->semantic("frames").value->name == "Frames: 0");
+    check(host.runtime->semantic("frames").value->name == "Frames" && text("frames") == "0");
 
     // Without a focus, the arrows step. The slider and the fields show the new time.
     check(arrow(Key::right) && time() == 1 && text("frame") == "1");
@@ -818,13 +821,25 @@ void operates_the_timeline(const std::string& fixture) {
     type("frame", "7");
     host.key(Key::escape);
     check(std::abs(time() - 13.1) < 1e-9 && text("frame") == "13.1");
-    // A text that is left without accepting it is dropped, and playback does not replace one that is being typed.
+    // Playback does not replace a text that is being typed, and leaving the field accepts it.
     type("frame", "7");
     host.requested.push_back(workbench::SetTime{30});
     host.settle();
     check(text("frame") == "7");
     host.click("prims-item-/World");
-    check(time() == 30 && text("frame") == "30");
+    check(time() == 7 && text("frame") == "7");
+    // Leaving it gives up a text that is not a time in the range, and changes nothing if nothing was typed.
+    for (const auto* typed : {"x", "49"}) {
+        type("frame", typed);
+        host.click("prims-item-/World");
+        check(time() == 7 && text("frame") == "7");
+    }
+    executed();
+    host.click("frame");
+    host.requested.push_back(workbench::SetTime{10.0 / 3});
+    host.settle();
+    host.click("prims-item-/World");
+    check(time() == 10.0 / 3 && executed() == Ids{"time.set", "selection.set"});
     // More decimals than are shown are kept.
     host.requested.push_back(workbench::SetTime{10.0 / 3});
     host.settle();
@@ -871,6 +886,10 @@ void operates_the_timeline(const std::string& fixture) {
     large->SetEndTimeCode(9e6);
     host.open(large->GetIdentifier());
     check(text("frame") == "0.1" && time() == 0.1);
+    // A typed time keeps its digits, more than single precision has.
+    type("frame", "8388608.123");
+    host.key(Key::enter);
+    check(time() == 8388608.123);
 }
 
 } // namespace

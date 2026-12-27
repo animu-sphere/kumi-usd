@@ -21,7 +21,7 @@ KumiUSD opens a USD stage from the command line or a file dialog, or again from 
 
 ## Window with a USD scene
 
-[What is implemented](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window) was exercised by the tests `native.storm_scene_window` and `native.merlin_scene_window` on 2026-12-27:
+[What is implemented](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window) was exercised by the tests `native.storm_scene_window` and `native.merlin_scene_window` on 2026-12-28:
 
 | | |
 | --- | --- |
@@ -60,7 +60,7 @@ Opening a stage from the menu, searching, selecting, inspecting, framing and res
 
 ## Prim tree
 
-The [prim tree](../architecture/stage-session.md#implemented-prim-tree) is Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window, on 2026-12-27. Expanding, selecting one or several prims by pointer and keyboard, searching, scrolling, and showing or hiding each kind of prims were exercised. In the window, only undefined prims were shown and hidden. The largest stage in the tests had 20,000 prims below one parent, and in the [measurements](../performance/baselines.md#2026-12-27-prim-tree-and-properties) 100,000. All input was injected.
+The [prim tree](../architecture/stage-session.md#implemented-prim-tree) is Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window, on 2026-12-28. Expanding, selecting one or several prims by pointer and keyboard, searching, scrolling, and showing or hiding each kind of prims were exercised. In the window, only undefined prims were shown and hidden. The largest stage in the tests had 20,000 prims below one parent, and in the [measurements](../performance/baselines.md#2026-12-27-prim-tree-and-properties) 100,000. All input was injected.
 
 Not exercised: production stages, a real wheel or keyboard, an IME, and pasting into the search, which has no clipboard yet.
 
@@ -78,7 +78,7 @@ Not exercised: production stages, looping splines, splines in value clips, large
 
 ## Variants
 
-[Showing and switching variants](../architecture/stage-session.md#implemented-variants) is Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window with Storm and Merlin, on 2026-12-27. Several sets on one prim, sets without a selection, missing sets and variants, a variant with a broken reference, instances, resetting, reloading and reopening were exercised. All input was injected.
+[Showing and switching variants](../architecture/stage-session.md#implemented-variants) is Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window with Storm and Merlin, on 2026-12-28. Several sets on one prim, sets without a selection, missing sets and variants, a variant with a broken reference, instances, resetting, reloading and reopening were exercised. All input was injected.
 
 Not exercised: production stages, the time that switching takes, nested variant sets, variant fallbacks from plugins, and switching while the stage plays.
 
@@ -90,7 +90,7 @@ Not exercised: a real mouse, production stages, and the time it takes to measure
 
 ## Timeline
 
-The [timeline](../architecture/stage-session.md#implemented-timeline) is Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window, on 2026-12-27. Stepping, scrubbing, typing a time, and setting the playback range were exercised, also with frames of half a time code, a stage without a time range and one of nine million frames. All input was injected.
+The [timeline](../architecture/stage-session.md#implemented-timeline) is Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window, on 2026-12-28. Stepping, scrubbing, typing a time, and setting the playback range were exercised, also with frames of half a time code, a stage without a time range and one of nine million frames. All input was injected.
 
 Not exercised: a real mouse and keyboard, production stages, and how smooth scrubbing is on a heavy scene.
 

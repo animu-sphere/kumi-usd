@@ -16,28 +16,32 @@ namespace {
 
 constexpr auto variants_id = "variants"; // In the view, as the keys of the tabs and the IDs of their tables.
 constexpr auto value_id = "value", metadata_id = "metadata", layers_id = "layers", composition_id = "composition";
-// More variant sets than these scroll, so that they leave room for the table.
-constexpr std::size_t shown_sets = 2;
-constexpr float set_height = 32, set_gap = 4;
+constexpr std::size_t shown_sets = 2; // Of variants, without scrolling. The view has the height for them.
 
 // Variants cannot have these names.
-constexpr auto none = "(none)", reset = "(reset)";
+const std::string none = "(none)", reset = "(reset)";
 
-std::string control(const VariantSetRow& set) { return "variant-" + set.name; }
+authoring::ViewRecord variant_set(const pxr::SdfPath& prim, const VariantSetRow& set) {
+    return {{"id", "variant-" + prim.GetString() + "-" + set.name},
+            {"name", set.name},
+            {"label", set.name + " variant"},
+            {"choice", set.selection.empty() ? none : set.selection},
+            {"note", set.variants.empty() ? set.selection + " (no such variant set)" : std::string()}};
+}
 
-std::vector<authoring::ComboBoxOption> options(const VariantSetRow& set) {
-    std::vector<authoring::ComboBoxOption> result;
+// Adds what the box of a set offers.
+void add_options(std::vector<authoring::ViewRecord>& result, const VariantSetRow& set) {
     const auto add = [&](const std::string& key, const std::string& label, bool disabled = false) {
-        result.push_back({.key = key, .label = label, .action = "variants.choose", .disabled = disabled});
+        result.push_back({{"set", set.name}, {"key", key}, {"label", label}, {"disabled", disabled}});
     };
+    if (set.variants.empty()) return;
     // The box shows the selection, so there is an option for it in any case.
     if (set.selection.empty())
-        add(none, "(none)", true);
+        add(none, none, true);
     else if (std::ranges::find(set.variants, set.selection) == set.variants.end())
         add(set.selection, set.selection + " (missing)", true);
     for (const auto& variant : set.variants) add(variant, variant);
     if (set.in_session) add(reset, "Reset to the files' selection");
-    return result;
 }
 
 authoring::SharedRows<authoring::TableRow> no_rows() {
@@ -120,20 +124,18 @@ InspectorPanel::InspectorPanel(authoring::Runtime& runtime, authoring::LoadedVie
       composition_items_(runtime.state("composition-items", no_rows())),
       layers_offset_(runtime.state("layers-offset", false)), layers_opinion_(runtime.state("layers-opinion", false)),
       opinion_(runtime.state("layers-opinion-label", std::string("Value"))),
-      variants_(runtime.state("variants", Variants{})), open_(runtime.state("open-variants", std::string())),
-      has_variants_(runtime.state("has-variants", false)), variants_scroll_(runtime.state("variants-scroll", false)) {
+      variant_sets_(runtime.state("variant-sets", std::vector<authoring::ViewRecord>{})),
+      variants_(runtime.state("variants", std::vector<authoring::ViewRecord>{})),
+      variants_locked_(runtime.state("variants-locked", false)), has_variants_(runtime.state("has-variants", false)),
+      variants_scroll_(runtime.state("variants-scroll", false)) {
     // The runtime scrolls by itself; the command only accepts it.
     view_.command("inspector.scroll",
                   take(runtime.command(
                       authoring::Command("inspector.scroll", "Scroll inspector").run([](authoring::Change&) {}))));
-    const auto command = [&](const char* id, const char* label, std::function<void(authoring::Change&)> run) {
-        take(runtime.command(authoring::Command(id, label).run(std::move(run))));
-    };
-    command("variants.toggle", "Show or hide variants", [this](authoring::Change& change) {
-        for (const auto& set : variants_.read().sets)
-            if (change.control() == control(set)) change.set(open_, open_.read() == set.name ? "" : set.name);
-    });
-    command("variants.choose", "Select variant", [this](authoring::Change& change) { choose(change); });
+    view_.command("variants.choose",
+                  take(runtime.command(authoring::Command("variants.choose", "Select variant")
+                                           .parameter({.name = "set", .type = kumihimo::CommandParameterType::string})
+                                           .run([this](authoring::Change& change) { choose(change); }))));
     (void)runtime.on_accept(slice_text_, [this](const kumihimo::TextEditState& edited) {
         const auto slice = workbench::parse_slice(edited.text);
         if (slice && *slice != slice_ && has_slice_.read()) submit_(workbench::SliceValue{*slice});
@@ -146,6 +148,7 @@ InspectorPanel::InspectorPanel(authoring::Runtime& runtime, authoring::LoadedVie
         .bind("value_index", value_index_)
         .bind("value_knots", value_knots_)
         .bind("has_variants", has_variants_)
+        .bind("variants_locked", variants_locked_)
         .bind("variants_scroll", variants_scroll_)
         .bind("layers_offset", layers_offset_)
         .bind("layers_opinion", layers_opinion_);
@@ -154,7 +157,8 @@ InspectorPanel::InspectorPanel(authoring::Runtime& runtime, authoring::LoadedVie
         .value("value_note", value_note_)
         .value("value_label", value_label_);
     view_.element("curve", [this] { return compose_curve(); });
-    view_.element("variants", [this] { return compose_variants(); });
+    using Sets = authoring::Value<std::vector<authoring::ViewRecord>>;
+    view_.list("variant_sets", Sets(variant_sets_)).list("variants", Sets(variants_));
     view_.data("value", Rows(value_items_))
         .data("metadata", Rows(metadata_items_))
         .data("layers", Rows(layer_items_))
@@ -166,46 +170,10 @@ InspectorPanel::InspectorPanel(authoring::Runtime& runtime, authoring::LoadedVie
 
 authoring::Element InspectorPanel::compose() const { return take(view_.compose(placed_)); }
 
-authoring::Element InspectorPanel::compose_variants() const {
-    const auto& [sets, editable] = variants_.read();
-    // The columns are those of the table below.
-    const auto column = [](float share) {
-        return kumihimo::StyleDeclarations{.width = kumihimo::Dimension::points(0), .grow = share};
-    };
-    std::vector<authoring::Element> rows;
-    for (const auto& set : sets) {
-        const auto label = set.name + " variant";
-        std::vector<authoring::Element> cells;
-        cells.push_back(authoring::Text(label, {.style = column(2)}));
-        if (set.variants.empty()) {
-            cells.push_back(
-                authoring::Text(set.selection + " (no such variant set)", {.id = control(set), .style = column(3)}));
-        } else {
-            auto box = authoring::ComboBox(label, set.selection.empty() ? none : set.selection, options(set),
-                                           "variants.toggle",
-                                           {.node = {.id = control(set), .style = column(3)},
-                                            .open = editable && open_.read() == set.name,
-                                            .disabled = !editable});
-            cells.push_back(std::move(box.field));
-            cells.push_back(std::move(box.list));
-        }
-        rows.push_back(
-            authoring::Row(std::move(cells), {.style = {.align = kumihimo::Align::center, .min_height = set_height}}));
-    }
-    auto style = column(1);
-    style.gap = set_gap;
-    style.max_height = shown_sets * (set_height + set_gap) - set_gap;
-    style.overflow = kumihimo::Overflow::scroll;
-    return authoring::Column(std::move(rows), {.id = variants_id, .style = style});
-}
-
-void InspectorPanel::choose(authoring::Change& change) {
-    for (const auto& set : variants_.read().sets)
-        for (const auto& option : options(set)) {
-            if (change.control() != control(set) + "-option-" + option.key) continue;
-            change.set(open_, std::string());
-            return submit_(workbench::SetVariant{properties_->prim, set.name, option.key == reset ? "" : option.key});
-        }
+void InspectorPanel::choose(const authoring::Change& change) {
+    if (!change.chosen() || !properties_) return;
+    const auto& set = std::get<std::string>(change.arguments().at("set"));
+    submit_(workbench::SetVariant{properties_->prim, set, *change.chosen() == reset ? "" : *change.chosen()});
 }
 
 // Does nothing for a box that is not shown, which starts at the top anyway.
@@ -295,21 +263,24 @@ bool InspectorPanel::show_metadata(const workbench::Workbench& workbench) {
     const bool other_prim = !properties_ || properties->prim != properties_->prim;
     const bool other = !metadata_ || metadata->object != metadata_->object;
     // They belong to the prim, not to its properties.
-    Variants variants{.editable = !properties->in_instance};
-    if (metadata->object == properties->prim) variants.sets = properties->variant_sets;
+    std::vector<authoring::ViewRecord> sets, variants;
+    if (metadata->object == properties->prim)
+        for (const auto& set : properties->variant_sets) {
+            sets.push_back(variant_set(properties->prim, set));
+            add_options(variants, set);
+        }
     take(runtime_.update([&](authoring::Change& change) {
         // Shared rows equal only their own copies, so the same ones again would be taken in as new.
         if (!metadata_ || metadata->rows != metadata_->rows)
             change.set(metadata_items_, items(metadata->rows, [](const workbench::MetadataRow& row) {
                            return std::vector{row.name, row.value};
                        }));
-        change.set(has_variants_, !variants.sets.empty());
-        change.set(variants_scroll_, variants.sets.size() > shown_sets);
+        change.set(has_variants_, !sets.empty());
+        change.set(variants_scroll_, sets.size() > shown_sets);
+        change.set(variants_locked_, properties->in_instance);
         if (other) scroll_to_top(metadata_id, change);
-        if (other_prim) {
-            change.set(open_, std::string());
-            if (!variants.sets.empty()) scroll_to_top(variants_id, change); // Else their box goes away.
-        }
+        if (other_prim && !sets.empty()) scroll_to_top(variants_id, change); // Else their box goes away.
+        change.set(variant_sets_, std::move(sets));
         change.set(variants_, std::move(variants));
     }));
     properties_ = properties;

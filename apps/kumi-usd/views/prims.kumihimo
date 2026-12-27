@@ -5,11 +5,14 @@ style Tree {
 
 // The prim tree, with its search box below as in usdview. libs/ui supplies the names.
 view Prims {
-    // A table of prims with the ID "prims".
-    input tree: element
+    // The prims, and the paths of the selected ones.
+    input tree: data
+    input selected: list<string>
     // Of a search; empty without one.
     input summary: string
     binding search: text_edit
+    command prims.select
+    command prims.toggle
     command prims.scroll
     Column {
         id: "prim-panel"
@@ -20,7 +23,21 @@ view Prims {
             id: "prims-area"
             height: 0
             grow: 1
-            HostElement { element: tree }
+            TreeTable {
+                id: prims
+                label: "Prims"
+                style: Tree
+                rows: tree
+                selection: selected
+                on select: prims.select
+                on toggle: prims.toggle
+                virtual_rows: true
+                striped: true
+                width: 0
+                grow: 1
+                TableColumn { key: name  label: "Prim Name"  width: 3fr }
+                TableColumn { key: type  label: "Type"  width: 1fr }
+            }
             VerticalScrollbar {
                 id: "prims-scrollbar"
                 label: "Scroll prims"

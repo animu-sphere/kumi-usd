@@ -28,7 +28,6 @@ public:
     bool show(const workbench::Workbench&);
 
 private:
-    kumihimo::authoring::Element compose_tree() const;
     void select(const kumihimo::authoring::Change&);
     void toggle(const kumihimo::authoring::Change&);
 
