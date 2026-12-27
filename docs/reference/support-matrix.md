@@ -68,6 +68,12 @@ The [property list](../architecture/stage-session.md#implemented-properties) is 
 
 Not exercised: production stages, value clips, splines, and animated arrays that are large. Values cannot be copied or edited.
 
+## Variants
+
+[Showing and switching variants](../architecture/stage-session.md#implemented-variants) is Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window with Storm and Merlin, on 2026-12-27. Several sets on one prim, sets without a selection, missing sets and variants, a variant with a broken reference, instances, resetting, reloading and reopening were exercised. All input was injected.
+
+Not exercised: production stages, the time that switching takes, nested variant sets, variant fallbacks from plugins, and switching while the stage plays.
+
 ## Camera
 
 The [camera](../architecture/stage-session.md#implemented-camera) is Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window, on 2026-12-27. Perspective and orthographic cameras, stages with Y and with Z up, taking over from camera prims, and the mouse buttons, wheel and F key were exercised. All input was injected.

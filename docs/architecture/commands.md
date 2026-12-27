@@ -49,6 +49,8 @@ Every command declares its kind, which determines the permissions it needs.
 
 The rules for agents are in [automation](automation.md#permissions).
 
+The edit kind changes the stage but reaches nothing outside the session, because [edits go to the session layer](stage-session.md#implemented-edits). Such a command needs no approval from a person who uses the UI. What an agent needs for it comes with [permissions](automation.md#permissions). Writing to a layer that has a file will be a decision of its own.
+
 ## Implemented: commands
 
 [`Workbench::execute`](../../libs/workbench/workbench.hpp) runs these, and the test [`workbench`](../../tests/workbench/workbench_test.cpp) covers them.
@@ -59,6 +61,7 @@ The rules for agents are in [automation](automation.md#permissions).
 | `stage.reopen` | Opens the current stage anew [from disk](stage-session.md#implemented-opening-and-reopening), and keeps the session's state | External access |
 | `stage.reload` | Reads the layers of the current stage again [from disk](stage-session.md#implemented-loading), and keeps its session layer | External access |
 | `prims.load` | Loads the payloads of prims and of all below them, or unloads them | External access |
+| `variant.set` | Selects a variant of a prim [in the session layer](stage-session.md#implemented-edits), or removes the selection there | Edit |
 | `selection.set` | Replaces the selected prims, and expands their ancestors in the prim tree | View state |
 | `prims.expand` | Shows or hides the children of a prim in the prim tree | View state |
 | `prims.search` | Limits the prim tree to prims whose name contains a text | View state |
@@ -74,9 +77,9 @@ The rules for agents are in [automation](automation.md#permissions).
 
 Each is a type with its own arguments, and a request holds one of them. A request can name the revision it is based on, and is refused if the stage has changed since, even when that change is not settled yet. With [one session at a time](stage-session.md#implemented-one-session), a request does not name its session.
 
-The command line's stage and camera, the file dialog, the menus, the [timeline](stage-session.md#implemented-timeline) and their [shortcuts](#menus-and-shortcuts), the [prim tree](stage-session.md#implemented-prim-tree) and the [mouse in the viewport](stage-session.md#implemented-camera) go through these commands. The command line's renderer does not yet.
+The command line's stage and camera, the file dialog, the menus, the [variants](stage-session.md#implemented-variants), the [timeline](stage-session.md#implemented-timeline) and their [shortcuts](#menus-and-shortcuts), the [prim tree](stage-session.md#implemented-prim-tree) and the [mouse in the viewport](stage-session.md#implemented-camera) go through these commands. The command line's renderer does not yet.
 
-Not implemented: the source of a request, permissions and approval, cancellation, and the read, edit and save kinds. They come with their first use.
+Not implemented: the source of a request, permissions and approval, cancellation, and the read and save kinds. They come with their first use.
 
 ### Menus and shortcuts
 

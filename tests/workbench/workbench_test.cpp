@@ -72,6 +72,7 @@ void declares_commands() {
     check(id(ReopenStage{}) == "stage.reopen" && kind(ReopenStage{}) == Kind::external_access);
     check(id(ReloadLayers{}) == "stage.reload" && kind(ReloadLayers{}) == Kind::external_access);
     check(id(LoadPrims{}) == "prims.load" && kind(LoadPrims{}) == Kind::external_access);
+    check(id(SetVariant{}) == "variant.set" && kind(SetVariant{}) == Kind::edit);
     check(id(SelectPrims{}) == "selection.set" && kind(SelectPrims{}) == Kind::view_state);
     check(id(ExpandPrim{}) == "prims.expand" && kind(ExpandPrim{}) == Kind::view_state);
     check(id(SearchPrims{}) == "prims.search" && kind(SearchPrims{}) == Kind::view_state);
@@ -392,6 +393,109 @@ def "Plain" {
     check(TfErrorMark().IsClean());
 }
 
+void switches_variants() {
+    const Files files;
+    const SdfPath model("/Model"), one("/Model/One"), two("/Model/Two");
+    const auto write = [&](const char* selection) {
+        files.write("root.usda", R"(def "Model" (
+    variants = {
+        string shape = ")" + std::string(selection) +
+                                     R"("
+        string gone = "old"
+    }
+    prepend variantSets = ["shape", "size"]
+) {
+    variantSet "shape" = {
+        "one" {
+            def Cube "One" {}
+        }
+        "two" {
+            def Cube "Two" {}
+        }
+        "broken" {
+            def "Three" (references = @./missing.usda@) {}
+        }
+    }
+    variantSet "size" = {
+        "big" {}
+    }
+}
+def "Source" {
+    def "Inner" (prepend variantSets = "color") {
+        variantSet "color" = {
+            "red" {}
+        }
+    }
+}
+def "Instance" (
+    instanceable = true
+    references = </Source>
+) {}
+)");
+    };
+    write("one");
+    Workbench workbench;
+    check_refused(workbench, {SetVariant{model, "shape", "two"}});
+    check_succeeds(workbench, {OpenStage{files.path("root.usda")}});
+    const auto set = [&](std::size_t i) { return workbench.property_rows()->variant_sets.at(i); };
+    check(workbench.property_rows()->variant_sets.empty());
+    check_succeeds(workbench, {SelectPrims{{model}}});
+    check(workbench.property_rows()->variant_sets.size() == 3 && !workbench.property_rows()->in_instance);
+    check(set(0) == VariantSetRow{"shape", {"broken", "one", "two"}, "one"});
+    check(set(1) == VariantSetRow{"size", {"big"}, ""});
+    check(set(2) == VariantSetRow{"gone", {}, "old"}); // Selected, but the prim has no such set.
+
+    // The edit goes to the session layer, and gives one revision.
+    const auto stage = workbench.stage();
+    const auto target = stage->GetEditTarget();
+    auto revision = workbench.revision();
+    check_succeeds(workbench, {SetVariant{model, "shape", "two"}});
+    check(workbench.revision() == revision + 1 && stage->GetPrimAtPath(two) && !stage->GetPrimAtPath(one));
+    check(set(0) == VariantSetRow{"shape", {"broken", "one", "two"}, "two", true});
+    check(!stage->GetRootLayer()->IsDirty() && stage->GetEditTarget() == target);
+    check(stage->GetSessionLayer()->GetPrimAtPath(model)->GetVariantSelections().count("shape") == 1);
+    // The same again changes nothing.
+    revision = workbench.revision();
+    check_succeeds(workbench, {SetVariant{model, "shape", "two"}});
+    check(workbench.revision() == revision);
+
+    // What another variant does not have is no longer selected. Its problems are told, and only then.
+    check_succeeds(workbench, {SelectPrims{{model, two}}});
+    auto result = workbench.execute({SetVariant{model, "shape", "broken"}});
+    check(result.outcome == Outcome::succeeded && result.diagnostics.size() == 1 &&
+          result.diagnostics[0].message.find("missing.usda") != std::string::npos);
+    check(workbench.selection() == SdfPathVector{model} && workbench.take_diagnostics().size() == 1);
+    check(workbench.execute({SetVariant{model, "size", "big"}}).diagnostics.empty());
+
+    // Reloading keeps the edit, over what the files now say. Without it, they decide again.
+    write("two");
+    check_succeeds(workbench, {ReloadLayers{}});
+    check(set(0).selection == "broken" && set(0).in_session);
+    check_succeeds(workbench, {SetVariant{model, "shape", ""}});
+    check(set(0).selection == "two" && !set(0).in_session && set(1).in_session);
+    check_succeeds(workbench, {SetVariant{model, "shape", "one"}});
+    // Reopening drops it.
+    check_succeeds(workbench, {ReopenStage{}});
+    check(set(0).selection == "two" && !set(0).in_session && set(1).selection.empty());
+
+    check_refused(workbench, {SetVariant{SdfPath("/Nothing"), "shape", "one"}});
+    check_refused(workbench, {SetVariant{model, "nothing", "one"}});
+    check_refused(workbench, {SetVariant{model, "gone", "old"}});
+    check_refused(workbench, {SetVariant{model, "shape", "three"}});
+    const SdfPath proxy("/Instance/Inner");
+    check_refused(workbench, {SetVariant{proxy, "color", "red"}});
+    check_refused(workbench, {SetVariant{workbench.stage()->GetPrototypes().at(0).GetPath(), "color", "red"}});
+    check_succeeds(workbench, {SelectPrims{{proxy}}});
+    check(workbench.property_rows()->in_instance && set(0) == VariantSetRow{"color", {"red"}, ""});
+
+    // A selection that no variant matches is shown as it is.
+    write("four");
+    check_succeeds(workbench, {SelectPrims{{model}}});
+    check_succeeds(workbench, {ReloadLayers{}});
+    check(set(0).selection == "four" && set(0).variants.size() == 3);
+    check(TfErrorMark().IsClean());
+}
+
 void masks_the_population() {
     const Files files;
     files.write("root.usda", R"(def "World" {
@@ -659,8 +763,16 @@ def Material "Look"
                     const auto ops = xform.GetOrderedXformOps(&reset);
                     (ops.empty() ? xform.AddTranslateOp() : ops.front()).Set(GfVec3d(number, 0, -number));
                 }
-            if (action == 4 && path.GetName() == "Plain")
-                prim.GetVariantSet("size").SetVariantSelection(pick(2) ? "small" : "large");
+            if (action == 4 && path.GetName() == "Plain") switch (pick(3)) {
+                    case 0:
+                        prim.GetVariantSet("size").SetVariantSelection("small");
+                        break;
+                    case 1:
+                        prim.GetVariantSet("size").SetVariantSelection("large");
+                        break;
+                    default:
+                        check_succeeds(workbench, {SetVariant{path, "size", pick(2) ? "large" : ""}});
+                }
             if (action == 5)
                 if (const UsdGeomImageable shown{prim})
                     shown.GetVisibilityAttr().Set(TfToken(pick(2) ? "inherited" : "invisible"));
@@ -690,7 +802,9 @@ def Material "Look"
         const auto selected = selection.empty() ? SdfPath() : selection.front();
         check(*workbench.prim_rows() == read_prim_rows(stage, {.expanded = expanded, .search = search}, 0));
         check(workbench.property_rows()->prim == selected &&
-              workbench.property_rows()->rows == read_property_rows(stage, selected, 0, 0).rows);
+              workbench.property_rows()->rows == read_property_rows(stage, selected, 0, 0).rows &&
+              workbench.property_rows()->variant_sets == read_property_rows(stage, selected, 0, 0).variant_sets &&
+              workbench.property_rows()->in_instance == read_property_rows(stage, selected, 0, 0).in_instance);
         const auto kept = workbench.stage_bounds();
         const auto measured = bounds(stage, {SdfPath::AbsoluteRootPath()}, 0).value_or(Sphere{});
         check(GfIsClose(kept.center, measured.center, 1e-6) && std::abs(kept.radius - measured.radius) < 1e-6);
@@ -1233,6 +1347,7 @@ int main(int argc, char** argv) {
         reopens();
         reloads_layers();
         loads_payloads();
+        switches_variants();
         masks_the_population();
         reports_composition_errors();
         selects(argv[1]);

@@ -2,6 +2,7 @@
 #pragma warning(push, 0)
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/prim.h>
+#include <pxr/usd/usd/variantSets.h>
 #include <pxr/usd/usdGeom/camera.h>
 #include <pxr/usd/usdGeom/metrics.h>
 #include <pxr/usd/usdGeom/tokens.h>
@@ -116,6 +117,32 @@ Result Workbench::run(const LoadPrims& command) {
     if (paths.empty()) return refused("No prim to load or unload is active and has a payload or is a model group");
     std::vector<Diagnostic> diagnostics;
     session_.opened->set_loaded(paths, command.loaded, diagnostics);
+    settle();
+    return succeeded(std::move(diagnostics));
+}
+
+Result Workbench::run(const SetVariant& command) {
+    const auto name = "<" + command.prim.GetString() + ">";
+    if (!has_prim(command.prim)) return refused("The stage has no prim at " + name);
+    const auto prim = stage()->GetPrimAtPath(command.prim);
+    if (prim.IsInstanceProxy() || prim.IsInPrototype() || prim.IsPrototype())
+        return refused(name + " is in an instance, so it cannot be edited");
+    const auto sets = prim.GetVariantSets();
+    if (!sets.HasVariantSet(command.variant_set))
+        return refused(name + " has no variant set \"" + command.variant_set + "\"");
+    const auto set = sets.GetVariantSet(command.variant_set);
+    if (!command.variant.empty()) {
+        const auto variants = set.GetVariantNames();
+        if (std::ranges::find(variants, command.variant) == variants.end())
+            return refused("The variant set \"" + command.variant_set + "\" of " + name + " has no variant \"" +
+                           command.variant + "\"");
+        if (set.GetVariantSelection() == command.variant) return succeeded();
+    }
+    std::vector<Diagnostic> diagnostics;
+    if (!session_.opened->select_variant(command.prim, command.variant_set, command.variant, diagnostics)) {
+        diagnostics.push_back({Diagnostic::Severity::error, "Cannot select a variant of " + name});
+        return {Outcome::failed, std::move(diagnostics), revision_};
+    }
     settle();
     return succeeded(std::move(diagnostics));
 }

@@ -8,6 +8,7 @@
 #include <pxr/usd/usd/stageLoadRules.h>
 #include <pxr/usd/usd/stagePopulationMask.h>
 #pragma warning(pop)
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -60,12 +61,20 @@ public:
     // prototype. Appends as warnings what is wrong with the stage only since then.
     void set_loaded(const pxr::SdfPathSet&, bool loaded, std::vector<Diagnostic>&);
 
+    // Selects a variant of a prim in the session layer, whatever layer the stage's edits go to. An empty name removes the
+    // selection there, so that the other layers decide. False if the layer cannot be edited. The prim must not be in an
+    // instance or a prototype. Appends problems as set_loaded() does.
+    bool select_variant(const pxr::SdfPath& prim, const std::string& variant_set, const std::string& variant,
+                        std::vector<Diagnostic>&);
+
     const pxr::UsdStageRefPtr& stage() const { return stage_; }
     WorkingSet working_set() const { return {stage_->GetLoadRules(), stage_->GetPopulationMask()}; }
     // What changed in content or composition since the last call, or nothing.
     std::optional<StageChanges> take_changes() { return std::exchange(changes_, std::nullopt); }
 
 private:
+    // Runs a change of the stage, and appends as warnings what is wrong only since then.
+    void change(const std::function<void()>&, std::vector<Diagnostic>&);
     void on_changed(const pxr::UsdNotice::ObjectsChanged&); // Only records; see stage-session.md.
 
     pxr::UsdStageRefPtr stage_;
