@@ -21,8 +21,8 @@ std::vector<authoring::TreeItem> tree_items(const std::vector<PrimRow>& rows, st
         const auto& row = rows[at++];
         authoring::TreeItem item{.key = row.path.GetString(),
                                  .label = row.path.GetName() + (row.active ? "" : " (inactive)")};
-        // Kumihimo rejects deeper trees, so what lies deeper is left out until kumihimo#663 is fixed.
-        if (depth == kumihimo::max_document_depth) {
+        // Kumihimo rejects deeper trees, so what lies deeper is left out.
+        if (depth == kumihimo::max_tree_depth) {
             while (at < rows.size() && rows[at].depth > depth) ++at;
         } else if (row.branch) {
             item.expanded = row.expanded;
@@ -89,7 +89,7 @@ bool PrimPanel::show(const workbench::Workbench& workbench) {
     std::vector<std::string> keys;
     if (!selection.empty())
         for (const auto& row : rows->rows)
-            if (row.depth <= kumihimo::max_document_depth && selection.contains(row.path))
+            if (row.depth <= kumihimo::max_tree_depth && selection.contains(row.path))
                 keys.push_back(row.path.GetString());
     // Selecting several rows must not scroll away from the one that was clicked.
     const bool reveal = !keys.empty() && (searched || (selected && selection.size() == 1));

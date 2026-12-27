@@ -1,16 +1,12 @@
-// The properties of the selected prim. libs/ui supplies the names.
-record Property {
-    name: string
-    value: string
-}
-
 // Keeps the headers in view.
 style Properties {
     part header_row { position: sticky  top: 0  z_index: 1  background: #1F1F1F }
 }
 
+// The properties of the selected prim. libs/ui supplies the names.
 view Properties {
-    input rows: list<Property>
+    // A name and a value in each row, as in the columns below.
+    input rows: data
     // The prim's path, or why there is none.
     input summary: string
     command properties.scroll
@@ -29,7 +25,6 @@ view Properties {
                 label: "Properties"
                 style: Properties
                 rows: rows
-                row_key: name
                 virtual_rows: true
                 width: 0
                 grow: 1

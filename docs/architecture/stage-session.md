@@ -70,7 +70,7 @@ The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the comm
 - **It shows what usdview shows by default:** also inactive prims and those in instances, but no undefined or abstract prims and no prototypes. Unlike usdview, it has no row for the pseudo-root.
 - **A search visits the stage** on the main thread. It lists the prims whose name contains the text, ignoring the case of ASCII letters, with their ancestors, and stops after 1000 matches, which the panel says.
 - **Selecting a prim expands its ancestors,** so it is in the tree once a search ends.
-- Kumihimo realizes only the rows near the visible ones. It rejects trees deeper than 64 levels ([kumihimo#663](https://github.com/animu-sphere/kumihimo/issues/663)), so the panel leaves out what lies deeper; the rows still have it.
+- Kumihimo realizes only the rows near the visible ones. It rejects trees deeper than 256 levels, so the panel leaves out what lies deeper; the rows still have it.
 
 The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the rows and commands, and [`ui`](../../tests/ui/ui_test.cpp) the panel, with pointer, wheel, key and text events in Kumihimo's runtime. Neither needs a window or GPU. The native tests check that the window passes these events on.
 

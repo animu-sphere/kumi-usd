@@ -34,17 +34,17 @@ view Window {
         color: #D9DEE6
         pointer_through: true
         MenuBar {
-            // F10 enters the bar whose ID sorts last, until kumihimo#659 is fixed.
-            id: "window-menus"
+            id: menus
             label: "Application menu"
             open: open_menu
             MenuBarMenu {
                 key: file
                 label: "File"
                 on activate: menu.file
-                MenuItem { key: open  label: "Open"  on activate: stage.open }
-                MenuItem { key: reopen  label: "Reopen Stage"  on activate: stage.reopen }
-                MenuItem { key: quit  label: "Quit"  on activate: app.quit }
+                MenuItem { key: open  label: "Open"  shortcut: "Ctrl+O"  on activate: stage.open }
+                MenuItem { key: reopen  label: "Reopen Stage"  shortcut: "Ctrl+Shift+R"  on activate: stage.reopen }
+                MenuSeparator { }
+                MenuItem { key: quit  label: "Quit"  shortcut: "Ctrl+Q"  on activate: app.quit }
             }
         }
         HorizontalSplitPane {
@@ -80,7 +80,7 @@ view Window {
                         key: camera
                         label: "Camera"
                         on activate: menu.camera
-                        MenuItem { key: frame  label: "Frame Selected"  on activate: camera.frame }
+                        MenuItem { key: frame  label: "Frame Selected"  shortcut: "F"  on activate: camera.frame }
                         MenuItem { key: reset  label: "Reset View"  on activate: camera.reset }
                     }
                 }

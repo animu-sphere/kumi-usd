@@ -212,7 +212,7 @@ public:
         }
     }
 
-    // The command that a key requests, as in usdview, or null. The menus cannot show these keys yet: kumihimo#660.
+    // The command that a key requests, as in usdview, or null. The menus in window.kumihimo show these keys.
     static const char* shortcut(const kumihimo::KeyDown& key, const authoring::RuntimeUpdate& update) {
         using kumihimo::Key;
         if (key.repeat || update.consumed) return nullptr;
@@ -619,12 +619,13 @@ void check_menus(Application& app) {
     press(app, VK_F10, {});
     press(app, VK_DOWN, {});
     expect(app.open_menu->read() == "file", "F10 and the down arrow open the first menu");
+    expect(bool(app.runtime->presentation().tree.find("menus-file-menu-shortcut-open")), "a menu shows shortcuts");
     press(app, VK_DOWN, {});
-    expect(app.runtime->focused() == "window-menus-file-menu-item-reopen", "the arrows move in a menu");
+    expect(app.runtime->focused() == "menus-file-menu-item-reopen", "the arrows move in a menu");
     press(app, VK_ESCAPE, {});
     expect(app.open_menu->read().empty(), "Escape closes a menu");
     press(app, VK_ESCAPE, {});
-    click(app, "window-menus-file");
+    click(app, "menus-file");
     app.dispatch_input();
     // A press outside a menu's own bar only closes it, also on the other bar.
     for (const char* open : {"", "camera"}) {
@@ -825,11 +826,11 @@ void check_opening(Application& app, const Options& options) {
         expect(app.frame(), "a frame presents after a menu's command");
     };
     const auto open = [&] {
-        choose(app, "window-menus-file", "open");
+        choose(app, "menus-file", "open");
         presents();
     };
     const auto reopen = [&] {
-        choose(app, "window-menus-file", "reopen");
+        choose(app, "menus-file", "reopen");
         presents();
     };
     const auto original = app.workbench.stage();
@@ -892,7 +893,7 @@ void check_workflow(Application& app, const Options& options) {
     const auto ground = fixture_color(0, -1, 0), object = fixture_color(-0.5, 0.2, 0);
 
     const auto stage = app.workbench.stage();
-    choose(app, "window-menus-file", "open");
+    choose(app, "menus-file", "open");
     presents();
     expect(app.workbench.stage() != stage && app.workbench.selection().empty() && !app.workbench.playing(),
            "the menu opens the stage anew");
@@ -1000,7 +1001,7 @@ void smoke(Options options) {
         if (merlin) check_merlin_transfers(app); // Resizing caused no fallback either.
         // Frames are still in flight when the application shuts down.
         app.frame();
-        choose(app, "window-menus-file", "quit");
+        choose(app, "menus-file", "quit");
         expect(app.window.closed(), "a menu quits");
         frames = app.presenter.counters().frames;
     }

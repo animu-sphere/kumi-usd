@@ -13,6 +13,33 @@ Each entry records:
 - known differences between the compared configurations;
 - where the raw data and the command to reproduce it are kept.
 
+## 2026-12-27: properties with Kumihimo 0.11.3
+
+**In short:** with Kumihimo 0.11.3 and shared rows in the property list, a new value among 5,001 properties took 5 ms at the median instead of 11 to 12, and scrolling them 3.5 ms instead of 6 to 7.
+
+The same measurement as [below](#2026-12-27-prim-tree-and-properties), repeated after the move from Kumihimo 0.11.2. Milliseconds from the input until the frame that shows its effect is submitted: p50, with p95 and p99 in parentheses. "Before" is the entry below.
+
+| Step | | 1,000 prims | 10,000 prims | 100,000 prims |
+| --- | --- | --- | --- | --- |
+| Show 5,001 properties | Before | 26.6 (29.1, 29.3) | 27.2 (29.3, 29.4) | 27.5 (28.8, 29.5) |
+| | After | 20.1 (22.0, 23.2) | 20.2 (22.2, 27.0) | 21.0 (24.2, 28.0) |
+| Scroll them by one notch | Before | 6.1 (7.6, 8.8) | 6.4 (7.9, 9.1) | 6.6 (8.6, 9.4) |
+| | After | 3.5 (3.9, 4.3) | 3.6 (4.2, 4.6) | 3.6 (3.8, 4.2) |
+| Change the time, with one of them animated | Before | 12.4 (13.8, 14.3) | 11.9 (13.6, 15.7) | 11.2 (14.0, 15.5) |
+| | After | 4.7 (5.4, 5.6) | 4.7 (5.5, 5.7) | 4.8 (5.7, 7.4) |
+| Set an attribute on the stage | Before | 4.7 (5.8, 6.9) | 36.4 (40.5, 41.6) | 417.7 (476.4, 659.5) |
+| | After | 5.5 (6.1, 6.5) | 33.7 (36.6, 37.9) | 369.5 (385.3, 404.1) |
+
+**What the results do and do not show**
+
+- The version and the use of [shared rows](https://github.com/animu-sphere/kumihimo/issues/662) changed together, so their shares are not separated.
+- Setting an attribute with 1,000 prims took 0.8 ms longer. The medians of the six sets of runs lay between 4.4 and 5.6 ms, so whether this is a regression is open.
+- Some other steps with 100,000 prims were also shorter, by up to about a quarter at the median. Nothing here was meant to change them, and the conditions of the two entries were not interleaved, so this is not claimed as an improvement.
+
+**Conditions.** As below, except: Kumihimo 0.11.3 (`5cca7ca9156ab084bf7bb394af28e4d89c02515e`), the KumiUSD commit that adds this entry, and 18 runs in six sets, so 180 samples of each step, or 54 of opening. Each set started after the CPU had been idle for 30 seconds. Three earlier sets are left out: one was made before the last change to the code, and two while other programs were building. Correctness was checked in the same way, and the same things were not measured.
+
+The times of every sample, also of the other steps, are in [`2026-12-27-rtx-a5000-kumihimo-0.11.3.json`](../../benchmarks/interaction/results/2026-12-27-rtx-a5000-kumihimo-0.11.3.json).
+
 ## 2026-12-27: prim tree and properties
 
 **In short:** selecting and scrolling took 3 to 5 ms at the median, whether the tree had 1,000 or 100,000 rows. What reads the rows again grows with their number: with 100,000 prims below one expanded parent, expanding it took 0.16 s and any change on the stage 0.42 s.
@@ -41,7 +68,7 @@ A frame without input took 0.7 to 0.9 ms at the median, with the tree collapsed 
 
 - Most of the time passes before the frame, while the command runs and the panels take the new state. The exceptions are opening, where the frame makes a new renderer and took 1.08 s of the 1.30 s at 100,000 prims, and a change on the stage, where it took 0.25 s of the 0.42 s. After a change, that frame also [measures the stage's bounds again](../architecture/stage-session.md#implemented-camera). How its time divides between that and Hydra was not measured.
 - A change on the stage reads every row again, also when it cannot affect the tree, as here. This is the slowest step after opening, and matters once stages are edited or animated from outside.
-- A new value among 5,001 properties makes Kumihimo take in all rows again, reported as [kumihimo#662](https://github.com/animu-sphere/kumihimo/issues/662). Its share of the 9 to 10 ms before the frame was not separated here.
+- A new value among 5,001 properties makes Kumihimo take in all rows again, reported as [kumihimo#662](https://github.com/animu-sphere/kumihimo/issues/662). Its share of the 9 to 10 ms before the frame was not separated here. It is fixed in 0.11.3, [measured above](#2026-12-27-properties-with-kumihimo-0113).
 - Searching 100,000 prims without a match took 43 to 130 ms until the panels had their new state in the first run, and 25 to 45 ms in the other two. Why was not examined.
 
 **Conditions**

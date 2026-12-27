@@ -87,7 +87,7 @@ The window is laid out as usdview's, which has no toolbar: a menu bar for the wi
 | Camera > Reset View | | `camera.reset` |
 | Play, or Stop while the stage plays | Space | `playback.set` |
 
-F10 enters the window's menu bar. Unlike in usdview, Space belongs to a control that has the focus, such as a row of the prim tree, and only otherwise plays or stops. usdview's frame slider and frame field are not implemented.
+The menus show the keys of their items; the application handles them. F10 enters the window's menu bar. Unlike in usdview, Space belongs to a control that has the focus, such as a row of the prim tree, and only otherwise plays or stops. usdview's frame slider and frame field are not implemented.
 
 The native tests choose every item with the mouse and press these keys, except F, which the test `ui` covers, and Ctrl+Q, which no test presses.
 

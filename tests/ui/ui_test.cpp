@@ -253,7 +253,7 @@ void shows_many_prims() {
 void survives_deep_stages() {
     const auto layer = SdfLayer::CreateAnonymous("deep.usda");
     SdfPath path = SdfPath::AbsoluteRootPath();
-    for (int i = 0; i < 80; ++i) {
+    for (int i = 0; i < 300; ++i) {
         path = path.AppendChild(TfToken("P" + std::to_string(i)));
         SdfCreatePrimInLayer(layer, path)->SetSpecifier(SdfSpecifierDef);
     }
@@ -261,8 +261,13 @@ void survives_deep_stages() {
     host.open(layer->GetIdentifier());
     host.requested.push_back(workbench::SelectPrims{{path}});
     host.settle();
-    check(host.workbench.prim_rows()->rows.size() == 80);
-    check(host.runtime->semantic("prims").value->item_count == std::uint64_t(max_document_depth));
+    check(host.workbench.prim_rows()->rows.size() == 300);
+    check(host.runtime->semantic("prims").value->item_count == std::uint64_t(max_tree_depth));
+    // The deepest prim that the tree has room for is shown when it is selected.
+    while (path.GetPathElementCount() > max_tree_depth) path = path.GetParentPath();
+    host.requested.push_back(workbench::SelectPrims{{path}});
+    host.settle();
+    check(host.rows().ends_with(">P" + std::to_string(max_tree_depth - 1) + "\n"));
 }
 
 void inspects(const std::string& fixture) {
