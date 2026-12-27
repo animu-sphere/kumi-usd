@@ -226,6 +226,18 @@ void follows_the_stage(const std::string& fixture) {
     check(host.rows() == "Camera\n>World (inactive)\n");
 }
 
+void shows_unloaded_prims() {
+    const auto layer = SdfLayer::CreateAnonymous("payload.usda");
+    check(layer->ImportFromString(
+        "#usda 1.0\ndef \"Part\" {\n def \"Child\" {}\n}\ndef \"Prim\" (payload = </Part>) {}\n"));
+    Host host;
+    host.open(layer->GetIdentifier());
+    check(host.rows() == "Part\nPrim\n");
+    host.workbench.stage()->Unload(SdfPath("/Prim"));
+    host.settle();
+    check(host.rows() == "Part\nPrim (unloaded)\n");
+}
+
 // Every prim is reachable in a large stage, and only the rows near the visible ones are made.
 void shows_many_prims() {
     constexpr int count = 20000;
@@ -565,6 +577,7 @@ int main(int argc, char** argv) {
         browses(argv[1]);
         searches(argv[1]);
         follows_the_stage(argv[1]);
+        shows_unloaded_prims();
         shows_many_prims();
         survives_deep_stages();
         inspects(argv[1]);

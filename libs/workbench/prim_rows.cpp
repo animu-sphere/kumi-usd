@@ -14,12 +14,14 @@ namespace {
 
 Usd_PrimFlagsPredicate shown() { return UsdTraverseInstanceProxies(UsdPrimIsDefined && !UsdPrimIsAbstract); }
 
+bool unloaded(const UsdPrim& prim) { return prim.IsActive() && !prim.IsLoaded() && prim.HasAuthoredPayloads(); }
+
 void browse(const UsdPrim& parent, std::size_t depth, const SdfPathSet& expanded, std::vector<PrimRow>& rows) {
     for (const auto& prim : parent.GetFilteredChildren(shown())) {
         const bool branch = !prim.GetFilteredChildren(shown()).empty();
         const auto path = prim.GetPath();
         const bool open = branch && expanded.contains(path);
-        rows.push_back({path, depth, prim.IsActive(), branch, open});
+        rows.push_back({path, depth, prim.IsActive(), branch, open, unloaded(prim)});
         if (open) browse(prim, depth + 1, expanded, rows);
     }
 }
@@ -37,8 +39,11 @@ void search(const UsdStageRefPtr& stage, const std::string& text, PrimRows& resu
         }
         ++result.matches;
         for (std::size_t i = 0; i < lineage.size(); ++i)
-            if (!std::exchange(lineage[i].second, true))
-                result.rows.push_back({lineage[i].first.GetPath(), i + 1, lineage[i].first.IsActive()});
+            if (!std::exchange(lineage[i].second, true)) {
+                const auto& found = lineage[i].first;
+                result.rows.push_back(
+                    {.path = found.GetPath(), .depth = i + 1, .active = found.IsActive(), .unloaded = unloaded(found)});
+            }
     }
 }
 

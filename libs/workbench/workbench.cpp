@@ -23,6 +23,12 @@ bool has_camera(const UsdStageRefPtr& stage, const SdfPath& path) {
     return prim && prim.IsActive() && UsdGeomCamera(prim);
 }
 
+// By usdview's rule.
+bool loadable(const UsdPrim& prim) {
+    return prim && prim.IsActive() && !prim.IsPrototype() && !prim.IsInPrototype() &&
+           (prim.IsGroup() || prim.HasAuthoredPayloads());
+}
+
 TimeRange range_of(const UsdStageRefPtr& stage) { return {stage->GetStartTimeCode(), stage->GetEndTimeCode()}; }
 
 } // namespace
@@ -54,9 +60,19 @@ Result Workbench::execute(const Request& request) {
 
 Result Workbench::run(const OpenStage& command) {
     if (command.path.empty()) return refused("The path of the stage is empty");
+    usd::WorkingSet working_set;
+    if (!command.payloads) working_set.payloads = UsdStageLoadRules::LoadNone();
+    for (const auto& path : command.mask)
+        if (!path.IsAbsolutePath() || !path.IsAbsoluteRootOrPrimPath())
+            return refused("<" + path.GetString() + "> in the population mask is not the path of a prim");
+    if (!command.mask.empty()) working_set.mask = UsdStagePopulationMask(command.mask);
     std::vector<Diagnostic> diagnostics;
-    auto opened = usd::OpenedStage::open(command.path, diagnostics);
+    auto opened = usd::OpenedStage::open(command.path, diagnostics, working_set);
     if (!opened) return not_opened(command.path, std::move(diagnostics));
+    for (const auto& path : command.mask)
+        if (!opened->stage()->GetPrimAtPath(path))
+            diagnostics.push_back({Diagnostic::Severity::warning,
+                                   "The stage has no prim at <" + path.GetString() + "> in the population mask"});
     if (!command.camera.IsEmpty() && !has_camera(opened->stage(), command.camera)) {
         diagnostics.push_back(
             {Diagnostic::Severity::error, "The stage has no camera at <" + command.camera.GetString() + ">"});
@@ -76,11 +92,31 @@ Result Workbench::run(const OpenStage& command) {
 Result Workbench::run(const ReopenStage&) {
     const auto path = stage()->GetRootLayer()->GetIdentifier();
     std::vector<Diagnostic> diagnostics;
-    auto opened = usd::OpenedStage::open(path, diagnostics);
+    auto opened = usd::OpenedStage::open(path, diagnostics, session_.opened->working_set());
     if (!opened) return not_opened(path, std::move(diagnostics));
     session_.opened = std::move(opened);
     ++revision_;
     drop_outdated({.resynced = {SdfPath::AbsoluteRootPath()}});
+    return succeeded(std::move(diagnostics));
+}
+
+Result Workbench::run(const ReloadLayers&) {
+    std::vector<Diagnostic> diagnostics;
+    session_.opened->reload(diagnostics);
+    settle();
+    return succeeded(std::move(diagnostics));
+}
+
+Result Workbench::run(const LoadPrims& command) {
+    SdfPathSet paths;
+    for (const auto& path : command.paths) {
+        if (!has_prim(path)) return refused("The stage has no prim at <" + path.GetString() + ">");
+        if (loadable(stage()->GetPrimAtPath(path))) paths.insert(path);
+    }
+    if (paths.empty()) return refused("No prim to load or unload is active and has a payload or is a model group");
+    std::vector<Diagnostic> diagnostics;
+    session_.opened->set_loaded(paths, command.loaded, diagnostics);
+    settle();
     return succeeded(std::move(diagnostics));
 }
 
@@ -276,6 +312,11 @@ void Workbench::forget_missing() {
 
 bool Workbench::has_prim(const SdfPath& path) const {
     return path.IsAbsoluteRootOrPrimPath() && stage()->GetPrimAtPath(path);
+}
+
+bool Workbench::selection_loadable() const {
+    return std::ranges::any_of(session_.selection,
+                               [this](const SdfPath& path) { return loadable(stage()->GetPrimAtPath(path)); });
 }
 
 const Sphere& Workbench::stage_bounds() const {

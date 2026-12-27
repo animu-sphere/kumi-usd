@@ -38,13 +38,19 @@ Not exercised: production or large scenes, textures, transparency, the stage's o
 
 ## Stage session and commands
 
-[One stage session](../architecture/stage-session.md#implemented-one-session) and [its commands](../architecture/commands.md#implemented-commands) are Validated by the test `workbench` on 2026-12-27, with the build and OS above and without a window, GPU or Kumihimo. The stages were the fixture and small layers in memory. Keeping what a change cannot affect was checked there against reading everything again, over random edits of prims, properties, variants and instances. Skeletons, point instancers, payloads and layer changes from outside were not part of those edits.
+[One stage session](../architecture/stage-session.md#implemented-one-session) and [its commands](../architecture/commands.md#implemented-commands) are Validated by the test `workbench` on 2026-12-27, with the build and OS above and without a window, GPU or Kumihimo. The stages were the fixture and small layers in memory. Keeping what a change cannot affect was checked there against reading everything again, over random edits of prims, properties, variants, payloads and instances. Skeletons, point instancers and layer changes from outside were not part of those edits.
 
 ## Opening and reopening
 
 [Opening another stage and reopening the current one](../architecture/stage-session.md#implemented-opening-and-reopening) are Validated by the test `workbench` without a window or GPU, and by the native tests above in the window, on 2026-12-27. Layers that changed, disappeared and broke, a layer that another stage had loaded, and a path with Japanese characters were exercised. The tests replace the file dialog. The dialog itself was tried once by a script: cancelling it, and choosing a valid and a broken file.
 
 Not exercised: production stages, layers other than `.usda`, value clips, asset resolvers other than the default, and files on a network.
+
+## Loading
+
+[Reloading layers, loading and unloading payloads, and opening a stage in part](../architecture/stage-session.md#implemented-loading) are Validated by the test `workbench` without a window or GPU, on 2026-12-27. The native tests above also unload, load and reload a scene in the window, with Storm and Merlin. Nested, missing and instanced payloads, and layers that changed, broke, disappeared and appeared were exercised. The options `--unloaded` and `--mask` were tried by hand with Storm on the fixture, which has no payloads.
+
+Not exercised: production stages, the time that loading takes, textures and value clips that changed on disk, and unloading while the stage plays.
 
 ## Whole workflow
 

@@ -70,6 +70,8 @@ const SdfPath object("/World/Object"), ground("/World/Ground");
 void declares_commands() {
     check(id(OpenStage{}) == "stage.open" && kind(OpenStage{}) == Kind::external_access);
     check(id(ReopenStage{}) == "stage.reopen" && kind(ReopenStage{}) == Kind::external_access);
+    check(id(ReloadLayers{}) == "stage.reload" && kind(ReloadLayers{}) == Kind::external_access);
+    check(id(LoadPrims{}) == "prims.load" && kind(LoadPrims{}) == Kind::external_access);
     check(id(SelectPrims{}) == "selection.set" && kind(SelectPrims{}) == Kind::view_state);
     check(id(ExpandPrim{}) == "prims.expand" && kind(ExpandPrim{}) == Kind::view_state);
     check(id(SearchPrims{}) == "prims.search" && kind(SearchPrims{}) == Kind::view_state);
@@ -112,7 +114,8 @@ void opens(const std::string& fixture) {
     check_refused(workbench, {SelectPrims{{object}}, 1});
 }
 
-// The prim tree as text: one name for each row, indented by depth, with + or - before a collapsed or expanded branch.
+// The prim tree as text: one name for each row, indented by depth, with + or - before a collapsed or expanded branch,
+// ! after an inactive prim and ? after one whose payload is not loaded.
 std::string tree(const Workbench& workbench) {
     std::string result;
     for (const auto& row : workbench.prim_rows()->rows)
@@ -120,7 +123,7 @@ std::string tree(const Workbench& workbench) {
                   (!row.branch    ? ""
                    : row.expanded ? "-"
                                   : "+") +
-                  row.path.GetName() + (row.active ? "" : "!") + "\n";
+                  row.path.GetName() + (row.active ? "" : "!") + (row.unloaded ? "?" : "") + "\n";
     return result;
 }
 
@@ -238,6 +241,186 @@ void reopens() {
 
     const auto extensions = kumiusd::usd::stage_extensions();
     check(extensions.size() >= 4 && extensions[0] == "usd" && extensions[1] == "usda");
+}
+
+void reloads_layers() {
+    const Files files;
+    const SdfPath kept("/Root/Kept"), dropped("/Root/Dropped"), session("/Session");
+    const std::string root = "def \"Root\" (references = @./part.usda@</Part>) {}\n"
+                             "def \"Late\" (references = @./late.usda@</Part>) {}\n";
+    const auto part = [](const char* size, const char* more) {
+        return "def \"Part\" {\ndef Cube \"Kept\" {\ndouble size = " + std::string(size) + "\n}\n" + more + "\n}\n";
+    };
+    files.write("root.usda", root);
+    files.write("part.usda", part("1", "def \"Dropped\" {}"));
+    Workbench workbench;
+    check_refused(workbench, {ReloadLayers{}});
+    check(workbench.execute({OpenStage{files.path("root.usda")}}).diagnostics.size() == 1); // late.usda is missing.
+    check_succeeds(workbench, {SelectPrims{{kept, dropped}}});
+    check_succeeds(workbench, {SetTime{7}});
+    check_succeeds(workbench, {OrbitCamera{30, 10}});
+    const auto stage = workbench.stage();
+    const auto view = workbench.camera().GetTransform();
+    const auto size = [&] {
+        double value = 0;
+        stage->GetPrimAtPath(kept).GetAttribute(TfToken("size")).Get(&value);
+        return value;
+    };
+
+    // Nothing changed on disk, so nothing changes here.
+    const auto revision = workbench.revision();
+    const auto rows = workbench.prim_rows();
+    check(workbench.execute({ReloadLayers{}}).diagnostics.size() == 1);
+    check(workbench.revision() == revision && workbench.prim_rows() == rows);
+
+    // The stage stays and follows the files, also one that was missing. Only edits in the session layer survive.
+    stage->SetEditTarget(stage->GetSessionLayer());
+    stage->DefinePrim(session);
+    stage->SetEditTarget(stage->GetRootLayer());
+    stage->DefinePrim(SdfPath("/Unsaved"));
+    files.write("part.usda", part("25", "def \"New\" {}"));
+    files.write("late.usda", "def \"Part\" {\ndef \"Found\" {}\n}\n");
+    auto result = workbench.execute({ReloadLayers{}});
+    check(result.outcome == Outcome::succeeded && result.diagnostics.empty() &&
+          result.revision == workbench.revision());
+    check(workbench.stage() == stage && size() == 25 && stage->GetPrimAtPath(session) &&
+          !stage->GetPrimAtPath(SdfPath("/Unsaved")) && stage->GetPrimAtPath(SdfPath("/Late/Found")));
+    check(workbench.selection() == SdfPathVector{kept} && workbench.take_diagnostics().size() == 1);
+    check(workbench.time() == 7 && workbench.camera().GetTransform() == view);
+
+    // What cannot be read keeps its content, also the root layer, and is told once.
+    for (const auto* broken : {"part.usda", "root.usda"}) {
+        files.write(broken, "def \"Part\" {");
+        result = workbench.execute({ReloadLayers{}});
+        check(result.outcome == Outcome::succeeded && !result.diagnostics.empty() && size() == 25);
+        std::vector<std::string> messages;
+        for (const auto& diagnostic : result.diagnostics) {
+            check(diagnostic.severity == Diagnostic::Severity::warning);
+            messages.push_back(diagnostic.message);
+        }
+        std::ranges::sort(messages);
+        check(std::ranges::adjacent_find(messages) == messages.end());
+        check(std::ranges::any_of(messages, [&](const auto& text) { return text.find(broken) != std::string::npos; }));
+        check(TfErrorMark().IsClean());
+    }
+    std::filesystem::remove(files.path("part.usda"));
+    files.write("root.usda", root);
+    result = workbench.execute({ReloadLayers{}});
+    check(result.outcome == Outcome::succeeded && !result.diagnostics.empty() && size() == 25);
+    files.write("part.usda", part("5", ""));
+    check(workbench.execute({ReloadLayers{}}).diagnostics.empty() && size() == 5);
+}
+
+void loads_payloads() {
+    const Files files;
+    const SdfPath set("/Set"), one("/Set/One"), two("/Set/Two"), inner("/Set/One/Inner"), deep("/Set/One/Inner/Deep");
+    files.write("deep.usda", "def \"Part\" {\ndef Cube \"Deep\" {}\n}\n");
+    files.write("part.usda", "def \"Part\" {\ndef \"Inner\" (payload = @./deep.usda@</Part>) {}\n}\n");
+    files.write("root.usda", R"(def "Set" (kind = "group") {
+    def "One" (payload = @./part.usda@</Part>) {}
+    def "Two" (payload = @./part.usda@</Part>) {}
+    def "Bad" (payload = @./missing.usda@</Part>) {}
+    def "Off" (
+        active = false
+        payload = @./part.usda@</Part>
+    ) {}
+}
+def "Plain" {
+    def "Below" (payload = @./part.usda@</Part>) {}
+}
+)");
+    Workbench workbench;
+    check_refused(workbench, {LoadPrims{{set}}});
+    check(!workbench.selection_loadable());
+    // Without payloads, their files are not even looked for.
+    auto result = workbench.execute({OpenStage{.path = files.path("root.usda"), .payloads = false}});
+    check(result.outcome == Outcome::succeeded && result.diagnostics.empty() &&
+          workbench.stage()->GetUsedLayers().size() == 2);
+    check_succeeds(workbench, {ExpandPrim{set}});
+    check(tree(workbench) == "-Set\n One?\n Two?\n Bad?\n Off!\n+Plain\n");
+    check_succeeds(workbench, {SearchPrims{"one"}});
+    check(tree(workbench) == "-Set\n One?\n");
+    check_succeeds(workbench, {SearchPrims{""}});
+
+    // One prim, with all payloads below it.
+    const auto revision = workbench.revision();
+    check_succeeds(workbench, {LoadPrims{{one}}});
+    check(workbench.revision() == revision + 1 && workbench.stage()->GetPrimAtPath(deep) &&
+          !workbench.stage()->GetPrimAtPath(two).IsLoaded());
+    check(tree(workbench) == "-Set\n +One\n Two?\n Bad?\n Off!\n+Plain\n");
+    // Again, it changes nothing.
+    check_succeeds(workbench, {LoadPrims{{one}}});
+    check(workbench.revision() == revision + 1);
+
+    // Unloading drops what was selected in the payload, and says so.
+    check_succeeds(workbench, {SelectPrims{{deep}}});
+    check(!workbench.selection_loadable());
+    check_succeeds(workbench, {LoadPrims{{inner}, false}});
+    check(workbench.selection().empty() && workbench.take_diagnostics().size() == 1);
+    check(tree(workbench) == "-Set\n -One\n  Inner?\n Two?\n Bad?\n Off!\n+Plain\n");
+
+    // Reopening and reloading keep what is loaded.
+    const auto loaded = tree(workbench);
+    check_succeeds(workbench, {ReopenStage{}});
+    check(tree(workbench) == loaded && workbench.execute({ReloadLayers{}}).diagnostics.empty() &&
+          tree(workbench) == loaded);
+
+    // A model group and the pseudo-root stand for all in them. What is wrong in a payload is told when it is loaded.
+    result = workbench.execute({LoadPrims{{set}}});
+    check(result.outcome == Outcome::succeeded && result.diagnostics.size() == 1 &&
+          result.diagnostics[0].message.find("missing.usda") != std::string::npos);
+    check(workbench.stage()->GetPrimAtPath(two.AppendChild(TfToken("Inner"))).IsLoaded() &&
+          !workbench.stage()->GetPrimAtPath(SdfPath("/Plain/Below")).IsLoaded());
+    check(workbench.execute({LoadPrims{{one}, false}}).diagnostics.empty()); // The other problem is not new.
+    check_succeeds(workbench, {LoadPrims{{SdfPath::AbsoluteRootPath()}, false}});
+    check(workbench.stage()->GetUsedLayers().size() == 2);
+    check(workbench.execute({LoadPrims{{SdfPath::AbsoluteRootPath()}}}).diagnostics.size() == 1);
+    check(workbench.stage()->GetPrimAtPath(SdfPath("/Plain/Below")).IsLoaded());
+
+    // What is not loadable is refused, unless something else is.
+    const SdfPath plain("/Plain"), off("/Set/Off");
+    check_refused(workbench, {LoadPrims{}});
+    check_refused(workbench, {LoadPrims{{plain, off}}});
+    check_refused(workbench, {LoadPrims{{one, SdfPath("/Nothing")}}});
+    check_succeeds(workbench, {LoadPrims{{plain, one}, false}});
+    check(!workbench.stage()->GetPrimAtPath(one).IsLoaded() &&
+          workbench.stage()->GetPrimAtPath(SdfPath("/Plain/Below")).IsLoaded());
+    check_succeeds(workbench, {SelectPrims{{plain, off}}});
+    check(!workbench.selection_loadable());
+    check_succeeds(workbench, {SelectPrims{{plain, one}}});
+    check(workbench.selection_loadable());
+    check(TfErrorMark().IsClean());
+}
+
+void masks_the_population() {
+    const Files files;
+    files.write("root.usda", R"(def "World" {
+    def "One" {
+        def "Child" {}
+    }
+    def "Two" {}
+}
+def "Other" {}
+)");
+    const auto path = files.path("root.usda");
+    const SdfPath one("/World/One"), gone("/World/Gone");
+    Workbench workbench;
+    check_refused(workbench, {OpenStage{.path = path, .mask = {SdfPath("/World.size")}}});
+    check_refused(workbench, {OpenStage{.path = path, .mask = {SdfPath("World")}}});
+    check_succeeds(workbench, {OpenStage{.path = path, .mask = {one}}});
+    check_succeeds(workbench, {SelectPrims{{SdfPath("/World/One/Child")}}});
+    check(tree(workbench) == "-World\n -One\n  Child\n");
+    check_succeeds(workbench, {ReopenStage{}});
+    check(tree(workbench) == "-World\n -One\n  Child\n");
+
+    // A prim that does not exist gives a warning. Another stage has no mask.
+    const auto result = workbench.execute({OpenStage{.path = path, .mask = {one, gone}}});
+    check(result.outcome == Outcome::succeeded && result.diagnostics.size() == 1 &&
+          result.diagnostics[0].message.find(gone.GetString()) != std::string::npos);
+    check(workbench.execute({OpenStage{.path = path, .camera = SdfPath("/Other"), .mask = {one}}}).outcome ==
+          Outcome::failed);
+    check_succeeds(workbench, {OpenStage{path}});
+    check(tree(workbench) == "+World\nOther\n");
 }
 
 void reports_composition_errors() {
@@ -398,6 +581,18 @@ def Xform "Plain" (
     }
     def Scope "Empty" { }
 }
+def Xform "Three" (
+    instanceable = true
+    payload = </Source>
+)
+{
+}
+def Xform "Four" (
+    instanceable = true
+    payload = </Source>
+)
+{
+}
 def Material "Look"
 {
     def Shader "Surface"
@@ -409,10 +604,29 @@ def Material "Look"
     Workbench workbench;
     check_succeeds(workbench, {OpenStage{layer->GetIdentifier()}});
     const auto stage = workbench.stage();
-    const std::vector<const char*> paths{
-        "/Source",     "/Source/Shape",   "/Source/Inner", "/Source/Inner/Deep", "/One",   "/One/Shape",
-        "/One/Inner",  "/One/Inner/Deep", "/Two",          "/Two/Shape",         "/Plain", "/Plain/Part",
-        "/Plain/More", "/Plain/Cube",     "/Plain/Empty",  "/Plain/New",         "/Look",  "/Look/Surface"};
+    const std::vector<const char*> paths{"/Source",
+                                         "/Source/Shape",
+                                         "/Source/Inner",
+                                         "/Source/Inner/Deep",
+                                         "/One",
+                                         "/One/Shape",
+                                         "/Three",
+                                         "/Three/Inner",
+                                         "/Three/Inner/Deep",
+                                         "/Four",
+                                         "/Four/Shape",
+                                         "/One/Inner",
+                                         "/One/Inner/Deep",
+                                         "/Two",
+                                         "/Two/Shape",
+                                         "/Plain",
+                                         "/Plain/Part",
+                                         "/Plain/More",
+                                         "/Plain/Cube",
+                                         "/Plain/Empty",
+                                         "/Plain/New",
+                                         "/Look",
+                                         "/Look/Surface"};
     std::mt19937 random(7);
     const auto pick = [&](std::size_t count) { return std::size_t(random() % count); };
     SdfPathSet expanded;
@@ -423,13 +637,19 @@ def Material "Look"
         for (auto edits = 1 + pick(3); edits > 0; --edits) {
             const SdfPath path(paths[pick(paths.size())]);
             auto prim = stage->GetPrimAtPath(path);
-            const auto action = pick(12);
+            const auto action = pick(13);
             if (action == 0 && path.GetName() == "New") {
                 UsdGeomCube::Define(stage, path);
                 continue;
             }
             if (!prim || prim.IsInstanceProxy()) continue;
             const double number = double(1 + pick(20));
+            if (action == 12 && prim.IsActive() && prim.HasAuthoredPayloads()) {
+                if (pick(2))
+                    stage->Load(path);
+                else
+                    stage->Unload(path);
+            }
             if (action == 1) prim.SetActive(pick(3) > 0);
             if (action == 2)
                 if (const UsdGeomCube cube{prim}) cube.GetSizeAttr().Set(number);
@@ -1011,6 +1231,9 @@ int main(int argc, char** argv) {
         declares_commands();
         opens(argv[1]);
         reopens();
+        reloads_layers();
+        loads_payloads();
+        masks_the_population();
         reports_composition_errors();
         selects(argv[1]);
         follows_changes(argv[1]);

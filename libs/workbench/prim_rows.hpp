@@ -28,6 +28,7 @@ struct PrimRow {
     bool active = true;
     bool branch = false; // Has children to show. They follow it if it is expanded.
     bool expanded = false;
+    bool unloaded = false; // Has a payload that is not loaded, so more may be in it.
     bool operator==(const PrimRow&) const = default;
 };
 
