@@ -18,6 +18,7 @@
 #include <kumihimo/ui/runtime.hpp>
 #pragma warning(push, 0)
 #include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/usd/attribute.h>
 #include <pxr/usd/usd/prim.h>
 #pragma warning(pop)
 #include <algorithm>
@@ -98,6 +99,7 @@ struct Options {
     bool smoke = false;
     // A benchmark run writes its raw samples to this file and its last image beside it, as .ppm.
     std::filesystem::path benchmark;
+    std::filesystem::path interaction_benchmark; // Also writes raw samples, of operating the panels.
     int viewport_width = 1280, viewport_height = 720, frames = 300;
     bool vsync = true;
 };
@@ -872,6 +874,59 @@ void check_opening(Application& app, const Options& options) {
     check_frame(app, {1280, 720});
 }
 
+// What a person does with a stage that they do not know yet: open it, search for a prim, select it, read its properties
+// and look at it. Only input to the window, so every part of the application takes part.
+void check_workflow(Application& app, const Options& options) {
+    const auto window = app.window.handle();
+    const auto original = std::exchange(app.choose_stage, [&] { return path_of(options.stage); });
+    const auto presents = [&](win32::Capture* capture = nullptr) {
+        app.dispatch_input();
+        app.settle();
+        expect(app.frame(capture), "a step of the workflow presents");
+    };
+    const auto shows = [&](const Color& color) {
+        win32::Capture capture;
+        presents(&capture);
+        return close(viewport_pixel(app, capture, 0.5, 0.5), color);
+    };
+    const auto ground = fixture_color(0, -1, 0), object = fixture_color(-0.5, 0.2, 0);
+
+    const auto stage = app.workbench.stage();
+    choose(app, "window-menus-file", "open");
+    presents();
+    expect(app.workbench.stage() != stage && app.workbench.selection().empty() && !app.workbench.playing(),
+           "the menu opens the stage anew");
+    expect(shows(ground), "the whole stage is in view, with its ground in the middle");
+
+    click(app, "prim-search");
+    for (const wchar_t unit : std::wstring(L"object")) SendMessageW(window, WM_CHAR, unit, 1);
+    presents();
+    expect(app.workbench.prim_rows()->matches == 1, "the search finds the prim");
+    click(app, "prims-item-/World/Object");
+    presents();
+    expect(app.workbench.selection() == pxr::SdfPathVector{pxr::SdfPath("/World/Object")}, "a click selects the match");
+    expect(take(app.runtime->semantic("property-summary")).name == "/World/Object" &&
+               take(app.runtime->semantic(authoring::table_cell_id("properties", "doubleSided", "value"))).value ==
+                   "false",
+           "the properties are those of the selected prim");
+
+    press(app, 'F', {});
+    expect(shows(object), "F brings the selected prim to the middle");
+    click(app, "prim-search");
+    press(app, VK_ESCAPE, {});
+    presents();
+    expect(app.workbench.prim_rows()->search.empty() && app.runtime->semantic("prims-item-/World/Object"),
+           "without the search, the tree still shows the selected prim");
+    choose(app, "view-menus-camera", "reset");
+    expect(shows(ground) && app.workbench.selection().size() == 1, "a reset shows the whole stage again");
+    expect(app.message->read().empty(), "nothing went wrong");
+
+    app.choose_stage = original;
+    require(app.workbench, workbench::OpenStage{options.stage, pxr::SdfPath("/Camera")});
+    require(app.workbench, workbench::SetPlaying{true});
+    app.settle();
+}
+
 // The free camera frames the fixture: its large ground is in the middle, and nothing is at the upper corners.
 void check_free_camera(Options options) {
     options.camera = {};
@@ -921,6 +976,7 @@ void smoke(Options options) {
         check_camera(app);
         check_stage_change(app);
         check_opening(app, options);
+        check_workflow(app, options);
         check_frame(app, {1280, 720});
         expect_no_errors(app, "in steady frames");
         // A still scene converges, so that an idle window can sleep.
@@ -1041,12 +1097,169 @@ void benchmark(const Options& options) {
     if (!file || !pixels) throw std::runtime_error("Cannot write the benchmark's results");
 }
 
+// Operates the panels on a stage from benchmarks/interaction/make_scene.py, by input to the window. Each sample is the
+// time from the input until its commands are executed and the panels have their new state, and then until the frame that
+// shows it is submitted.
+void interaction_benchmark(const Options& options) {
+    Application app(options);
+    const auto window = app.window.handle();
+    require(app.workbench, workbench::SetPlaying{false});
+    app.settle();
+    app.window.poll(false);
+
+    std::ofstream file(options.interaction_benchmark);
+    file << std::setprecision(6) << "{";
+    const char* separator = "\n";
+    const auto correct = [](bool condition, const std::string& step) {
+        if (!condition) throw std::runtime_error("The step \"" + step + "\" did not do what it measures");
+    };
+    // `act` gives input to the window. `prepare` is not measured, and nor are the first samples.
+    using Step = std::function<void()>;
+    const auto measure = [&](const std::string& name, int count, const Step& prepare, const Step& act,
+                             const std::function<bool()>& done) {
+        constexpr int warmup = 2;
+        std::array<std::vector<double>, 2> samples;
+        for (int i = 0; i < warmup + count; ++i) {
+            prepare();
+            app.dispatch_input();
+            app.settle();
+            for (std::uint32_t j = 0; j <= win32::Presenter::frames_in_flight; ++j) app.frame();
+            const auto start = std::chrono::steady_clock::now();
+            act();
+            app.dispatch_input();
+            app.settle();
+            const auto settled = std::chrono::steady_clock::now();
+            const bool presented = app.frame();
+            const auto end = std::chrono::steady_clock::now();
+            correct(presented && done(), name);
+            if (i < warmup) continue;
+            samples[0].push_back(std::chrono::duration<double, std::milli>(settled - start).count());
+            samples[1].push_back(std::chrono::duration<double, std::milli>(end - settled).count());
+        }
+        file << std::exchange(separator, ",\n") << "\"" << name << "\": {";
+        for (std::size_t part = 0; part < samples.size(); ++part) {
+            file << (part ? ", \"frame_ms\": [" : "\"update_ms\": [");
+            for (std::size_t i = 0; i < samples[part].size(); ++i) file << (i ? "," : "") << samples[part][i];
+            file << "]";
+        }
+        file << "}";
+    };
+    const auto press_at = [&](POINT at) {
+        SendMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(at.x, at.y));
+        SendMessageW(window, WM_LBUTTONUP, 0, MAKELPARAM(at.x, at.y));
+    };
+    const auto key = [&](WPARAM code) { SendMessageW(window, WM_KEYDOWN, code, 1); };
+    const auto type = [&](const wchar_t* text) {
+        for (; *text; ++text) SendMessageW(window, WM_CHAR, *text, 1);
+    };
+    const auto wheel = [&](POINT at, int notches) {
+        ClientToScreen(window, &at);
+        SendMessageW(window, WM_MOUSEWHEEL, MAKEWPARAM(0, notches * WHEEL_DELTA), MAKELPARAM(at.x, at.y));
+    };
+    const auto offset = [&](const char* id) { return app.runtime->scroll(id)->geometry.offset.y; };
+    const auto rows = [&] { return app.workbench.prim_rows()->rows.size(); };
+    const auto selects = [&](const char* path) {
+        return app.workbench.selection() == pxr::SdfPathVector{pxr::SdfPath(path)};
+    };
+    const Step nothing = [] {};
+    const auto count = options.frames;
+
+    measure(
+        "open", std::min(count, 3), nothing,
+        [&] {
+            app.requested.push_back(workbench::OpenStage{options.stage});
+            app.execute_requested();
+        },
+        [&] { return rows() == 2 && app.message->read().empty(); });
+
+    app.frame();
+    const auto toggle = center(app, "prims-toggle-/Many"), many = center(app, "prims-item-/Many"),
+               detailed = center(app, "prims-item-/Detailed"), tree = center(app, "prims"),
+               search = center(app, "prim-search"), table = center(app, "properties");
+    const auto expand = [&](bool expanded) {
+        return [&, expanded] {
+            if ((rows() > 2) != expanded) press_at(toggle);
+        };
+    };
+    const auto selecting = [&](POINT at) { return [&, at] { press_at(at); }; };
+    measure("frame, collapsed", count, nothing, nothing, [&] { return rows() == 2; });
+    measure("expand", count, expand(false), expand(true), [&] { return rows() > 2; });
+    const auto all = rows();
+    measure("collapse", count, expand(true), expand(false), [&] { return rows() == 2; });
+    expand(true)();
+    app.dispatch_input();
+    app.settle();
+    app.frame();
+    measure("frame, expanded", count, nothing, nothing, [&] { return rows() == all; });
+    const auto first = center(app, "prims-item-/Many/Prim000000"), second = center(app, "prims-item-/Many/Prim000001");
+    measure("select", count, selecting(first), selecting(second), [&] { return selects("/Many/Prim000001"); });
+    measure(
+        "scroll the tree", count, [&] { wheel(tree, 1000000); }, [&] { wheel(tree, -1); },
+        [&] { return offset("prims") > 0; });
+    measure(
+        "scroll the tree to its end", count, [&] { wheel(tree, 1000000); }, [&] { wheel(tree, -1000000); },
+        [&] { return offset("prims") > 0; });
+    wheel(tree, 1000000);
+    // A change on the stage that leaves the tree as it was, but reads its rows again.
+    const auto stage = app.workbench.stage();
+    stage->SetEditTarget(stage->GetSessionLayer());
+    const auto value = stage->GetPrimAtPath(pxr::SdfPath("/Detailed")).GetAttribute(pxr::TfToken("value000000"));
+    double next = 0;
+    auto revision = app.workbench.revision();
+    measure(
+        "change the stage", count, [&] { revision = app.workbench.revision(); }, [&] { value.Set(++next); },
+        [&] { return app.workbench.revision() == revision + 1 && rows() == all; });
+    const Step end_search = [&] {
+        press_at(search);
+        key(VK_ESCAPE);
+    };
+    measure(
+        "search without a match", count, end_search, [&] { type(L"q"); },
+        [&] { return app.workbench.prim_rows()->matches == 0; });
+    measure(
+        "search with many matches", count, end_search, [&] { type(L"p"); },
+        [&] { return app.workbench.prim_rows()->matches == std::min(all - 2, workbench::PrimRows::match_limit); });
+    measure(
+        "end the search", count,
+        [&] {
+            if (app.workbench.prim_rows()->search.empty()) type(L"q");
+        },
+        [&] { key(VK_ESCAPE); }, [&] { return rows() == all; });
+    wheel(tree, 1000000); // The end of a search reveals the selected prim.
+    app.dispatch_input();
+    app.frame();
+    expand(false)();
+    app.dispatch_input();
+    app.settle();
+    app.frame();
+
+    const auto properties = [&] { return app.workbench.property_rows()->rows.size(); };
+    measure("show properties", count, selecting(many), selecting(detailed), [&] { return selects("/Detailed"); });
+    const auto listed = properties();
+    measure(
+        "scroll the properties", count, [&] { wheel(table, 1000000); }, [&] { wheel(table, -1); },
+        [&] { return offset("properties") > 0; });
+    double time = 0;
+    measure(
+        "change the time", count, [&] { wheel(table, 1000000); },
+        [&] { require(app.workbench, workbench::SetTime{time = time < 48 ? time + 1 : 0}); },
+        [&] {
+            return take(app.runtime->semantic(authoring::table_cell_id("properties", "animated", "value"))).value ==
+                   std::to_string(int(time));
+        });
+    file << ",\n\"prims\": " << all << ", \"properties\": " << listed << "\n}\n";
+    report_errors(app.hgi);
+    if (!file) throw std::runtime_error("Cannot write the benchmark's results");
+}
+
 Options parse(const std::vector<std::string>& arguments) {
     const std::runtime_error usage(
         "Usage: kumi-usd [--camera <prim path>] [--renderer <plugin ID>] <stage>\n"
         "       kumi-usd --smoke [--renderer <plugin ID>] <tests/fixtures/flat_shapes.usda>\n"
         "       kumi-usd --benchmark <output.json> [--viewport <width>x<height>] [--frames <count>] [--no-vsync]\n"
-        "                [--camera <prim path>] [--renderer <plugin ID>] <stage>");
+        "                [--camera <prim path>] [--renderer <plugin ID>] <stage>\n"
+        "       kumi-usd --interaction-benchmark <output.json> [--frames <count>] [--no-vsync]\n"
+        "                [--renderer <plugin ID>] <stage from benchmarks/interaction/make_scene.py>");
     Options options;
     for (std::size_t i = 0; i < arguments.size(); ++i) {
         const auto& argument = arguments[i];
@@ -1059,6 +1272,8 @@ Options parse(const std::vector<std::string>& arguments) {
             options.renderer = pxr::TfToken(arguments[++i]);
         } else if (argument == "--benchmark" && !last) {
             options.benchmark = path_of(arguments[++i]);
+        } else if (argument == "--interaction-benchmark" && !last) {
+            options.interaction_benchmark = path_of(arguments[++i]);
         } else if (argument == "--viewport" && !last &&
                    sscanf_s(arguments[i + 1].c_str(), "%dx%d", &options.viewport_width, &options.viewport_height) ==
                        2 &&
@@ -1091,6 +1306,8 @@ int wmain(int argc, wchar_t** argv) {
             smoke(options);
         else if (!options.benchmark.empty())
             benchmark(options);
+        else if (!options.interaction_benchmark.empty())
+            interaction_benchmark(options);
         else
             Application(options).run();
     } catch (const std::exception& error) {

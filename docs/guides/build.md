@@ -67,6 +67,16 @@ python benchmarks/usdview_comparison/run.py <empty directory>   # Add --quick to
 
 It measures usdview and KumiUSD in turn, and prints the tables. `kumi-usd --benchmark <output.json>` is the part that measures KumiUSD; start `kumi-usd` without arguments to see its options. Record results in the [baselines](../performance/baselines.md).
 
+## Interaction benchmark
+
+After building, run this with the same Python and leave the desktop alone for about two minutes:
+
+```powershell
+python benchmarks/interaction/run.py <empty directory>
+```
+
+It operates the prim tree and the property list on stages with up to 100,000 prims, by `kumi-usd --interaction-benchmark <output.json>`, and prints the tables.
+
 ## Format
 
 Format C++ with the clang-format version in [.clang-format-version](../../.clang-format-version), using the repository's [.clang-format](../../.clang-format). Format `.kumihimo` views with `kumihimo_view format --write <file>`; the build makes that program under `build/windows-release/_deps/kumihimo-build`.
