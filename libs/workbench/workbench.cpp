@@ -1,5 +1,6 @@
 #include <workbench/workbench.hpp>
 #pragma warning(push, 0)
+#include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usdGeom/camera.h>
 #include <pxr/usd/usdGeom/metrics.h>
@@ -52,14 +53,11 @@ Result Workbench::run(const OpenStage& command) {
     if (command.path.empty()) return refused("The path of the stage is empty");
     std::vector<Diagnostic> diagnostics;
     auto opened = usd::OpenedStage::open(command.path, diagnostics);
-    if (!opened) {
-        diagnostics.push_back({Diagnostic::Severity::error, "Cannot open the stage " + command.path});
-        return {Outcome::failed, std::move(diagnostics), revision_};
-    }
+    if (!opened) return not_opened(command.path, std::move(diagnostics));
     if (!command.camera.IsEmpty() && !has_camera(opened->stage(), command.camera)) {
         diagnostics.push_back(
             {Diagnostic::Severity::error, "The stage has no camera at <" + command.camera.GetString() + ">"});
-        return {Outcome::failed, std::move(diagnostics), revision_};
+        return not_opened(command.path, std::move(diagnostics));
     }
     const auto start = opened->stage()->GetStartTimeCode();
     session_ = {
@@ -70,6 +68,22 @@ Result Workbench::run(const OpenStage& command) {
     stage_bounds_.reset();
     free_camera_.reset();
     return succeeded(std::move(diagnostics));
+}
+
+Result Workbench::run(const ReopenStage&) {
+    const auto path = stage()->GetRootLayer()->GetIdentifier();
+    std::vector<Diagnostic> diagnostics;
+    auto opened = usd::OpenedStage::open(path, diagnostics);
+    if (!opened) return not_opened(path, std::move(diagnostics));
+    session_.opened = std::move(opened);
+    renew();
+    return succeeded(std::move(diagnostics));
+}
+
+Result Workbench::not_opened(const std::string& path, std::vector<Diagnostic> diagnostics) {
+    settle();
+    diagnostics.push_back({Diagnostic::Severity::error, "Cannot open the stage " + path});
+    return {Outcome::failed, std::move(diagnostics), revision_};
 }
 
 Result Workbench::run(const SelectPrims& command) {
@@ -163,7 +177,10 @@ Result Workbench::run(const ResetCamera&) {
 }
 
 void Workbench::settle() {
-    if (!session_.opened || !session_.opened->take_changed()) return;
+    if (session_.opened && session_.opened->take_changed()) renew();
+}
+
+void Workbench::renew() {
     ++revision_;
     prim_rows_.reset();
     property_rows_.reset();

@@ -20,6 +20,7 @@ namespace kumiusd::workbench {
 // What a command needs permission for.
 enum class Kind { view_state, external_access };
 
+// The stage is as on disk, also where OpenUSD still has its layers loaded.
 struct OpenStage {
     static constexpr std::string_view id = "stage.open";
     static constexpr Kind kind = Kind::external_access;
@@ -27,6 +28,12 @@ struct OpenStage {
     // The camera prim to view the stage through at first and after a reset. Empty for a free camera that frames the
     // whole stage.
     pxr::SdfPath camera = {};
+};
+// Opens the current stage anew, as it is on disk now. Drops edits that were not saved, also those in the session layer.
+// Keeps the selection, prim tree, time, playback and camera, except for prims that no longer exist.
+struct ReopenStage {
+    static constexpr std::string_view id = "stage.reopen";
+    static constexpr Kind kind = Kind::external_access;
 };
 // Replaces the selection. An empty list clears it. Expands the ancestors of the selected prims in the prim tree.
 struct SelectPrims {
@@ -84,8 +91,8 @@ struct ResetCamera {
     static constexpr std::string_view id = "camera.reset";
     static constexpr Kind kind = Kind::view_state;
 };
-using Command = std::variant<OpenStage, SelectPrims, ExpandPrim, SearchPrims, SetTime, SetPlaying, OrbitCamera,
-                             PanCamera, ZoomCamera, FrameSelection, ResetCamera>;
+using Command = std::variant<OpenStage, ReopenStage, SelectPrims, ExpandPrim, SearchPrims, SetTime, SetPlaying,
+                             OrbitCamera, PanCamera, ZoomCamera, FrameSelection, ResetCamera>;
 
 std::string_view id(const Command&);
 Kind kind(const Command&);
@@ -119,7 +126,7 @@ public:
     // Settles what changed on the stage since the last call into at most one new revision, and forgets selected
     // and expanded prims and a camera prim that no longer exist. Call once in each frame; execute() also does it first.
     void settle();
-    // What settling had to change by itself, for the user to see.
+    // What settling, or reopening the stage, had to change by itself, for the user to see.
     std::vector<usd::Diagnostic> take_diagnostics() { return std::exchange(diagnostics_, {}); }
 
     // Moves the time forward while the stage animates, repeating its range.
@@ -159,6 +166,7 @@ private:
     };
 
     Result run(const OpenStage&);
+    Result run(const ReopenStage&);
     Result run(const SelectPrims&);
     Result run(const ExpandPrim&);
     Result run(const SearchPrims&);
@@ -169,6 +177,10 @@ private:
     Result run(const ZoomCamera&);
     Result run(const FrameSelection&);
     Result run(const ResetCamera&);
+    // Gives the session, whose stage has other content now, a new revision and forgets what no longer exists.
+    void renew();
+    // The end of a command that could not open a stage. Reading files again may have changed the current one.
+    Result not_opened(const std::string& path, std::vector<usd::Diagnostic>);
     bool has_prim(const pxr::SdfPath&) const;
     const Sphere& stage_bounds() const;
     // The free camera in use, or the one that would take over from the camera prim.

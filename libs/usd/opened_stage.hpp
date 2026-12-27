@@ -23,8 +23,11 @@ struct Diagnostic {
 // Owns a stage and notes that it changed. Edits must come from the thread that uses this object.
 class OpenedStage : public pxr::TfWeakBase {
 public:
-    // Opens a root layer with all payloads. Null when that fails. Appends OpenUSD's errors, and as warnings the
-    // composition errors of a stage that opens anyway, such as a missing reference.
+    // Opens a root layer with all payloads. Null when that fails. Appends OpenUSD's errors, and as warnings what is
+    // wrong with a stage that opens anyway, such as a missing reference.
+    // The stage is as on disk: layers that are still loaded, for example by another stage, are read again if their
+    // files changed, which OpenUSD tells by modification times, on Windows in whole seconds. That discards unsaved edits to them, and changes the other stage too. If the root layer cannot be
+    // read, no layer changes.
     static std::unique_ptr<OpenedStage> open(const std::string& path, std::vector<Diagnostic>&);
 
     explicit OpenedStage(pxr::UsdStageRefPtr);
@@ -43,5 +46,8 @@ private:
     pxr::TfNotice::Key notice_;
     bool changed_ = false;
 };
+
+// The file name extensions that OpenUSD and its plugins read, without dots. OpenUSD's own come first.
+std::vector<std::string> stage_extensions();
 
 } // namespace kumiusd::usd

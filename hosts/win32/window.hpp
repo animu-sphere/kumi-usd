@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <exception>
 #include <functional>
+#include <string>
 #include <vector>
 
 namespace kumiusd::win32 {
@@ -25,6 +26,7 @@ public:
     // Whether the window needs a new frame because it was resized, exposed or moved to another scale.
     bool take_exposed() { return std::exchange(exposed_, false); }
 
+    void set_title(const std::wstring& title) { SetWindowTextW(handle_, title.c_str()); }
     HWND handle() const { return handle_; }
     float scale() const; // Physical pixels per logical unit.
     bool minimized() const { return IsIconic(handle_) != 0; }

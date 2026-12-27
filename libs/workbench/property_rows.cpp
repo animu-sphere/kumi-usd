@@ -18,17 +18,12 @@ PXR_NAMESPACE_USING_DIRECTIVE
 
 namespace kumiusd::workbench {
 
-namespace {
-
-constexpr std::size_t text_limit = 240;               // Characters of a value.
-constexpr std::size_t shown_whole = 6, shown_end = 3; // Elements of an array, and at each end of a larger one.
-
-// Makes one line of valid UTF-8 with at most `text_limit` characters. Values can hold any bytes.
-std::string line(std::string_view text) {
+std::string one_line(std::string_view text) {
+    constexpr std::size_t limit = 240;
     std::ostringstream result;
     std::size_t length = 0;
     for (const auto character : TfUtf8CodePointView(text)) {
-        if (length++ == text_limit) {
+        if (length++ == limit) {
             result << "...";
             break;
         }
@@ -41,14 +36,18 @@ std::string line(std::string_view text) {
     return result.str();
 }
 
+namespace {
+
+constexpr std::size_t shown_whole = 6, shown_end = 3; // Elements of an array, and at each end of a larger one.
+
 template<class T> std::string describe(const T& value) {
     std::ostringstream text;
     VtStreamOut(value, text);
-    return line(text.str());
+    return one_line(text.str());
 }
 std::string describe(bool value) { return value ? "true" : "false"; } // VtStreamOut writes a number.
-std::string describe(const std::string& value) { return line(value); }
-std::string describe(const TfToken& value) { return line(value.GetString()); }
+std::string describe(const std::string& value) { return one_line(value); }
+std::string describe(const TfToken& value) { return one_line(value.GetString()); }
 
 // Looks only at the elements it shows, however many there are.
 template<class Elements> std::string describe_elements(const Elements& elements) {
@@ -70,8 +69,8 @@ struct Describe {
 
     template<class T> std::string operator()(const T& value) const { return describe(value); }
     template<class T> std::string operator()(const VtArray<T>& array) const {
-        return line(type + "[" + std::to_string(array.size()) + "]" +
-                    (array.empty() ? "" : ": [" + describe_elements(array) + "]"));
+        return one_line(type + "[" + std::to_string(array.size()) + "]" +
+                        (array.empty() ? "" : ": [" + describe_elements(array) + "]"));
     }
 };
 
@@ -105,7 +104,7 @@ PropertyRows read_property_rows(const UsdStageRefPtr& stage, const SdfPath& path
             row.relationship = true;
             relationship.GetTargets(&targets);
         }
-        row.targets = line(describe_elements(targets));
+        row.targets = one_line(describe_elements(targets));
         result.rows.push_back(std::move(row));
     }
     std::ranges::stable_sort(result.rows, {}, [](const PropertyRow& row) { return TfStringToLowerAscii(row.name); });

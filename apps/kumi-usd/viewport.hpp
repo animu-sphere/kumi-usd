@@ -13,6 +13,8 @@ namespace kumiusd {
 class Viewport {
 public:
     Viewport(hgi_vulkan::Device&, const win32::VulkanDevice&, pxr::UsdStageRefPtr, const pxr::TfToken& renderer);
+    // Renders another stage from now on, with a new instance of the renderer. Call outside a frame.
+    void open(pxr::UsdStageRefPtr);
     ~Viewport(); // After the presenter, whose destructor waits for the last consumer.
     Viewport(const Viewport&) = delete;
     Viewport& operator=(const Viewport&) = delete;
@@ -29,13 +31,14 @@ public:
     // CPU time of the last render through Hydra, in milliseconds, including any wait inside the renderer.
     double cpu_render() const { return cpu_render_; }
 
-    bool converged() const { return scene_.converged(); }
-    pxr::VtDictionary statistics() const { return scene_.statistics(); }
+    bool converged() const { return scene_->converged(); }
+    pxr::VtDictionary statistics() const { return scene_->statistics(); }
 
 private:
     hgi_vulkan::Device& hgi_;
     win32::VulkanDevice device_;
-    hydra::SceneRenderer scene_;
+    pxr::TfToken renderer_;
+    std::optional<hydra::SceneRenderer> scene_; // Always there, except while open() replaces it.
     VkSampler sampler_ = VK_NULL_HANDLE;
     Copies copies_;
     double cpu_render_ = 0;
