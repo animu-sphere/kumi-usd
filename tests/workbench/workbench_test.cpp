@@ -36,6 +36,7 @@ void check_refused(Workbench& workbench, const Request& request,
     const auto selection = workbench.selection();
     const auto time = workbench.time();
     const auto playing = workbench.playing();
+    const auto range = workbench.stage() ? workbench.playback_range() : TimeRange{};
     const auto revision = workbench.revision();
     const auto rows = workbench.prim_rows();
     const auto properties = workbench.property_rows();
@@ -45,8 +46,9 @@ void check_refused(Workbench& workbench, const Request& request,
     check(result.outcome == Outcome::refused && !result.diagnostics.empty(), where);
     check(result.revision == revision && workbench.revision() == revision && workbench.stage() == stage &&
               workbench.selection() == selection && workbench.time() == time && workbench.playing() == playing &&
-              workbench.prim_rows() == rows && workbench.property_rows() == properties &&
-              workbench.scene_camera() == scene_camera && (!stage || workbench.camera() == camera),
+              (!workbench.stage() || workbench.playback_range() == range) && workbench.prim_rows() == rows &&
+              workbench.property_rows() == properties && workbench.scene_camera() == scene_camera &&
+              (!stage || workbench.camera() == camera),
           where);
 }
 
@@ -64,6 +66,8 @@ void declares_commands() {
     check(id(SelectPrims{}) == "selection.set" && kind(SelectPrims{}) == Kind::view_state);
     check(id(ExpandPrim{}) == "prims.expand" && kind(ExpandPrim{}) == Kind::view_state);
     check(id(SearchPrims{}) == "prims.search" && kind(SearchPrims{}) == Kind::view_state);
+    check(id(StepTime{}) == "time.step" && kind(StepTime{}) == Kind::view_state);
+    check(id(SetPlaybackRange{}) == "playback.range" && kind(SetPlaybackRange{}) == Kind::view_state);
     check(id(SetTime{}) == "time.set" && kind(SetTime{}) == Kind::view_state);
     check(id(SetPlaying{}) == "playback.set" && kind(SetPlaying{}) == Kind::view_state);
     check(id(OrbitCamera{}) == "camera.orbit" && kind(OrbitCamera{}) == Kind::view_state);
@@ -541,6 +545,77 @@ void passes_time(const std::string& fixture) {
     check(workbench.playing() && !workbench.animating() && workbench.time() == 0);
 }
 
+void steps_through_frames(const std::string& fixture) {
+    Workbench workbench;
+    check_refused(workbench, {StepTime{}});
+    check_succeeds(workbench, {OpenStage{fixture}});
+    const auto step = [&](double from, int frames) {
+        check_succeeds(workbench, {SetTime{from}});
+        check_succeeds(workbench, {StepTime{frames}});
+        return workbench.time();
+    };
+    check(step(0, 1) == 1 && step(1, -1) == 0 && step(5, 0) == 5 && step(5.5, 0) == 5.5 && step(2, 10) == 12);
+    check(step(48, 1) == 0 && step(0, -1) == 48 && step(0, -50) == 48 && step(0, 100) == 2);
+    // From between frames, and from outside the range.
+    check(step(5.5, 1) == 6 && step(5.5, -1) == 5 && step(6 - 1e-9, 1) == 7 && step(6 + 1e-9, -1) == 5);
+    check(step(-10, 1) == 0 && step(-10, -1) == 48 && step(60, 1) == 0 && step(60, -1) == 48);
+    check(workbench.revision() == 1);
+
+    // Frames of half a time code, and a range that ends between two of them.
+    const auto layer = SdfLayer::CreateAnonymous("frames.usda");
+    check(layer->ImportFromString("#usda 1.0\n(\n startTimeCode = 1\n endTimeCode = 2.75\n timeCodesPerSecond = 24\n"
+                                  " framesPerSecond = 48\n)\n"));
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier()}});
+    check(workbench.frame_length() == 0.5 && workbench.time() == 1);
+    check(step(1, 1) == 1.5 && step(1, -1) == 2.5 && step(2.5, 1) == 1 && step(2.75, 1) == 1 && step(2.75, -1) == 2.5);
+    layer->SetFramesPerSecond(0);
+    workbench.settle();
+    check(workbench.frame_length() == 1);
+
+    check_succeeds(workbench, {OpenStage{SdfLayer::CreateAnonymous("still.usda")->GetIdentifier()}});
+    check_refused(workbench, {StepTime{}});
+}
+
+void limits_playback(const std::string& fixture) {
+    Workbench workbench;
+    check_refused(workbench, {SetPlaybackRange{{1, 2}}});
+    check_succeeds(workbench, {OpenStage{fixture}});
+    check(workbench.playback_range() == TimeRange{0, 48});
+    check_succeeds(workbench, {SetPlaybackRange{{12, 24}}});
+    check(workbench.playback_range() == TimeRange{12, 24} && workbench.time() == 12);
+    check_succeeds(workbench, {SetPlaying{true}});
+    workbench.advance(0.75); // 18 time codes in a range of 12.
+    check(std::abs(workbench.time() - 18) < 1e-9);
+    check_succeeds(workbench, {SetTime{24}});
+    check_succeeds(workbench, {StepTime{}});
+    check(workbench.time() == 12);
+    check_refused(workbench, {SetPlaybackRange{{24, 12}}});
+    check_refused(workbench, {SetPlaybackRange{{0, std::numeric_limits<double>::infinity()}}});
+    check_refused(workbench, {SetPlaybackRange{{std::numeric_limits<double>::quiet_NaN(), 1}}});
+    // One time is a range without playback.
+    check_succeeds(workbench, {SetPlaybackRange{{6, 6}}});
+    check(workbench.playing() && !workbench.animating() && workbench.time() == 6);
+    check_refused(workbench, {StepTime{}});
+
+    // The range stays when the stage's own changes or the stage is reopened, but not when another is opened.
+    const auto layer = SdfLayer::CreateAnonymous("range.usda");
+    layer->SetStartTimeCode(1);
+    layer->SetEndTimeCode(10);
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier()}});
+    check(workbench.playback_range() == TimeRange{1, 10});
+    check_succeeds(workbench, {SetPlaybackRange{{2, 5}}});
+    layer->SetEndTimeCode(20);
+    workbench.settle();
+    check(workbench.playback_range() == TimeRange{2, 5});
+    check_succeeds(workbench, {ReopenStage{}});
+    check(workbench.playback_range() == TimeRange{2, 5});
+    // The stage's own range follows the stage again.
+    check_succeeds(workbench, {SetPlaybackRange{{1, 20}}});
+    layer->SetEndTimeCode(30);
+    workbench.settle();
+    check(workbench.playback_range() == TimeRange{1, 30} && workbench.time() == 2);
+}
+
 // Where a square viewport shows a point: from -1 to 1 in x and y, and in depth between the clipping planes.
 GfVec3d shown(const Workbench& workbench, const GfVec3d& point) {
     const auto frustum = workbench.camera().GetFrustum();
@@ -758,6 +833,8 @@ int main(int argc, char** argv) {
         inspects(argv[1]);
         summarizes_values();
         passes_time(argv[1]);
+        steps_through_frames(argv[1]);
+        limits_playback(argv[1]);
         moves_the_camera(argv[1]);
         frames(argv[1]);
         looks_through_scene_cameras(argv[1]);

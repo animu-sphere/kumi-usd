@@ -9,7 +9,7 @@ This page is the answer to "what works now?". Plans are in the [roadmap](../road
 | Unvalidated | Intended or possible. Not implemented or tried; no claim is made |
 | Out of scope | Not planned |
 
-KumiUSD opens a USD stage from the command line or a file dialog, or again from disk, and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play and stop the stage's time range, and it reports the presentation path, waits and GPU times. Prims can be browsed, searched by name and selected in a tree, and the properties of the selected prim are listed with their values at the current time. The camera can orbit, pan, zoom, frame the selection and return to the first view.
+KumiUSD opens a USD stage from the command line or a file dialog, or again from disk, and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play, scrub and step through the stage's time range or a part of it, and it reports the presentation path, waits and GPU times. Prims can be browsed, searched by name and selected in a tree, and the properties of the selected prim are listed with their values at the current time. The camera can orbit, pan, zoom, frame the selection and return to the first view.
 
 ## Platforms
 
@@ -67,6 +67,12 @@ Not exercised: production stages, value clips, splines, and animated arrays that
 The [camera](../architecture/stage-session.md#implemented-camera) is Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window, on 2026-12-27. Perspective and orthographic cameras, stages with Y and with Z up, taking over from camera prims, and the mouse buttons, wheel and F key were exercised. All input was injected.
 
 Not exercised: a real mouse, production stages, and the time it takes to measure the bounds of a large stage.
+
+## Timeline
+
+The [timeline](../architecture/stage-session.md#implemented-timeline) is Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window, on 2026-12-27. Stepping, scrubbing, typing a time, and setting the playback range were exercised, also with frames of half a time code, a stage without a time range and one of nine million frames. All input was injected.
+
+Not exercised: a real mouse and keyboard, production stages, and how smooth scrubbing is on a heavy scene.
 
 ## Presentation paths
 

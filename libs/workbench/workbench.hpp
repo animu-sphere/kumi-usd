@@ -30,7 +30,7 @@ struct OpenStage {
     pxr::SdfPath camera = {};
 };
 // Opens the current stage anew, as it is on disk now. Drops edits that were not saved, also those in the session layer.
-// Keeps the selection, prim tree, time, playback and camera, except for prims that no longer exist.
+// Keeps the selection, prim tree, time, playback, its range and the camera, except for prims that no longer exist.
 struct ReopenStage {
     static constexpr std::string_view id = "stage.reopen";
     static constexpr Kind kind = Kind::external_access;
@@ -64,6 +64,24 @@ struct SetPlaying {
     static constexpr Kind kind = Kind::view_state;
     bool playing = false;
 };
+// Goes to a later frame, or to an earlier one if negative, of the playback range. Frames follow one another by the stage's
+// frame rate, from the start of the range, and the first comes after the last. From between two frames, the first step
+// goes to the nearer one in its direction.
+struct StepTime {
+    static constexpr std::string_view id = "time.step";
+    static constexpr Kind kind = Kind::view_state;
+    int frames = 1;
+};
+struct TimeRange {
+    double start = 0, end = 0; // In the stage's time codes.
+    bool operator==(const TimeRange&) const = default;
+};
+// Sets what playback repeats, and moves the time into it. The stage's own range makes playback follow the stage again.
+struct SetPlaybackRange {
+    static constexpr std::string_view id = "playback.range";
+    static constexpr Kind kind = Kind::view_state;
+    TimeRange range;
+};
 // Moving a camera prim's view does not move the prim: a free camera takes over from the same view.
 struct OrbitCamera {
     static constexpr std::string_view id = "camera.orbit";
@@ -91,8 +109,9 @@ struct ResetCamera {
     static constexpr std::string_view id = "camera.reset";
     static constexpr Kind kind = Kind::view_state;
 };
-using Command = std::variant<OpenStage, ReopenStage, SelectPrims, ExpandPrim, SearchPrims, SetTime, SetPlaying,
-                             OrbitCamera, PanCamera, ZoomCamera, FrameSelection, ResetCamera>;
+using Command =
+    std::variant<OpenStage, ReopenStage, SelectPrims, ExpandPrim, SearchPrims, SetTime, SetPlaying, StepTime,
+                 SetPlaybackRange, OrbitCamera, PanCamera, ZoomCamera, FrameSelection, ResetCamera>;
 
 std::string_view id(const Command&);
 Kind kind(const Command&);
@@ -129,9 +148,9 @@ public:
     // What settling, or reopening the stage, had to change by itself, for the user to see.
     std::vector<usd::Diagnostic> take_diagnostics() { return std::exchange(diagnostics_, {}); }
 
-    // Moves the time forward while the stage animates, repeating its range.
+    // Moves the time forward while the stage animates, repeating the playback range.
     void advance(double seconds);
-    // Whether time passes: the stage plays and has a time range.
+    // Whether time passes: the stage plays, and the playback range is not empty.
     bool animating() const;
 
     Revision revision() const { return revision_; }
@@ -153,6 +172,9 @@ public:
     double view_height(double aspect) const { return free_camera().view_height(aspect); }
     double time() const { return session_.time; }
     bool playing() const { return session_.playing; }
+    // What playback repeats: the stage's own range, unless a command set another. These also need a stage.
+    TimeRange playback_range() const;
+    double frame_length() const; // The time codes from one frame to the next, above zero.
 
 private:
     struct Session {
@@ -163,6 +185,7 @@ private:
         pxr::SdfPath scene_camera; // In use, unless empty.
         double time = 0;
         bool playing = false;
+        std::optional<TimeRange> range; // Instead of the stage's own.
     };
 
     Result run(const OpenStage&);
@@ -172,6 +195,8 @@ private:
     Result run(const SearchPrims&);
     Result run(const SetTime&);
     Result run(const SetPlaying&);
+    Result run(const StepTime&);
+    Result run(const SetPlaybackRange&);
     Result run(const OrbitCamera&);
     Result run(const PanCamera&);
     Result run(const ZoomCamera&);

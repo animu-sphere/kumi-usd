@@ -8,6 +8,7 @@
 #include <ui/dispatch.hpp>
 #include <ui/prim_panel.hpp>
 #include <ui/property_panel.hpp>
+#include <ui/timeline_panel.hpp>
 #include <win32/file_dialog.hpp>
 #include <win32/presenter.hpp>
 #include <win32/window.hpp>
@@ -135,7 +136,6 @@ public:
                                                   .text = &fonts,
                                                   .theme = &theme,
                                                   .composes_from_state = true});
-        play_label = runtime->state("play-label", std::string(play_text()));
         open_menu = runtime->state("open-menu", std::string());
         open_view_menu = runtime->state("open-view-menu", std::string());
         caption = runtime->state("caption", std::string());
@@ -146,6 +146,8 @@ public:
         prims.emplace(*runtime, load_view("prims.kumihimo"),
                       [this](workbench::Command command) { requested.push_back(std::move(command)); });
         properties.emplace(*runtime, load_view("properties.kumihimo"));
+        timeline.emplace(*runtime, load_view("timeline.kumihimo"),
+                         [this](workbench::Command command) { requested.push_back(std::move(command)); });
         camera_input.emplace(*runtime, "viewport",
                              [this](workbench::Command command) { requested.push_back(std::move(command)); });
         auto view = load_view("window.kumihimo");
@@ -167,8 +169,6 @@ public:
         item("app.quit", "Quit", [this] { window.close(); });
         item("camera.frame", "Frame Selected", [this] { requested.push_back(workbench::FrameSelection{}); });
         item("camera.reset", "Reset View", [this] { requested.push_back(workbench::ResetCamera{}); });
-        command("playback.toggle", "Play or stop",
-                [this](authoring::Change&) { requested.push_back(workbench::SetPlaying{!workbench.playing()}); });
         // Opens the menu, or closes it while it is open.
         const auto menu = [&](const char* id, const char* label, const char* key, Text& open, Text& other) {
             command(id, label, [&open, &other, key](authoring::Change& change) {
@@ -178,20 +178,26 @@ public:
         };
         menu("menu.file", "File menu", "file", open_menu, open_view_menu);
         menu("menu.camera", "Camera menu", "camera", open_view_menu, open_menu);
-        view.value("open_menu", *open_menu).value("open_view_menu", *open_view_menu).value("play_label", *play_label);
+        view.value("open_menu", *open_menu).value("open_view_menu", *open_view_menu);
         view.value("caption", *caption).value("message", *message);
         view.value("path", (*status)[0]).value("cpu", (*status)[1]).value("gpu", (*status)[2]);
         view.element("prims", [this] { return prims->compose(); });
         view.element("properties", [this] { return properties->compose(); });
+        view.element("timeline", [this] { return timeline->compose(); });
         take(runtime->mount(view));
         prims->show(workbench);
         properties->show(workbench);
+        timeline->show(workbench);
         window.redraw = [this] { frame(); };
         show_title();
     }
 
     void dispatch_input() {
         for (const auto& event : window.take_input()) {
+            if (timeline->handle(event)) {
+                execute_requested();
+                continue;
+            }
             const auto update = ui::dispatch(*runtime, event);
             camera_input->handle(event, update, workbench);
             if (const auto* key = std::get_if<kumihimo::KeyDown>(&event.data))
@@ -226,8 +232,6 @@ public:
         return nullptr;
     }
 
-    const char* play_text() const { return workbench.playing() ? "Stop" : "Play"; }
-
     // Lets the user choose a stage, starting beside the current one.
     std::optional<std::filesystem::path> ask_for_stage() const {
         return win32::choose_file(
@@ -260,11 +264,8 @@ public:
             if (opens) show_title();
             changed = true;
         }
-        if (play_label->read() != play_text())
-            take(
-                runtime->update([&](authoring::Change& change) { change.set(*play_label, std::string(play_text())); }));
         changed |= prims->show(workbench);
-        if (any) show_properties();
+        if (any) show_time();
     }
 
     // Takes in what changed on the stage since the last frame.
@@ -274,15 +275,16 @@ public:
         changed |= workbench.revision() != before;
         changed |= prims->show(workbench);
         // While time passes, the values follow it at a pace that can be read and leaves the frames their time.
-        if (!workbench.animating() ||
-            std::chrono::steady_clock::now() - properties_shown >= std::chrono::milliseconds(100))
-            show_properties();
+        if (!workbench.animating() || std::chrono::steady_clock::now() - time_shown >= std::chrono::milliseconds(100))
+            show_time();
         if (const auto diagnostics = workbench.take_diagnostics(); !diagnostics.empty()) show_diagnostics(diagnostics);
     }
 
-    void show_properties() {
+    // Shows what depends on the time.
+    void show_time() {
         changed |= properties->show(workbench);
-        properties_shown = std::chrono::steady_clock::now();
+        changed |= timeline->show(workbench);
+        time_shown = std::chrono::steady_clock::now();
     }
 
     // Presents one frame. False when the window has no area to show it in.
@@ -371,12 +373,12 @@ public:
     kumihimo::Theme theme = kumihimo::dark_theme();
     std::optional<authoring::Runtime> runtime;
     using Text = std::optional<kumihimo::Signal<std::string>>;
-    Text play_label;                // Follows the workbench.
     Text open_menu, open_view_menu; // The key of each menu bar's open menu; empty while all are closed.
     std::optional<ui::PrimPanel> prims;
     std::optional<ui::PropertyPanel> properties;
+    std::optional<ui::TimelinePanel> timeline;
     std::optional<ui::CameraInput> camera_input;
-    std::chrono::steady_clock::time_point properties_shown;
+    std::chrono::steady_clock::time_point time_shown;
     std::vector<workbench::Command> requested; // By the UI, not executed yet.
     std::function<std::optional<std::filesystem::path>()> choose_stage = [this] { return ask_for_stage(); };
     bool choosing = false; // The user asked to open a stage.
@@ -650,13 +652,49 @@ void check_playing(Application& app) {
     for (const auto& [clicks, playing] : {std::pair{1, false}, {1, true}, {2, true}}) {
         for (int i = 0; i < clicks; ++i) click(app, "play");
         app.dispatch_input();
-        expect(app.workbench.playing() == playing && app.play_label->read() == (playing ? "Stop" : "Play"),
+        expect(app.workbench.playing() == playing &&
+                   take(app.runtime->semantic("play")).name == (playing ? "Stop" : "Play"),
                "the button toggles playback");
     }
     for (const bool playing : {false, true}) {
         press(app, VK_SPACE, {}); // The button has the focus, and takes it once.
         expect(app.workbench.playing() == playing, "Space toggles playback");
     }
+}
+
+// The slider, the frame field and the arrow keys reach the time, and the scene on the screen follows it.
+void check_timeline(Application& app) {
+    const auto window = app.window.handle();
+    const auto presents = [&](double time) {
+        app.settle();
+        expect(app.workbench.time() == time, "the timeline sets the time");
+        expect(take(app.runtime->semantic("frame")).value == authoring::format_number(time), "the field shows it");
+        check_frame(app, {1280, 720});
+    };
+    require(app.workbench, workbench::SetPlaying{false});
+    app.settle();
+    click(app, "frames");
+    app.dispatch_input();
+    presents(24);
+    const auto [x, y] = center(app, "frames");
+    SendMessageW(window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x, y));
+    SendMessageW(window, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(1279, y));
+    SendMessageW(window, WM_LBUTTONUP, 0, MAKELPARAM(1279, y));
+    app.dispatch_input();
+    presents(48);
+    click(app, "frame");
+    app.dispatch_input();
+    press(app, 'A', {VK_CONTROL});
+    for (const wchar_t unit : std::wstring(L"36")) SendMessageW(window, WM_CHAR, unit, 1);
+    press(app, VK_RETURN, {});
+    presents(36);
+    click(app, "play");
+    click(app, "play"); // Which has the focus now, and leaves the arrows to the frames.
+    app.dispatch_input();
+    press(app, VK_LEFT, {});
+    presents(35);
+    require(app.workbench, workbench::SetPlaying{true});
+    app.settle();
 }
 
 // The window passes on what the prim tree needs: presses, keys, text and the wheel.
@@ -971,6 +1009,7 @@ void smoke(Options options) {
         if (merlin) check_merlin_copies(app, *transfers, 60);
         check_report(app, merlin);
         check_playing(app);
+        check_timeline(app);
         check_menus(app);
         check_prims(app);
         check_properties(app);

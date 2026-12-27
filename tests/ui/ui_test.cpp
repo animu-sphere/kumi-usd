@@ -3,6 +3,7 @@
 #include <ui/dispatch.hpp>
 #include <ui/prim_panel.hpp>
 #include <ui/property_panel.hpp>
+#include <ui/timeline_panel.hpp>
 #include <kumihimo/default_fonts/font_roles.hpp>
 #include <kumihimo/fonts_builtin/builtin_font_shaper.hpp>
 #pragma warning(push, 0)
@@ -45,6 +46,8 @@ struct Host {
         panel.emplace(*runtime, load_view("prims.kumihimo"),
                       [this](workbench::Command command) { requested.push_back(std::move(command)); });
         properties.emplace(*runtime, load_view("properties.kumihimo"));
+        timeline.emplace(*runtime, load_view("timeline.kumihimo"),
+                         [this](workbench::Command command) { requested.push_back(std::move(command)); });
         (void)ui::take(runtime->command(authoring::Command("test.over", "Over").run([](authoring::Change&) {})));
         ui::take(runtime->mount([this, compose] {
             if (compose) return compose(*this);
@@ -67,6 +70,8 @@ struct Host {
         check(!panel->show(workbench));
         properties->show(workbench);
         check(!properties->show(workbench));
+        timeline->show(workbench);
+        check(!timeline->show(workbench));
     }
     void open(const std::string& path) {
         requested.push_back(workbench::OpenStage{path});
@@ -125,6 +130,7 @@ struct Host {
     std::optional<authoring::Runtime> runtime;
     std::optional<ui::PrimPanel> panel;
     std::optional<ui::PropertyPanel> properties;
+    std::optional<ui::TimelinePanel> timeline;
     std::vector<workbench::Command> requested;
     std::vector<std::string> executed; // IDs, since they were last cleared.
     int time = 0;
@@ -436,6 +442,119 @@ void moves_the_camera(const std::string& fixture) {
     check(executed().empty());
 }
 
+// The slider, the fields and the arrow keys choose the time and the playback range.
+void operates_the_timeline(const std::string& fixture) {
+    Host host([](Host& self) {
+        return authoring::Column(
+            {authoring::Column({self.panel->compose()}, {.style = {.height = Dimension::points(200)}}),
+             authoring::Column({self.properties->compose()}, {.style = {.height = Dimension::points(140)}}),
+             self.timeline->compose()},
+            {.style = {.width = Dimension::points(800), .height = Dimension::points(400)}});
+    });
+    ui::take(host.runtime->resize({800, 400}));
+    host.open(fixture);
+    const auto executed = [&] { return std::exchange(host.executed, {}); };
+    using Ids = std::vector<std::string>;
+    const auto text = [&](const char* id) { return host.runtime->semantic(id).value->value.value_or(""); };
+    const auto time = [&] { return host.workbench.time(); };
+    const auto arrow = [&](Key key) {
+        const bool taken = host.timeline->handle({std::chrono::microseconds(++host.time), KeyDown{key}});
+        host.settle();
+        return taken;
+    };
+    // Replaces a field's text, without accepting it.
+    const auto type = [&](const char* id, const std::string& number) {
+        host.click(id);
+        host.key(Key::a, {.control = true});
+        host.type(number);
+    };
+    check(text("frame") == "0" && text("range-start") == "0" && text("range-end") == "48");
+    check(host.box("frames-track").size.width > 150); // It takes the room that the fields leave.
+    check(host.runtime->semantic("frames").value->name == "Frames: 0");
+
+    // Without a focus, the arrows step. The slider and the fields show the new time.
+    check(arrow(Key::right) && time() == 1 && text("frame") == "1");
+    check(arrow(Key::left) && arrow(Key::left) && time() == 48 && text("frame") == "48");
+    check(!arrow(Key::up) && executed() == Ids{"time.step", "time.step", "time.step"});
+
+    // A drag scrubs, and a key on the slider steps to the next frame.
+    const auto track = host.box("frames-track");
+    const auto y = track.origin.y + track.size.height / 2;
+    host.send(PointerDown{{1}, {track.origin.x + track.size.width / 2, y}});
+    check(time() == 24 && text("frame") == "24");
+    host.send(PointerMove{{1}, {track.origin.x + 1, y}});
+    check(time() == 0);
+    host.send(PointerMove{{1}, {track.origin.x + track.size.width / 2, y}});
+    host.send(PointerUp{{1}, {track.origin.x + track.size.width / 2, y}});
+    check(!arrow(Key::right)); // The slider has the focus and takes the arrows for itself.
+    host.key(Key::right);
+    check(time() == 25 && executed() == Ids(4, "time.set"));
+
+    // A field changes the time once its text is accepted, and Escape gives the text up.
+    type("frame", "12.1");
+    check(time() == 25 && text("frame") == "12.1" && executed().empty());
+    host.key(Key::enter);
+    check(time() == 12.1 && executed() == Ids{"time.set"});
+    host.key(Key::up);
+    check(std::abs(time() - 13.1) < 1e-9);
+    type("frame", "7");
+    host.key(Key::escape);
+    check(std::abs(time() - 13.1) < 1e-9 && text("frame") == "13.1");
+    // A text that is left without accepting it is dropped, and playback does not replace one that is being typed.
+    type("frame", "7");
+    host.requested.push_back(workbench::SetTime{30});
+    host.settle();
+    check(text("frame") == "7");
+    host.click("prims-item-/World");
+    check(time() == 30 && text("frame") == "30");
+    // More decimals than are shown are kept.
+    host.requested.push_back(workbench::SetTime{10.0 / 3});
+    host.settle();
+    check(text("frame") == "3.33" && time() == 10.0 / 3);
+    executed();
+
+    // The ends of the range, which move the time along. One that lies after the other is refused.
+    type("range-start", "12");
+    host.key(Key::enter);
+    check(host.workbench.playback_range() == workbench::TimeRange{12, 48} && time() == 12 && text("frame") == "12");
+    type("range-end", "20.5");
+    host.key(Key::enter);
+    check(host.workbench.playback_range() == workbench::TimeRange{12, 20.5});
+    check(executed() == Ids{"playback.range", "playback.range"});
+    type("range-end", "3");
+    ui::dispatch(*host.runtime, {std::chrono::microseconds(++host.time), KeyDown{Key::enter}});
+    for (auto& command : std::exchange(host.requested, {}))
+        check(host.workbench.execute({std::move(command)}).outcome == workbench::Outcome::refused);
+    host.settle();
+    check(text("range-end") == "20.5" && host.workbench.playback_range().end == 20.5);
+    // A time outside the range is shown in the field, and at the end of the slider.
+    host.requested.push_back(workbench::SetTime{100});
+    host.settle();
+    check(text("frame") == "100" && time() == 100);
+    executed();
+
+    host.click("play");
+    check(host.workbench.playing() && host.runtime->semantic("play").value->name == "Stop");
+    check(arrow(Key::left) && time() == 20 && executed() == Ids{"playback.set", "time.step"});
+
+    // Nothing to choose from: the slider and the frame are disabled, and the ends still give the stage a range.
+    host.open(SdfLayer::CreateAnonymous("still.usda")->GetIdentifier());
+    check(text("frame") == "0" && text("range-end") == "0" && !arrow(Key::right));
+    host.click("frames-track");
+    check(executed().empty());
+    type("range-end", "5");
+    host.key(Key::enter);
+    host.click("play");
+    host.key(Key::space);
+    check(host.workbench.playback_range() == workbench::TimeRange{0, 5} && arrow(Key::right) && time() == 1);
+    // A range with more frames than a slider has stops.
+    const auto large = SdfLayer::CreateAnonymous("large.usda");
+    large->SetStartTimeCode(0.1);
+    large->SetEndTimeCode(9e6);
+    host.open(large->GetIdentifier());
+    check(text("frame") == "0.1" && time() == 0.1);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -451,6 +570,7 @@ int main(int argc, char** argv) {
         inspects(argv[1]);
         shows_many_properties();
         moves_the_camera(argv[1]);
+        operates_the_timeline(argv[1]);
         std::cout << "UI test passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
