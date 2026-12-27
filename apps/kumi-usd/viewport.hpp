@@ -23,6 +23,10 @@ public:
     kumihimo::ImageHandle render(win32::Presenter&, const win32::Presenter::Frame&, VkExtent2D, pxr::UsdTimeCode,
                                  const hydra::View&);
 
+    // As the renderer's: what to highlight in the next frames, and what the last one shows at a position in it.
+    void highlight(const pxr::SdfPathVector& paths) { scene_->highlight(paths); }
+    std::optional<hydra::Hit> pick(double x, double y) { return scene_->pick(x, y); }
+
     // KumiUSD's own copies, on the GPU, from Hydra's color output to the UI's image. Cumulative.
     struct Copies {
         std::uint64_t count = 0, bytes = 0;

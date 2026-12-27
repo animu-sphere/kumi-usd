@@ -3,6 +3,7 @@
 #include <usd/opened_stage.hpp>
 #include <workbench/camera.hpp>
 #include <workbench/composition_rows.hpp>
+#include <workbench/picking.hpp>
 #include <workbench/prim_rows.hpp>
 #include <workbench/property_rows.hpp>
 #include <workbench/value_rows.hpp>
@@ -75,6 +76,20 @@ struct SelectPrims {
     static constexpr std::string_view id = "selection.set";
     static constexpr Kind kind = Kind::view_state;
     pxr::SdfPathVector paths;
+    // Of these prims, only the instances with these indices are meant, as a point instancer draws them.
+    Instances instances = {};
+};
+// Chooses what a click in the view selects. Stages that are opened later keep it.
+struct SetPickMode {
+    static constexpr std::string_view id = "pick.mode";
+    static constexpr Kind kind = Kind::view_state;
+    PickMode mode = PickMode::prims;
+};
+// Shows or hides information about the prim under the pointer. Stages that are opened later keep it.
+struct ShowPrimInfo {
+    static constexpr std::string_view id = "pick.info";
+    static constexpr Kind kind = Kind::view_state;
+    bool shown = true;
 };
 // Selects a property of the one selected prim, or with an empty name none, so that the prim itself is inspected.
 struct SelectProperty {
@@ -163,9 +178,10 @@ struct ResetCamera {
     static constexpr std::string_view id = "camera.reset";
     static constexpr Kind kind = Kind::view_state;
 };
-using Command = std::variant<OpenStage, ReopenStage, ReloadLayers, LoadPrims, SetVariant, SelectPrims, SelectProperty,
-                             ExpandPrim, SearchPrims, ShowPrimKinds, SliceValue, SetTime, SetPlaying, StepTime,
-                             SetPlaybackRange, OrbitCamera, PanCamera, ZoomCamera, FrameSelection, ResetCamera>;
+using Command =
+    std::variant<OpenStage, ReopenStage, ReloadLayers, LoadPrims, SetVariant, SelectPrims, SetPickMode, ShowPrimInfo,
+                 SelectProperty, ExpandPrim, SearchPrims, ShowPrimKinds, SliceValue, SetTime, SetPlaying, StepTime,
+                 SetPlaybackRange, OrbitCamera, PanCamera, ZoomCamera, FrameSelection, ResetCamera>;
 
 std::string_view id(const Command&);
 Kind kind(const Command&);
@@ -211,6 +227,12 @@ public:
     // Null before the first stage is opened. For reading and rendering; people's changes go through commands.
     pxr::UsdStageRefPtr stage() const { return session_.opened ? session_.opened->stage() : nullptr; }
     const pxr::SdfPathVector& selection() const { return session_.selection; } // Without duplicates.
+    // Of the selected prims that are not selected as a whole, the instances that are.
+    const Instances& selected_instances() const { return session_.instances; }
+    PickMode pick_mode() const { return pick_mode_; }
+    bool prim_info() const { return prim_info_; } // Whether to show it for the prim under the pointer.
+    // The command for a click on what the view shows, or on the background. Nothing if the click changes nothing.
+    std::optional<SelectPrims> select_picked(const std::optional<Hit>&, PickGesture) const;
     // The name of the selected property, of the one selected prim. Empty for none.
     const std::string& property() const { return session_.property; }
     // The elements to list of its value, if that is an array.
@@ -252,6 +274,7 @@ private:
     struct Session {
         std::unique_ptr<usd::OpenedStage> opened;
         pxr::SdfPathVector selection;
+        Instances instances;  // Its keys are in the selection, and have at least one.
         std::string property; // Of the only prim in the selection. Empty for none.
         ValueSlice slice;     // Of its value.
         PrimBrowsing browsing;
@@ -268,6 +291,8 @@ private:
     Result run(const LoadPrims&);
     Result run(const SetVariant&);
     Result run(const SelectPrims&);
+    Result run(const SetPickMode&);
+    Result run(const ShowPrimInfo&);
     Result run(const SelectProperty&);
     Result run(const ExpandPrim&);
     Result run(const SearchPrims&);
@@ -286,6 +311,8 @@ private:
     void drop_outdated(const usd::StageChanges&);
     // Forgets the prims that no longer exist.
     void forget_missing();
+    // Forgets the instances of prims that are not selected any more.
+    void forget_instances();
     // Drops what was read about the selection.
     void drop_selected();
     // Selects a property, or none, of the one selected prim.
@@ -303,6 +330,8 @@ private:
 
     Session session_;
     Revision revision_ = 0;
+    PickMode pick_mode_ = PickMode::prims;
+    bool prim_info_ = false;
     mutable std::shared_ptr<const PrimRows> prim_rows_;         // The last ones. Null before the first.
     mutable bool prim_rows_outdated_ = false;                   // They must be read again.
     mutable std::shared_ptr<const PropertyRows> property_rows_; // Null when they must be read again.

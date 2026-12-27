@@ -1,5 +1,5 @@
 #include <ui/camera_input.hpp>
-#include <algorithm>
+#include <ui/dispatch.hpp>
 #include <cmath>
 
 namespace kumiusd::ui {
@@ -45,13 +45,9 @@ void CameraInput::move(Point to, const workbench::Workbench& workbench) {
             return submit_(workbench::ZoomCamera{std::exp(-0.002 * (right + down))});
         case Motion::pan: {
             // What the camera looks at follows the pointer.
-            const auto& shown = runtime_.presentation();
-            const auto node = shown.tree.find(viewport_);
-            const auto box =
-                std::ranges::find_if(shown.layout.boxes, [&](const auto& each) { return each.node == node; });
-            if (box == shown.layout.boxes.end()) return;
-            const auto size = box->visual_content_box().size;
-            if (!(size.width > 0 && size.height > 0)) return;
+            const auto box = content_box(runtime_, viewport_);
+            if (!box) return;
+            const auto size = box->size;
             const auto units = workbench.view_height(double(size.width) / size.height) / size.height;
             return submit_(workbench::PanCamera{-right * units, down * units});
         }

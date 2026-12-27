@@ -9,7 +9,7 @@ This page is the answer to "what works now?". Plans are in the [roadmap](../road
 | Unvalidated | Intended or possible. Not implemented or tried; no claim is made |
 | Out of scope | Not planned |
 
-KumiUSD opens a USD stage from the command line or a file dialog, or again from disk, and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play, scrub and step through the stage's time range or a part of it, and it reports the presentation path, waits and GPU times. Prims can be browsed, searched by name and selected in a tree, and the properties of the selected prim are listed with their values at the current time. The value, metadata, layer stack and composition of the selected prim or property are shown. The camera can orbit, pan, zoom, frame the selection and return to the first view.
+KumiUSD opens a USD stage from the command line or a file dialog, or again from disk, and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play, scrub and step through the stage's time range or a part of it, and it reports the presentation path, waits and GPU times. Prims can be browsed, searched by name and selected in a tree, and the properties of the selected prim are listed with their values at the current time. The value, metadata, layer stack and composition of the selected prim or property are shown. The camera can orbit, pan, zoom, frame the selection and return to the first view. A click in the view selects prims, models, instances or prototypes, and the selection is highlighted.
 
 ## Platforms
 
@@ -28,13 +28,13 @@ KumiUSD opens a USD stage from the command line or a file dialog, or again from 
 | GPU and driver | NVIDIA RTX A5000, 597.16 |
 | OS | Windows 11 Pro 10.0.26300 |
 | Build | Release, MSVC 19.40 (v143), with the [pinned dependencies](dependencies.md) |
-| Validation layers | 1.3.290 and 1.4.350, with synchronization validation; no errors except [one known in HgiVulkan](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window) |
+| Validation layers | 1.3.290 and 1.4.350, with synchronization validation; no errors except [one known in HgiVulkan](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window) and, with 1.3.290 only, [one that is not a hazard](../architecture/gpu-presentation.md#decision-picking-reads-the-gpu-on-demand) |
 | Scene | A [fixture](../../tests/fixtures/flat_shapes.usda) with three flat emissive meshes, one animated |
 | Display scale | 100% |
 
 Known defect: with Storm, the viewport sometimes shows only its background after a stage is opened or soon after, and more frames do not bring the scene back. The cause is unknown. [The report](../reports/2026-12-27-storm-blank-viewport.md) says what was seen and tried.
 
-A lit scene with Z up was also viewed by eye with Storm, not compared with a reference. Merlin was tried only on the fixture: no lit surfaces, Gaussian splats or depth and ID outputs.
+A lit scene with Z up was also viewed by eye with Storm, not compared with a reference. Merlin was tried only on the fixture: no lit surfaces or Gaussian splats. Its depth and ID outputs were used for picking only.
 
 Not exercised: production or large scenes, textures, transparency, the stage's own lights, other GPUs, other display scales, moving between monitors, several windows, HDR, device loss and IME. Resizing was driven by the test, not by dragging the window's edge.
 
@@ -87,6 +87,12 @@ Not exercised: production stages, the time that switching takes, nested variant 
 The [camera](../architecture/stage-session.md#implemented-camera) is Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window, on 2026-12-27. Perspective and orthographic cameras, stages with Y and with Z up, taking over from camera prims, and the mouse buttons, wheel and F key were exercised. All input was injected.
 
 Not exercised: a real mouse, production stages, and the time it takes to measure the bounds of a large stage.
+
+## Picking
+
+[Picking, the highlight and the information under the pointer](../architecture/stage-session.md#implemented-picking) are Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window with Storm and Merlin, on 2026-12-28. Meshes, point instances and native instances in every mode, Shift and Control, the background, and a highlight across changes of the stage were exercised. In the [measurement](../performance/baselines.md#2026-12-28-picking), both renderers gave the same answers at 50 points of each scene. All input was injected.
+
+Not exercised: a real mouse, production stages, nested point instancers in the window, Gaussian splats, curves and points, and renderers other than Storm and Merlin. With Merlin, a pick or a highlighted frame takes [about 50 ms at 1280×720 and 200 to 250 ms at 2560×1440](../performance/baselines.md#2026-12-28-picking).
 
 ## Timeline
 

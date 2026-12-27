@@ -26,8 +26,21 @@ std::string describe(const PropertyRow& row) {
     return connection.empty() ? "(no value)" : connection;
 }
 
-std::string summarize(const workbench::PropertyRows& rows, std::size_t selected) {
-    if (!rows.prim.IsEmpty()) return rows.prim.GetString();
+std::string summarize(const workbench::PropertyRows& rows, const workbench::Workbench& workbench) {
+    if (!rows.prim.IsEmpty()) {
+        auto text = rows.prim.GetString();
+        const auto found = workbench.selected_instances().find(rows.prim);
+        if (found == workbench.selected_instances().end()) return text;
+        constexpr std::size_t limit = 6;
+        text += found->second.size() == 1 ? ", instance " : ", instances ";
+        std::size_t listed = 0;
+        for (const auto index : found->second) {
+            if (listed == limit) return text + ", ... (" + std::to_string(found->second.size()) + ")";
+            text += (listed++ ? ", " : "") + std::to_string(index);
+        }
+        return text;
+    }
+    const auto selected = workbench.selection().size();
     return selected > 1 ? std::to_string(selected) + " prims selected" : "No prim selected";
 }
 
@@ -57,7 +70,7 @@ authoring::Element PropertyPanel::compose() const { return take(view_.compose(pl
 
 bool PropertyPanel::show(const workbench::Workbench& workbench) {
     const auto rows = workbench.property_rows();
-    const auto summary = summarize(*rows, workbench.selection().size());
+    const auto summary = summarize(*rows, workbench);
     const auto& selected = workbench.property();
     if (rows == rows_ && summary == summary_.read() && selected == selected_.read()) return false;
     const bool other = rows_ && rows->prim != rows_->prim;

@@ -62,12 +62,14 @@ The edit kind changes the stage but reaches nothing outside the session, because
 | `stage.reload` | Reads the layers of the current stage again [from disk](stage-session.md#implemented-loading), and keeps its session layer | External access |
 | `prims.load` | Loads the payloads of prims and of all below them, or unloads them | External access |
 | `variant.set` | Selects a variant of a prim [in the session layer](stage-session.md#implemented-edits), or removes the selection there | Edit |
-| `selection.set` | Replaces the selected prims, and expands their ancestors in the prim tree | View state |
+| `selection.set` | Replaces the selected prims, with [point instances](stage-session.md#implemented-picking) if given, and expands their ancestors in the prim tree | View state |
 | `property.select` | Selects a property of the one selected prim, [to inspect it](stage-session.md#implemented-inspector), or none | View state |
 | `prims.expand` | Shows or hides the children of a prim in the prim tree | View state |
 | `prims.search` | Limits the prim tree to prims whose name contains a text | View state |
 | `prims.show` | Chooses the kinds of prims [in the prim tree](stage-session.md#implemented-prim-tree), and deselects those it hides | View state |
 | `value.slice` | Chooses which elements to list of the selected property's array | View state |
+| `pick.mode` | Chooses [what a click in the view selects](stage-session.md#implemented-picking) | View state |
+| `pick.info` | Shows or hides information about the prim under the pointer | View state |
 | `time.set` | Sets the time code, which may lie outside the stage's range | View state |
 | `time.step` | Goes a number of frames forward or back within the playback range, around its ends | View state |
 | `playback.set` | Plays or stops | View state |
@@ -80,7 +82,7 @@ The edit kind changes the stage but reaches nothing outside the session, because
 
 Each is a type with its own arguments, and a request holds one of them. A request can name the revision it is based on, and is refused if the stage has changed since, even when that change is not settled yet. With [one session at a time](stage-session.md#implemented-one-session), a request does not name its session.
 
-The command line's stage and camera, the file dialog, the menus, the [variants](stage-session.md#implemented-variants), the [timeline](stage-session.md#implemented-timeline) and their [shortcuts](#menus-and-shortcuts), the [prim tree](stage-session.md#implemented-prim-tree), the [property list](stage-session.md#implemented-properties) and the [mouse in the viewport](stage-session.md#implemented-camera) go through these commands. The command line's renderer does not yet.
+The command line's stage and camera, the file dialog, the menus, the [variants](stage-session.md#implemented-variants), the [timeline](stage-session.md#implemented-timeline) and their [shortcuts](#menus-and-shortcuts), the [prim tree](stage-session.md#implemented-prim-tree), the [property list](stage-session.md#implemented-properties) and the mouse in the viewport, for the [camera](stage-session.md#implemented-camera) and for [picking](stage-session.md#implemented-picking), go through these commands. The command line's renderer does not yet.
 
 Not implemented: the source of a request, permissions and approval, cancellation, and the read and save kinds. They come with their first use.
 
@@ -96,6 +98,8 @@ The window is laid out as usdview's, which has no toolbar: a menu bar for the wi
 | File > Quit | Ctrl+Q | None; closes the window |
 | Edit > Load, Edit > Unload | | `prims.load`, for the selected prims |
 | Show > Inactive Prims, Prototype Prims, Undefined Prims, Abstract Prims | | `prims.show` |
+| View > Show Rollover Prim Info | Shift+I | `pick.info` |
+| Select > Select Prims, Select Models, Select Instances, Select Prototypes | | `pick.mode` |
 | Camera > Frame Selected | F | `camera.frame` |
 | Camera > Reset View | | `camera.reset` |
 | Play, or Stop while the stage plays | Space | `playback.set` |

@@ -8,6 +8,7 @@
 #include <pxr/usd/usdGeom/bboxCache.h>
 #include <pxr/usd/usdGeom/boundable.h>
 #include <pxr/usd/usdGeom/imageable.h>
+#include <pxr/usd/usdGeom/pointInstancer.h>
 #include <pxr/usd/usdGeom/tokens.h>
 #include <pxr/usd/usd/typed.h>
 #pragma warning(pop)
@@ -31,12 +32,23 @@ double turned(double degrees, double by) { return std::remainder(degrees + by, 3
 
 } // namespace
 
-std::optional<Sphere> bounds(const UsdStageRefPtr& stage, const SdfPathVector& paths, UsdTimeCode time) {
+std::optional<Sphere> bounds(const UsdStageRefPtr& stage, const SdfPathVector& paths, UsdTimeCode time,
+                             const Instances& instances) {
     UsdGeomBBoxCache cache(time, {UsdGeomTokens->default_, UsdGeomTokens->proxy}, /*useExtentsHint=*/true);
     GfRange3d range;
-    for (const auto& path : paths)
-        if (const auto prim = stage->GetPrimAtPath(path); prim && prim.IsActive())
+    for (const auto& path : paths) {
+        const auto prim = stage->GetPrimAtPath(path);
+        if (!prim || !prim.IsActive()) continue;
+        const auto chosen = instances.find(path);
+        if (const UsdGeomPointInstancer instancer(prim); instancer && chosen != instances.end()) {
+            const auto count = int(instancer.GetInstanceCount(time));
+            for (const auto index : chosen->second)
+                if (index < count)
+                    range.UnionWith(cache.ComputePointInstanceWorldBound(instancer, index).ComputeAlignedRange());
+        } else {
             range.UnionWith(cache.ComputeWorldBound(prim).ComputeAlignedRange());
+        }
+    }
     const auto radius = range.IsEmpty() ? 0 : range.GetSize().GetLength() / 2;
     if (!(radius > 0) || !std::isfinite(radius)) return {};
     return Sphere{range.GetMidpoint(), radius};

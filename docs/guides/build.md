@@ -31,7 +31,7 @@ The `run` target opens a test fixture. To open another stage, configure with `-D
 kumi-usd [--camera <prim path>] [--unloaded] [--mask <prim path>[,<prim path>...]] [--renderer <plugin ID>] <stage>
 ```
 
-Without `--camera`, a free camera frames the whole stage. `--unloaded` leaves out payloads, and `--mask` all prims but these, their ancestors and their descendants ([loading](../architecture/stage-session.md#implemented-loading)). The File menu opens another stage, and reopens or reloads the current one from disk; the Edit menu loads and unloads the payloads of the selected prims ([menus and shortcuts](../architecture/commands.md#menus-and-shortcuts)). Space plays and stops, and Left and Right [step through the frames](../architecture/stage-session.md#implemented-timeline). Move the camera with [Alt and the mouse](../architecture/stage-session.md#implemented-camera). The default renderer is Storm, `HdStormRendererPlugin`. The `run` target sets up the environment. Git Bash rewrites arguments that start with `/`, such as prim paths, unless `MSYS_NO_PATHCONV=1` is set. To start `kumi-usd.exe` another way, first add the SDK's `bin` and `lib` directories and the Python directory to `PATH`, and set `HGI_ENABLE_VULKAN=1` ([why](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window)).
+Without `--camera`, a free camera frames the whole stage. `--unloaded` leaves out payloads, and `--mask` all prims but these, their ancestors and their descendants ([loading](../architecture/stage-session.md#implemented-loading)). The File menu opens another stage, and reopens or reloads the current one from disk; the Edit menu loads and unloads the payloads of the selected prims ([menus and shortcuts](../architecture/commands.md#menus-and-shortcuts)). Space plays and stops, and Left and Right [step through the frames](../architecture/stage-session.md#implemented-timeline). Click to [select in the view](../architecture/stage-session.md#implemented-picking), and move the camera with [Alt and the mouse](../architecture/stage-session.md#implemented-camera). The default renderer is Storm, `HdStormRendererPlugin`. The `run` target sets up the environment. Git Bash rewrites arguments that start with `/`, such as prim paths, unless `MSYS_NO_PATHCONV=1` is set. To start `kumi-usd.exe` another way, first add the SDK's `bin` and `lib` directories and the Python directory to `PATH`, and set `HGI_ENABLE_VULKAN=1` ([why](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window)).
 
 To build against a local Kumihimo checkout, configure with `-DFETCHCONTENT_SOURCE_DIR_KUMIHIMO=<path>`.
 
@@ -76,6 +76,16 @@ python benchmarks/interaction/run.py <empty directory>
 ```
 
 It operates the prim tree and the property list on stages with up to 100,000 prims, by `kumi-usd --interaction-benchmark <output.json>`, and prints the tables.
+
+## Picking benchmark
+
+With Merlin installed and the build finished, run this with the same Python and leave the desktop alone for about a minute and a half:
+
+```powershell
+python benchmarks/picking/run.py <empty directory>
+```
+
+It picks in the view and highlights a prim with Storm and Merlin, by `kumi-usd --pick-benchmark <output.json>`, and prints the tables.
 
 ## Format
 

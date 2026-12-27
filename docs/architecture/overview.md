@@ -1,6 +1,6 @@
 # Architecture overview
 
-**Status:** intended design. What exists is [one window that shows a USD scene rendered by Storm or Merlin](gpu-presentation.md#implemented-a-usd-scene-in-a-window), a [stage session](stage-session.md#implemented-one-session) with its first [commands](commands.md#implemented-commands), a [prim tree](stage-session.md#implemented-prim-tree), a [property list](stage-session.md#implemented-properties), an [inspector](stage-session.md#implemented-inspector), a [camera](stage-session.md#implemented-camera), a [timeline](stage-session.md#implemented-timeline), and [opening and reopening](stage-session.md#implemented-opening-and-reopening) stages in the window.
+**Status:** intended design. What exists is [one window that shows a USD scene rendered by Storm or Merlin](gpu-presentation.md#implemented-a-usd-scene-in-a-window), a [stage session](stage-session.md#implemented-one-session) with its first [commands](commands.md#implemented-commands), a [prim tree](stage-session.md#implemented-prim-tree), a [property list](stage-session.md#implemented-properties), an [inspector](stage-session.md#implemented-inspector), a [camera](stage-session.md#implemented-camera), [picking](stage-session.md#implemented-picking), a [timeline](stage-session.md#implemented-timeline), and [opening and reopening](stage-session.md#implemented-opening-and-reopening) stages in the window.
 
 ## Core invariants
 
@@ -60,7 +60,7 @@ UI (Kumihimo panels, view models) → Workbench → USD / viewport
 6. Composite UI and scene, and present to the swapchain.
 7. Retire resources as consumer completion is observed, and publish observations tagged with the frame ID.
 
-Picking, screenshots and images for agents are produced on demand, asynchronously and for the needed region where possible. Observation must not add a full-frame readback to ordinary frames.
+Picking, screenshots and images for agents are produced on demand, asynchronously and for the needed region where possible. Observation must not add a full-frame readback to ordinary frames. [Picking](gpu-presentation.md#decision-picking-reads-the-gpu-on-demand) is on demand but waits for the GPU, and OpenUSD reads whole images back for it with renderers other than Storm.
 
 ## Repository layout
 
