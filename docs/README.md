@@ -8,7 +8,9 @@ Each fact has one owning page. Other pages link to it.
 
 | Owner | Owns | Does not own |
 | --- | --- | --- |
-| [README](../README.md) | Product entry point | Capability lists, plans |
+| [README](../README.md) | Product entry point, with a short summary of what works, how to start and the measured difference | Full capability lists, measurements, plans |
+| [Third-party notices](../THIRD_PARTY_NOTICES.md) | Credits and licenses of third-party material in the repository | Dependencies that the build fetches |
+| [Images](images/README.md) | How each image was made | |
 | [AGENTS](../AGENTS.md) | Rules for coding agents | Technical contracts |
 | [CONTRIBUTING](../CONTRIBUTING.md) | How to contribute and what review expects | Architecture |
 | [Product](product/vision.md) | Purpose, priorities, principles, non-goals | Implementation status |
@@ -32,7 +34,7 @@ Architecture pages describe **intended design**, except for sections marked as i
 | Change | Update |
 | --- | --- |
 | Boundary, contract or lifetime rule | The architecture page |
-| usdview workflow added or changed | [usdview parity](requirements/usdview-parity.md) |
+| usdview workflow added or changed | [usdview parity](requirements/usdview-parity.md), and the [README](../README.md) if its summary changes |
 | Kumihimo gap found, reported or fixed | [Kumihimo desktop requirements](requirements/kumihimo-desktop.md) |
 | Implemented or validated scope | [Support matrix](reference/support-matrix.md) |
 | Dependency or pinned revision | [Dependencies](reference/dependencies.md) |

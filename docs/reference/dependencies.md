@@ -51,10 +51,10 @@ The documentation describes upstream projects as read at these revisions. Implem
 | USD 3DGS plugins | `6af864a1e9d05b41744d6b23b2661271eb8e2e83` | [README](https://github.com/animu-sphere/usd-3dgs-plugins/blob/6af864a1e9d05b41744d6b23b2661271eb8e2e83/README.md) |
 | OpenUSD | `v26.08` | [`hgiVulkan`](https://github.com/PixarAnimationStudios/OpenUSD/tree/v26.08/pxr/imaging/hgiVulkan), [`usdviewq`](https://github.com/PixarAnimationStudios/OpenUSD/tree/v26.08/pxr/usdImaging/usdviewq) |
 
-When a pin moves, recheck the statements that rely on it.
+When a pin moves, recheck the statements that rely on it, and the OpenUSD badge and the requirements in the [README](../../README.md).
 
 ## Licensing
 
 KumiUSD is licensed under the [Apache License 2.0](../../LICENSE), as are Kumihimo, Merlin and the USD 3DGS plugins. Before distributing a build, check the licenses and distribution terms of everything that ships with the application, including OpenUSD and its dependencies, fonts and icons.
 
-Add `THIRD_PARTY_NOTICES.md` with the first third-party material.
+Third-party material in this repository is credited in the [third-party notices](../../THIRD_PARTY_NOTICES.md).
