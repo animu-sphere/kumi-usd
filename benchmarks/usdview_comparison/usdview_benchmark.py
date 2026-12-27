@@ -99,6 +99,9 @@ def testUsdviewInputFunction(controller):
     for _ in range(30):
         draw(start)
     image = view.grabFrameBuffer()
+    # Qt takes the image as premultiplied, and would divide the colors by the alpha that Merlin gives transparent prims.
+    if not image.reinterpretAsFormat(QtGui.QImage.Format_RGB32):
+        raise RuntimeError(f"Cannot leave out the alpha of {image.format()}")
     result["viewport"] = [image.width(), image.height()]
     output = setting("OUTPUT")
     image.convertToFormat(QtGui.QImage.Format_RGB888).save(os.path.splitext(output)[0] + ".ppm", "PPM")

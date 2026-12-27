@@ -1,12 +1,17 @@
 """Compares usdview with KumiUSD on this machine, one run at a time, and prints a Markdown summary.
 
     python benchmarks/usdview_comparison/run.py <empty output directory> [--repeats 3] [--quick]
+                                                [--kitchen <Kitchen_set.usd>] [--chess <chess_set.usda>]
+
+With --kitchen or --chess it measures these published scenes instead of its own; docs/performance/workloads.md names
+their sources.
 
 Needs a finished build, tools/setup-openusd.ps1 and tools/setup-merlin.ps1, and the Python that the SDK requires. Leave
 the desktop alone while it runs. docs/performance/baselines.md explains the results.
 """
 
 import argparse
+import concurrent.futures
 import json
 import os
 import pathlib
@@ -30,16 +35,21 @@ CONFIGURATIONS = {
 }
 
 
-def run(configuration, scene, viewport, vsync, frames, output):
-    host, renderer, vulkan = CONFIGURATIONS[configuration]
+def sdk_environment():
     environment = dict(os.environ)
     for name in ("HGIVULKAN_DEBUG", "HGI_ENABLE_VULKAN", "PYTHONHOME"):
         environment.pop(name, None)
-    if vulkan:
-        environment["HGI_ENABLE_VULKAN"] = "1"
     environment["PATH"] = os.pathsep.join(
         [str(SDK / "bin"), str(SDK / "lib"), str(pathlib.Path(sys.base_prefix)), environment["PATH"]])
     environment["PXR_PLUGINPATH_NAME"] = str(ROOT / "install/hydra-merlin/lib/usd/hdMerlin/resources")
+    return environment
+
+
+def run(configuration, scene, viewport, vsync, frames, output):
+    host, renderer, vulkan = CONFIGURATIONS[configuration]
+    environment = sdk_environment()
+    if vulkan:
+        environment["HGI_ENABLE_VULKAN"] = "1"
     if host == "usdview":
         environment["PYTHONPATH"] = str(SDK / "lib/python")
         environment.update(KUMIUSD_BENCHMARK_OUTPUT=str(output), KUMIUSD_BENCHMARK_VIEWPORT=viewport,
@@ -77,13 +87,16 @@ def pixels(path):
 
 
 def difference(first, second):
-    """The share of pixels whose channels differ by more than 2 and by more than 16 of 255, outside KumiUSD's caption."""
+    """The share of pixels whose channels differ by more than 2 and by more than 16 of 255.
+
+    Leaves out KumiUSD's caption, and the last row, because KumiUSD's view can end within it.
+    """
     width, height, a = pixels(first)
     if (width, height) != pixels(second)[:2]:
         raise SystemExit(f"{first} and {second} have different sizes")
     b = pixels(second)[2]
     counted = above = far = 0
-    for y in range(height):
+    for y in range(height - 1):
         for x in range(200 if y < 40 else 0, width):
             at = (y * width + x) * 3
             worst = max(abs(a[at + channel] - b[at + channel]) for channel in range(3))
@@ -98,23 +111,36 @@ def main():
     parser.add_argument("output", type=pathlib.Path)
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--quick", action="store_true", help="one repeat of the first workload, to try the setup")
+    parser.add_argument("--kitchen", type=pathlib.Path, help="the root layer of Pixar's Kitchen Set")
+    parser.add_argument("--chess", type=pathlib.Path, help="the root layer of the Open Chess Set")
     options = parser.parse_args()
     output = options.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     if any(output.iterdir()):
         raise SystemExit("The output directory is not empty")
 
-    heavy = output / "instances.usda"
-    subprocess.run([sys.executable, str(HERE / "make_scene.py"), str(heavy)], check=True)
-    flat = ROOT / "tests/fixtures/flat_shapes.usda"
     # Name: scene, viewport, vsync, frames.
-    workloads = {
-        "flat-720p": (flat, "1280x720", False, 300),
-        "flat-1440p": (flat, "2560x1440", False, 300),
-        "instances-720p": (heavy, "1280x720", False, 300),
-        "instances-1440p": (heavy, "2560x1440", False, 300),
-        "flat-720p-vsync": (flat, "1280x720", True, 180),
-    }
+    workloads = {}
+    for name in ("kitchen", "chess"):
+        if source := getattr(options, name):
+            scene = output / f"{name}.usda"
+            environment = dict(sdk_environment(), PYTHONPATH=str(SDK / "lib/python"))
+            done = subprocess.run([sys.executable, str(HERE / "real_scene.py"), name, str(source), str(scene)],
+                                  env=environment, check=True, stdout=subprocess.PIPE, text=True)
+            print(done.stdout.strip().splitlines()[-1], flush=True)
+            workloads[f"{name}-720p"] = (scene, "1280x720", False, 300)
+            workloads[f"{name}-1440p"] = (scene, "2560x1440", False, 300)
+    if not workloads:
+        heavy = output / "instances.usda"
+        subprocess.run([sys.executable, str(HERE / "make_scene.py"), str(heavy)], check=True)
+        flat = ROOT / "tests/fixtures/flat_shapes.usda"
+        workloads = {
+            "flat-720p": (flat, "1280x720", False, 300),
+            "flat-1440p": (flat, "2560x1440", False, 300),
+            "instances-720p": (heavy, "1280x720", False, 300),
+            "instances-1440p": (heavy, "2560x1440", False, 300),
+            "flat-720p-vsync": (flat, "1280x720", True, 180),
+        }
     if options.quick:
         workloads = dict(list(workloads.items())[:1])
         options.repeats = 1
@@ -144,11 +170,13 @@ def main():
             workload, configuration, percentile(frame, 0.5), percentile(frame, 0.95), percentile(frame, 0.99),
             ", ".join("%.2f" % percentile(one["frame_ms"], 0.5) for one in runs), percentile(call, 0.5), transfers))
     print("\n| Workload | Images compared | Pixels off by more than 2 | More than 16 |\n| --- | --- | --- | --- |")
-    for workload in workloads:
-        for reference, other in (("usdview-storm-vulkan", "kumiusd-storm"), ("usdview-merlin-gpu", "kumiusd-merlin"),
-                                 ("usdview-merlin-cpu", "usdview-merlin-gpu")):
-            above, far = difference(*(output / f"{workload}.{name}.0.ppm" for name in (reference, other)))
-            print("| %s | %s, %s | %.3f%% | %.3f%% |" % (workload, reference, other, above, far))
+    compared = [(workload, reference, other) for workload in workloads for reference, other in (
+        ("usdview-storm-vulkan", "kumiusd-storm"), ("usdview-merlin-gpu", "kumiusd-merlin"),
+        ("usdview-merlin-cpu", "usdview-merlin-gpu"), ("usdview-storm-gl", "usdview-storm-vulkan"))]
+    images = [[output / f"{names[0]}.{names[which]}.0.ppm" for names in compared] for which in (1, 2)]
+    with concurrent.futures.ProcessPoolExecutor(8) as pool:  # Nothing is measured any more.
+        for names, shares in zip(compared, pool.map(difference, *images)):
+            print("| %s | %s, %s | %.3f%% | %.3f%% |" % (*names, *shares))
 
 
 if __name__ == "__main__":

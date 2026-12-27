@@ -533,7 +533,15 @@ public:
             const auto image =
                 viewport.render(presenter, *started, {request.extent.width, request.extent.height},
                                 pxr::UsdTimeCode(workbench.time()), view_of(workbench), display_of(workbench));
-            take(runtime->bind_external_textures({{"viewport", image, request.extent}}));
+            // The panes can end within a pixel, and the image has the whole one. Show only what fits, because stretching
+            // it over less than its size can lose a row or a column. Needed until Kumihimo does so itself: kumihimo#688.
+            const auto share = [&](float length, std::uint32_t pixels) {
+                return std::min(1.f, length * scale / pixels);
+            };
+            const kumihimo::Rect shown{{0, 0},
+                                       {share(request.content.size.width, request.extent.width),
+                                        share(request.content.size.height, request.extent.height)}};
+            take(runtime->bind_external_textures({{"viewport", image, request.extent, shown}}));
             render = {viewport.cpu_render(), new_renderer_timings()};
         }
         presenter.end(runtime->frame(), logical, scale, capture);
@@ -1526,6 +1534,35 @@ def DistantLight "Light"
     expect(app.frame(&window), "the view presents after its image was read");
     expect(close(viewport_pixel(app, window, (round + 2) / 4, 0.5), at(wide, round, 0)),
            "the image has the view's colors");
+
+    // Every pixel shows its own pixel of the image, wherever the panes end. Lines would show a lost row.
+    press(app, '1', {VK_CONTROL});
+    const auto height = app.top_height->read();
+    for (const float part : {0.f, 0.25f, 0.5f, 0.75f}) {
+        take(app.runtime->update([&](authoring::Change& change) { change.set(*app.top_height, height + part); }));
+        expect(app.frame(), "the panes move");
+        const auto drawn = image();
+        expect(app.frame(&window), "the moved panes present");
+        const auto& content = app.request.content;
+        const auto scale = app.window.scale();
+        const auto left = std::lround(content.origin.x * scale), top = std::lround(content.origin.y * scale);
+        const auto right = std::lround((content.origin.x + content.size.width) * scale),
+                   bottom = std::lround((content.origin.y + content.size.height) * scale);
+        std::size_t wrong = 0;
+        for (auto row = top; row < bottom; ++row)
+            for (auto column = left; column < right; ++column) {
+                if (row - top < 40 * scale && column - left < 200 * scale) continue; // The caption.
+                const auto* shown = &window.pixels[(std::size_t(row) * window.extent.width + column) * 4];
+                const auto* own = &drawn.pixels[(std::size_t(row - top) * drawn.extent.width + (column - left)) * 4];
+                wrong += !close({shown[0], shown[1], shown[2]}, {own[0], own[1], own[2]});
+            }
+        expect(wrong == 0, std::to_string(wrong) + " pixels show another one of the image, with a height of " +
+                               std::to_string(content.size.height));
+    }
+    take(app.runtime->update([&](authoring::Change& change) { change.set(*app.top_height, height); }));
+    press(app, '2', {VK_CONTROL});
+    expect(app.frame(), "the panes move back");
+
     target = directory / "missing" / "image.png";
     choose(app, "view-menus-camera", "save");
     expect(!app.message->read().empty(), "an image that cannot be saved is told");
