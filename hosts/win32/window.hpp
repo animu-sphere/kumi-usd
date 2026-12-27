@@ -31,6 +31,7 @@ public:
     float scale() const; // Physical pixels per logical unit.
     bool minimized() const { return IsIconic(handle_) != 0; }
     bool closed() const { return closed_; }
+    void close() { closed_ = true; } // As the user does.
 
     // Called for a size change while the OS runs its own modal resize loop, during which poll() does not return.
     std::function<void()> redraw;
