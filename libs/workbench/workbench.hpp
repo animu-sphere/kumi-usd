@@ -1,6 +1,7 @@
 #pragma once
 
 #include <usd/opened_stage.hpp>
+#include <workbench/camera.hpp>
 #include <workbench/prim_rows.hpp>
 #include <workbench/property_rows.hpp>
 #pragma warning(push, 0)
@@ -23,6 +24,9 @@ struct OpenStage {
     static constexpr std::string_view id = "stage.open";
     static constexpr Kind kind = Kind::external_access;
     std::string path; // UTF-8.
+    // The camera prim to view the stage through at first and after a reset. Empty for a free camera that frames the
+    // whole stage.
+    pxr::SdfPath camera = {};
 };
 // Replaces the selection. An empty list clears it. Expands the ancestors of the selected prims in the prim tree.
 struct SelectPrims {
@@ -53,7 +57,35 @@ struct SetPlaying {
     static constexpr Kind kind = Kind::view_state;
     bool playing = false;
 };
-using Command = std::variant<OpenStage, SelectPrims, ExpandPrim, SearchPrims, SetTime, SetPlaying>;
+// Moving a camera prim's view does not move the prim: a free camera takes over from the same view.
+struct OrbitCamera {
+    static constexpr std::string_view id = "camera.orbit";
+    static constexpr Kind kind = Kind::view_state;
+    double left = 0, up = 0; // Degrees by which the camera goes around the point it looks at.
+};
+struct PanCamera {
+    static constexpr std::string_view id = "camera.pan";
+    static constexpr Kind kind = Kind::view_state;
+    double right = 0, up = 0; // In stage units, in the plane of the view.
+};
+// Scales the distance to the point that the camera looks at or, for an orthographic camera, the size of what it shows.
+struct ZoomCamera {
+    static constexpr std::string_view id = "camera.zoom";
+    static constexpr Kind kind = Kind::view_state;
+    double factor = 1; // Less than 1 to see things larger.
+};
+// Fits the selected prims into the view or, without a selection, the whole stage. Keeps the direction of the view.
+struct FrameSelection {
+    static constexpr std::string_view id = "camera.frame";
+    static constexpr Kind kind = Kind::view_state;
+};
+// Returns to the view that the stage opened with.
+struct ResetCamera {
+    static constexpr std::string_view id = "camera.reset";
+    static constexpr Kind kind = Kind::view_state;
+};
+using Command = std::variant<OpenStage, SelectPrims, ExpandPrim, SearchPrims, SetTime, SetPlaying, OrbitCamera,
+                             PanCamera, ZoomCamera, FrameSelection, ResetCamera>;
 
 std::string_view id(const Command&);
 Kind kind(const Command&);
@@ -85,7 +117,7 @@ public:
     Result execute(const Request&);
 
     // Settles what changed on the stage since the last call into at most one new revision, and forgets selected
-    // and expanded prims that no longer exist. Call once in each frame; execute() also does it first.
+    // and expanded prims and a camera prim that no longer exist. Call once in each frame; execute() also does it first.
     void settle();
     // What settling had to change by itself, for the user to see.
     std::vector<usd::Diagnostic> take_diagnostics() { return std::exchange(diagnostics_, {}); }
@@ -105,6 +137,13 @@ public:
     // The properties of the selected prim, without rows unless exactly one is selected, as in usdview. Gives a new object
     // only when the stage, the selection or, for a prim with animated values, the time changed. Call settle() first.
     std::shared_ptr<const PropertyRows> property_rows() const;
+    // The camera prim that the stage is viewed through. Empty for the free camera.
+    const pxr::SdfPath& scene_camera() const { return session_.scene_camera; }
+    // The view at the current time, before it is fitted to a viewport. Needs a stage. Call settle() first.
+    pxr::GfCamera camera() const;
+    // How many stage units a viewport of this aspect ratio shows from bottom to top, at the point the camera looks at.
+    // Also needs a stage.
+    double view_height(double aspect) const { return free_camera().view_height(aspect); }
     double time() const { return session_.time; }
     bool playing() const { return session_.playing; }
 
@@ -113,6 +152,8 @@ private:
         std::unique_ptr<usd::OpenedStage> opened;
         pxr::SdfPathVector selection;
         PrimBrowsing browsing;
+        pxr::SdfPath first_camera; // To return to.
+        pxr::SdfPath scene_camera; // In use, unless empty.
         double time = 0;
         bool playing = false;
     };
@@ -123,7 +164,16 @@ private:
     Result run(const SearchPrims&);
     Result run(const SetTime&);
     Result run(const SetPlaying&);
+    Result run(const OrbitCamera&);
+    Result run(const PanCamera&);
+    Result run(const ZoomCamera&);
+    Result run(const FrameSelection&);
+    Result run(const ResetCamera&);
     bool has_prim(const pxr::SdfPath&) const;
+    const Sphere& stage_bounds() const;
+    // The free camera in use, or the one that would take over from the camera prim.
+    FreeCamera free_camera() const;
+    void use(FreeCamera);
     Result succeeded(std::vector<usd::Diagnostic> = {}) const;
     Result refused(std::string reason) const;
 
@@ -131,6 +181,10 @@ private:
     Revision revision_ = 0;
     mutable std::shared_ptr<const PrimRows> prim_rows_;         // Null when they must be read again.
     mutable std::shared_ptr<const PropertyRows> property_rows_; // Also.
+    // Measuring a stage can be slow, so these wait until a view needs them. The bounds are those at the time when they
+    // were measured. Without a free camera, the next view frames the stage.
+    mutable std::optional<Sphere> stage_bounds_;
+    mutable std::optional<FreeCamera> free_camera_;
     std::vector<usd::Diagnostic> diagnostics_;
 };
 

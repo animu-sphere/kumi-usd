@@ -55,16 +55,21 @@ The rules for agents are in [automation](automation.md#permissions).
 
 | ID | Does | Kind |
 | --- | --- | --- |
-| `stage.open` | Opens a stage in place of the current one | External access |
+| `stage.open` | Opens a stage in place of the current one, viewed through one of its cameras or a free camera | External access |
 | `selection.set` | Replaces the selected prims, and expands their ancestors in the prim tree | View state |
 | `prims.expand` | Shows or hides the children of a prim in the prim tree | View state |
 | `prims.search` | Limits the prim tree to prims whose name contains a text | View state |
 | `time.set` | Sets the time code, which may lie outside the stage's range | View state |
 | `playback.set` | Plays or stops | View state |
+| `camera.orbit` | Turns the camera around the point it looks at, by angles | View state |
+| `camera.pan` | Moves the camera in the plane of the view, by stage units | View state |
+| `camera.zoom` | Scales the distance to that point or, for an orthographic camera, what is shown | View state |
+| `camera.frame` | Fits the selected prims, or the whole stage without a selection, into the view | View state |
+| `camera.reset` | Returns to the view that the stage opened with | View state |
 
 Each is a type with its own arguments, and a request holds one of them. A request can name the revision it is based on, and is refused if the stage has changed since, even when that change is not settled yet. With [one session at a time](stage-session.md#implemented-one-session), a request does not name its session.
 
-The command line's stage, the UI's *Animate* checkbox and the [prim tree](stage-session.md#implemented-prim-tree) go through these commands. The command line's camera and renderer do not yet.
+The command line's stage and camera, the UI's toolbar, the [prim tree](stage-session.md#implemented-prim-tree) and the [mouse in the viewport](stage-session.md#implemented-camera) go through these commands. The command line's renderer does not yet.
 
 Not implemented: the source of a request, permissions and approval, cancellation, and the read, edit and save kinds. They come with their first use.
 

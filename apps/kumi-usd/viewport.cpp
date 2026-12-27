@@ -5,8 +5,8 @@
 namespace kumiusd {
 
 Viewport::Viewport(hgi_vulkan::Device& hgi, const win32::VulkanDevice& device, pxr::UsdStageRefPtr stage,
-                   const pxr::SdfPath& camera, const pxr::TfToken& renderer)
-    : hgi_(hgi), device_(device), scene_(hgi.hgi(), std::move(stage), camera, renderer) {
+                   const pxr::TfToken& renderer)
+    : hgi_(hgi), device_(device), scene_(hgi.hgi(), std::move(stage), renderer) {
     VkSamplerCreateInfo sampler{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
     sampler.addressModeU = sampler.addressModeV = sampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     win32::require(vkCreateSampler(device_.device, &sampler, nullptr, &sampler_), "create the viewport's sampler");
@@ -15,7 +15,7 @@ Viewport::Viewport(hgi_vulkan::Device& hgi, const win32::VulkanDevice& device, p
 Viewport::~Viewport() { vkDestroySampler(device_.device, sampler_, nullptr); }
 
 kumihimo::ImageHandle Viewport::render(win32::Presenter& presenter, const win32::Presenter::Frame& frame,
-                                       VkExtent2D extent, pxr::UsdTimeCode time) {
+                                       VkExtent2D extent, pxr::UsdTimeCode time, const hydra::View& view) {
     auto& image = images_[frame.slot];
     const kumihimo::ImageHandle handle{win32::Presenter::first_free_image + frame.slot};
     if (!image || image->extent().width != extent.width || image->extent().height != extent.height) {
@@ -28,7 +28,7 @@ kumihimo::ImageHandle Viewport::render(win32::Presenter& presenter, const win32:
             throw std::runtime_error("The viewport's image was not accepted");
     }
     const auto started = std::chrono::steady_clock::now();
-    const auto color = scene_.render(int(extent.width), int(extent.height), time);
+    const auto color = scene_.render(int(extent.width), int(extent.height), time, view);
     cpu_render_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
     image->copy_from(color, frame.copy.pool, frame.copy.first);
     ++copies_.count;

@@ -4,6 +4,7 @@
 #include "frame_report.hpp"
 #include "viewport.hpp"
 #include <hgi_vulkan/device.hpp>
+#include <ui/camera_input.hpp>
 #include <ui/dispatch.hpp>
 #include <ui/prim_panel.hpp>
 #include <ui/property_panel.hpp>
@@ -54,9 +55,9 @@ void require(workbench::Workbench& workbench, workbench::Command command) {
     if (!message.empty()) std::cerr << message << '\n';
 }
 
-workbench::Workbench open_workbench(const std::string& path) {
+workbench::Workbench open_workbench(const std::string& path, const pxr::SdfPath& camera) {
     workbench::Workbench result;
-    require(result, workbench::OpenStage{path});
+    require(result, workbench::OpenStage{path, camera});
     require(result, workbench::SetPlaying{true});
     return result;
 }
@@ -100,11 +101,10 @@ authoring::LoadedView load_view(const char* file) {
 class Application {
 public:
     explicit Application(const Options& options)
-        : workbench(open_workbench(options.stage)), window(L"KumiUSD", 1280, 720),
+        : workbench(open_workbench(options.stage, options.camera)), window(L"KumiUSD", 1280, 720),
           device{hgi.instance(), hgi.physical_device(), hgi.device(), hgi.graphics_queue(),
                  hgi.graphics_queue_family()},
-          renderer(options.renderer.GetString()),
-          viewport(hgi, device, workbench.stage(), options.camera, options.renderer),
+          renderer(options.renderer.GetString()), viewport(hgi, device, workbench.stage(), options.renderer),
           presenter(device, window.handle(), executable_directory() / "shaders", fonts, options.vsync) {
         kumihimo::set_font_roles(theme, take(kumihimo::default_fonts::register_default_fonts(fonts)));
         runtime.emplace(authoring::RuntimeOptions{.viewport = {1280, 720}, // Resized by frame().
@@ -122,9 +122,17 @@ public:
         prims.emplace(*runtime, load_view("prims.kumihimo"),
                       [this](workbench::Command command) { requested.push_back(std::move(command)); });
         properties.emplace(*runtime, load_view("properties.kumihimo"));
+        camera_input.emplace(*runtime, "viewport",
+                             [this](workbench::Command command) { requested.push_back(std::move(command)); });
         auto view = load_view("window.kumihimo");
         view.bind("playing", *playing).bind("prims_width", runtime->state("prims_width", 360.f));
         view.bind("prims_height", runtime->state("prims_height", 300.f));
+        const auto button = [&](const char* id, const char* label, workbench::Command command) {
+            view.command(id, take(runtime->command(authoring::Command(id, label).run(
+                                 [this, command](authoring::Change&) { requested.push_back(command); }))));
+        };
+        button("camera.frame", "Frame selection", workbench::FrameSelection{});
+        button("camera.reset", "Reset view", workbench::ResetCamera{});
         view.value("caption", *caption);
         view.value("path", (*status)[0]).value("cpu", (*status)[1]).value("gpu", (*status)[2]);
         view.element("prims", [this] { return prims->compose(); });
@@ -141,6 +149,7 @@ public:
         for (const auto& event : window.take_input()) {
             prims->observe(event);
             const auto update = ui::dispatch(*runtime, event);
+            camera_input->handle(event, update, workbench);
             changed |= update.replaced;
             for (const auto& problem : update.diagnostics) std::cerr << problem.message << '\n';
             execute_requested(); // Before the next event, which may depend on the new state.
@@ -197,8 +206,9 @@ public:
         if (caption->read() != text)
             take(runtime->update([&](authoring::Change& change) { change.set(*caption, text); }));
         if (request.visible) {
-            const auto image = viewport.render(presenter, *started, {request.extent.width, request.extent.height},
-                                               pxr::UsdTimeCode(workbench.time()));
+            const auto image =
+                viewport.render(presenter, *started, {request.extent.width, request.extent.height},
+                                pxr::UsdTimeCode(workbench.time()), {workbench.camera(), workbench.scene_camera()});
             take(runtime->bind_external_textures({{"viewport", image, request.extent}}));
             render = {viewport.cpu_render(), new_renderer_timings()};
         }
@@ -257,6 +267,7 @@ public:
     std::optional<kumihimo::Signal<bool>> playing; // Shows the workbench's.
     std::optional<ui::PrimPanel> prims;
     std::optional<ui::PropertyPanel> properties;
+    std::optional<ui::CameraInput> camera_input;
     std::chrono::steady_clock::time_point properties_shown;
     std::vector<workbench::Command> requested; // By the UI, not executed yet.
     std::optional<kumihimo::Signal<std::string>> caption;
@@ -350,8 +361,9 @@ Color viewport_pixel(const Application& app, const win32::Capture& capture, doub
     return {bytes[0], bytes[1], bytes[2]};
 }
 
-// Compares the viewport's pixels in a capture with the fixture, and checks that the UI surrounds it.
-void check_frame(Application& app, VkExtent2D size) {
+// Compares the viewport's pixels in a capture with the fixture, and checks that the UI surrounds it. The camera has moved
+// by `pan` in the fixture's plane.
+void check_frame(Application& app, VkExtent2D size, std::array<double, 2> pan = {}) {
     win32::Capture capture;
     expect(app.frame(&capture), "a visible window presents");
     expect(capture.extent.width == size.width && capture.extent.height == size.height,
@@ -361,7 +373,7 @@ void check_frame(Application& app, VkExtent2D size) {
     // Samples stay clear of the caption at the top left and of the shapes' edges.
     for (const double v : {0.2, 0.35, 0.45, 0.65, 0.9})
         for (double u = 0.02; u < 1; u += 0.02) {
-            const auto x = (2 * u - 1) * aspect, y = 1 - 2 * v;
+            const auto x = (2 * u - 1) * aspect + pan[0], y = 1 - 2 * v + pan[1];
             const auto expected = fixture_color(x, y, app.workbench.time());
             bool interior = true;
             for (const double dx : {-0.02, 0.02})
@@ -561,6 +573,58 @@ void check_properties(Application& app) {
     app.settle();
 }
 
+// The window passes on the other buttons, Alt and the wheel, and the camera's view reaches the screen.
+void check_camera(Application& app) {
+    const auto window = app.window.handle();
+    const auto from = center(app, "viewport");
+    const auto send = [&](UINT message, WPARAM held, LONG right, LONG down) {
+        SendMessageW(window, message, held, MAKELPARAM(from.x + right, from.y + down));
+    };
+    const auto alt = [](bool down) {
+        std::array<BYTE, 256> keys{};
+        GetKeyboardState(keys.data());
+        keys[VK_MENU] = down ? 0x80 : 0;
+        SetKeyboardState(keys.data());
+    };
+    const pxr::SdfPath prim("/Camera");
+    expect(app.workbench.scene_camera() == prim, "the stage opens with the camera of the command line");
+    alt(true);
+    send(WM_MBUTTONDOWN, MK_MBUTTON, 0, 0);
+    expect(GetCapture() == window, "a drag captures the mouse");
+    send(WM_MOUSEMOVE, MK_MBUTTON, 40, 10);
+    send(WM_MBUTTONUP, 0, 60, -20);
+    alt(false);
+    expect(GetCapture() != window, "the end of a drag releases the mouse");
+    app.dispatch_input();
+    expect(app.workbench.scene_camera().IsEmpty(), "a drag takes over from the scene's camera");
+    // The fixture's camera shows two units from bottom to top, and the scene follows the pointer.
+    const auto unit = 2 / double(app.request.extent.height);
+    check_frame(app, {1280, 720}, {-60 * unit, -20 * unit});
+
+    const auto height = app.workbench.view_height(1);
+    auto at = from;
+    ClientToScreen(window, &at);
+    SendMessageW(window, WM_MOUSEWHEEL, MAKEWPARAM(0, WHEEL_DELTA), MAKELPARAM(at.x, at.y));
+    app.dispatch_input();
+    expect(app.workbench.view_height(1) < height, "the wheel zooms in");
+    alt(true);
+    send(WM_RBUTTONDOWN, MK_RBUTTON, 0, 0);
+    send(WM_MOUSEMOVE, MK_RBUTTON, -200, 0);
+    ReleaseCapture(); // As when another window takes the mouse.
+    send(WM_MOUSEMOVE, 0, 300, 0);
+    alt(false);
+    app.dispatch_input();
+    expect(app.workbench.view_height(1) > height, "a drag zooms out, until the mouse is lost");
+    click(app, "reset-view");
+    app.dispatch_input();
+    expect(app.workbench.scene_camera() == prim, "a button resets the view");
+    check_frame(app, {1280, 720});
+    click(app, "frame-selection");
+    app.dispatch_input();
+    expect(app.workbench.scene_camera().IsEmpty() && app.workbench.view_height(1) > 6, "a button frames the stage");
+    require(app.workbench, workbench::ResetCamera{});
+}
+
 // A change on the stage reaches the screen: the ground goes away.
 void check_stage_change(Application& app) {
     const auto stage = app.workbench.stage();
@@ -623,6 +687,7 @@ void smoke(Options options) {
         check_playing(app);
         check_prims(app);
         check_properties(app);
+        check_camera(app);
         check_stage_change(app);
         check_frame(app, {1280, 720});
         expect_no_errors(app, "in steady frames");

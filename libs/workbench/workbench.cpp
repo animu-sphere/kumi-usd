@@ -1,6 +1,9 @@
 #include <workbench/workbench.hpp>
 #pragma warning(push, 0)
 #include <pxr/usd/usd/prim.h>
+#include <pxr/usd/usdGeom/camera.h>
+#include <pxr/usd/usdGeom/metrics.h>
+#include <pxr/usd/usdGeom/tokens.h>
 #pragma warning(pop)
 #include <algorithm>
 #include <cmath>
@@ -10,6 +13,15 @@ PXR_NAMESPACE_USING_DIRECTIVE
 namespace kumiusd::workbench {
 
 using usd::Diagnostic;
+
+namespace {
+
+bool has_camera(const UsdStageRefPtr& stage, const SdfPath& path) {
+    const auto prim = path.IsPrimPath() ? stage->GetPrimAtPath(path) : UsdPrim();
+    return prim && prim.IsActive() && UsdGeomCamera(prim);
+}
+
+} // namespace
 
 std::string_view id(const Command& command) {
     return std::visit([](const auto& value) { return value.id; }, command);
@@ -44,11 +56,19 @@ Result Workbench::run(const OpenStage& command) {
         diagnostics.push_back({Diagnostic::Severity::error, "Cannot open the stage " + command.path});
         return {Outcome::failed, std::move(diagnostics), revision_};
     }
+    if (!command.camera.IsEmpty() && !has_camera(opened->stage(), command.camera)) {
+        diagnostics.push_back(
+            {Diagnostic::Severity::error, "The stage has no camera at <" + command.camera.GetString() + ">"});
+        return {Outcome::failed, std::move(diagnostics), revision_};
+    }
     const auto start = opened->stage()->GetStartTimeCode();
-    session_ = {.opened = std::move(opened), .time = start};
+    session_ = {
+        .opened = std::move(opened), .first_camera = command.camera, .scene_camera = command.camera, .time = start};
     ++revision_;
     prim_rows_.reset();
     property_rows_.reset();
+    stage_bounds_.reset();
+    free_camera_.reset();
     return succeeded(std::move(diagnostics));
 }
 
@@ -99,11 +119,60 @@ Result Workbench::run(const SetPlaying& command) {
     return succeeded();
 }
 
+Result Workbench::run(const OrbitCamera& command) {
+    if (!std::isfinite(command.left) || !std::isfinite(command.up)) return refused("An angle is not a finite number");
+    auto camera = free_camera();
+    camera.orbit(command.left, command.up);
+    use(std::move(camera));
+    return succeeded();
+}
+
+Result Workbench::run(const PanCamera& command) {
+    if (!std::isfinite(command.right) || !std::isfinite(command.up))
+        return refused("A distance is not a finite number");
+    auto camera = free_camera();
+    camera.pan(command.right, command.up);
+    use(std::move(camera));
+    return succeeded();
+}
+
+Result Workbench::run(const ZoomCamera& command) {
+    if (!std::isfinite(command.factor) || command.factor <= 0)
+        return refused("The zoom factor is not a finite number above zero");
+    auto camera = free_camera();
+    camera.zoom(command.factor, stage_bounds());
+    use(std::move(camera));
+    return succeeded();
+}
+
+Result Workbench::run(const FrameSelection&) {
+    const auto& selection = session_.selection;
+    const auto sphere = selection.empty() ? stage_bounds() : bounds(stage(), selection, session_.time);
+    if (!sphere) return refused("The selected prims draw nothing that could be framed");
+    auto camera = free_camera();
+    camera.frame(*sphere);
+    use(std::move(camera));
+    return succeeded();
+}
+
+Result Workbench::run(const ResetCamera&) {
+    session_.scene_camera = has_camera(stage(), session_.first_camera) ? session_.first_camera : SdfPath();
+    stage_bounds_.reset(); // The stage may have moved on since.
+    free_camera_.reset();
+    return succeeded();
+}
+
 void Workbench::settle() {
     if (!session_.opened || !session_.opened->take_changed()) return;
     ++revision_;
     prim_rows_.reset();
     property_rows_.reset();
+    stage_bounds_.reset();
+    if (!session_.scene_camera.IsEmpty() && !has_camera(stage(), session_.scene_camera)) {
+        diagnostics_.push_back({Diagnostic::Severity::warning, "The camera at <" + session_.scene_camera.GetString() +
+                                                                   "> no longer exists, so a free camera replaces it"});
+        session_.scene_camera = {};
+    }
     const auto gone = [this](const SdfPath& path) { return !has_prim(path); };
     std::erase_if(session_.browsing.expanded, gone);
     std::erase_if(session_.browsing.collapsed, gone);
@@ -117,6 +186,31 @@ void Workbench::settle() {
 
 bool Workbench::has_prim(const SdfPath& path) const {
     return path.IsAbsoluteRootOrPrimPath() && stage()->GetPrimAtPath(path);
+}
+
+const Sphere& Workbench::stage_bounds() const {
+    // A stage that draws nothing is viewed as if it had a unit sphere.
+    if (!stage_bounds_)
+        stage_bounds_ = bounds(stage(), {SdfPath::AbsoluteRootPath()}, session_.time).value_or(Sphere{});
+    return *stage_bounds_;
+}
+
+FreeCamera Workbench::free_camera() const {
+    const bool z_up = UsdGeomGetStageUpAxis(stage()) == UsdGeomTokens->z;
+    if (!session_.scene_camera.IsEmpty()) return FreeCamera(camera(), z_up, stage_bounds());
+    if (!free_camera_) free_camera_.emplace(z_up, stage_bounds());
+    return *free_camera_;
+}
+
+void Workbench::use(FreeCamera camera) {
+    free_camera_ = std::move(camera);
+    session_.scene_camera = {};
+}
+
+GfCamera Workbench::camera() const {
+    if (!session_.scene_camera.IsEmpty())
+        return UsdGeomCamera(stage()->GetPrimAtPath(session_.scene_camera)).GetCamera(session_.time);
+    return free_camera().view(stage_bounds());
 }
 
 std::shared_ptr<const PrimRows> Workbench::prim_rows() const {
