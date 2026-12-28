@@ -1,0 +1,58 @@
+name: Bug report
+description: Something in KumiUSD does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Look at the [support matrix](https://github.com/animu-sphere/kumi-usd/blob/main/docs/reference/support-matrix.md) and the existing issues first. Storm's [empty view](https://github.com/animu-sphere/kumi-usd/blob/main/docs/reports/2026-12-27-storm-blank-viewport.md) and [wrong lighting](https://github.com/animu-sphere/kumi-usd/blob/main/docs/reports/2026-12-28-storm-wrong-lighting.md) are known.
+
+        Report vulnerabilities [privately](https://github.com/animu-sphere/kumi-usd/security/advisories/new), not here. Issues are public: leave out private names, paths and files.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Starting the program or opening a stage
+        - View, camera or picking
+        - Prim tree, properties or composition
+        - Timeline
+        - Renderers (Storm, Merlin, others)
+        - Gaussian splats or other plugins
+        - Agents (MCP)
+        - Package
+        - Building from source
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: "For a package, the version is what `bin\\kumi-usd.exe --version` prints. For a build, give the commit."
+      value: |
+        KumiUSD version or commit:
+        Windows version:
+        GPU and driver version:
+        Renderer (Storm, Merlin):
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include the smallest stage that shows it, or a public one, if a stage is needed.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Messages and images
+      description: The console window shows messages from KumiUSD and OpenUSD.

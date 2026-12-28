@@ -104,9 +104,9 @@ Not exercised: a real mouse, production stages, nested point instancers in the w
 
 ## Gaussian splats
 
-Opening splat files through the [USD 3DGS plugins](../integrations/openusd-plugins.md#usd-3dgs-plugins) 0.13.0 and showing them with Merlin 0.18.8 is Validated by the test `native.gaussian_splats` on 2026-12-28, in the [configuration above](#window-with-a-usd-scene) with the validation layer 1.3.290. Exercised were:
+Opening splat files through the [USD 3DGS plugins](../integrations/openusd-plugins.md#usd-3dgs-plugins) 0.13.0 and showing them with Merlin 0.18.9 is Validated by the test `native.gaussian_splats` on 2026-12-29, in the [configuration above](#window-with-a-usd-scene) with the validation layer 1.3.290. Exercised were:
 
-- a [fixture](../../tests/fixtures/splats.usda) with a wall and three splats, whose pixels were compared with calculated ones: over the background, before the wall and behind it, with Merlin's preparation on the CPU and on the GPU;
+- a [fixture](../../tests/fixtures/splats.usda) with a wall and three splats, whose pixels were compared with calculated ones: over the background, before the wall and behind it, with Merlin's preparation on the CPU and on the GPU, and with their colors taken as linear and as sRGB;
 - picking splats, and the wall before them;
 - one or two files of each format, for SPZ versions 2 and 4 and SOG versions 2 and 3: they open and something is drawn;
 - a `.splat` file that changes on disk and is reloaded, at a path with Japanese characters, and a PLY file without splats;
@@ -114,21 +114,23 @@ Opening splat files through the [USD 3DGS plugins](../integrations/openusd-plugi
 
 A stage that needs a missing format is Validated by the test `workbench`. On the same day, plugins built for OpenUSD 26.05 were tried once by hand: they did not load, and the rest of the stage was shown. A truncated PLY file was refused with the plugin's reason. Two captures of a cactus with 142,000 and about two million splats were opened once by hand, and looked at.
 
-Limits: trained splats look [washed out](../integrations/openusd-plugins.md#usd-3dgs-plugins), and selected ones are not highlighted.
+Limits: trained splats look washed out until [a setting](../integrations/openusd-plugins.md#usd-3dgs-plugins) is turned on, and selected ones are not highlighted.
 
 Not exercised: a comparison of a capture with its photos or another viewer, view-dependent color against calculated values, unpacked SOG files, SPZ versions 1 and 3, payloads and instances of splats, outputs other than color, frame times and larger captures.
 
 ## Package
 
-The [package](../guides/build.md#package) is Validated on the computer that built it, by [`packaging/check.py`](../../packaging/check.py) on 2026-12-28, in the [configuration above](#window-with-a-usd-scene) without validation layers. It ran from a path with a space and Japanese characters, with only Windows in `PATH`:
+The [package](../guides/build.md#package) is Validated on the computer that built it, by [`packaging/check.py`](../../packaging/check.py) on 2026-12-29, in the [configuration above](#window-with-a-usd-scene) without validation layers. It ran from a path with a space and Japanese characters, with only Windows in `PATH`:
 
 - Storm drew the fixture and a MaterialX material, and Merlin the fixture and a splat file. The images were the same as those of the build.
 - Every DLL came from the package or from Windows.
 - The place of MaterialX's library that the OpenUSD SDK has built in was made invalid, because it can exist on that computer.
 
-Tried by hand on the same day: starting without a stage and cancelling the dialog, a stage that does not exist, and `kumi-usd-mcp`.
+A package that the [release workflow](../guides/release.md) made on a GitHub-hosted runner, with MSVC 14.44, passed the same check on that computer on 2026-12-29. The workflow has not published a release yet.
 
-On 2026-12-28, a person was asked to try it on another computer, or with a new Windows account, and reported that it works. Which of the two it was, the GPU and what was tried are not recorded.
+Tried by hand on 2026-12-28, with Merlin 0.18.8: starting without a stage and cancelling the dialog, a stage that does not exist, and `kumi-usd-mcp`.
+
+On the same day, a person was asked to try that package on another computer, or with a new Windows account, and reported that it works. Which of the two it was, the GPU and what was tried are not recorded.
 
 Not known to be exercised: other GPUs, and dropping a file on the program. Not exercised: OpenUSD plugins that are written in Python, which cannot work because the package has no Python modules.
 
@@ -234,7 +236,7 @@ Not exercised: a real mouse and keyboard, production stages, and how smooth scru
 | Renderer | Without splats | With the USD 3DGS plugins 0.13.0 |
 | --- | --- | --- |
 | Storm | Validated, with the [known defects](#window-with-a-usd-scene) | Draws no splats, and says nothing about it |
-| [Hydra Merlin](../integrations/openusd-plugins.md#hydra-merlin) 0.18.8 | Validated | [Validated](#gaussian-splats), with wrong colors for trained splats |
+| [Hydra Merlin](../integrations/openusd-plugins.md#hydra-merlin) 0.18.9 | Validated | [Validated](#gaussian-splats). Trained splats need [a setting](../integrations/openusd-plugins.md#usd-3dgs-plugins) for their colors |
 
 This is for the configuration above, within its limits. All other renderers and plugins are Unvalidated. What happens when a plugin is missing or does not fit is told [with the plugins](../integrations/openusd-plugins.md#usd-3dgs-plugins). The candidates, and what must be checked before claiming support, are in [OpenUSD plugins and renderers](../integrations/openusd-plugins.md).
 

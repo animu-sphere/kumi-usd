@@ -1,8 +1,8 @@
 """Starts KumiUSD from its package as on another computer, and compares its images with the development build's.
 
-    python packaging/check.py <empty directory>
+    python packaging/check.py <empty directory> [<zip>]
 
-It unpacks the zip into a path with a space and Japanese characters and starts it with only Windows in PATH. The place
+It unpacks the zip, by default the one that the build wrote, into a path with a space and Japanese characters and starts it with only Windows in PATH. The place
 of MaterialX's library that the OpenUSD SDK has built in is replaced there, because it can exist on this computer. It
 fails if a DLL comes from elsewhere than the package and Windows. It opens windows. This does not replace a start on a
 computer without the development tools.
@@ -78,9 +78,10 @@ def main():
     if any(work.iterdir()):
         sys.exit("The directory is not empty")
     place = work / "with space あ"
-    with zipfile.ZipFile(ROOT / "dist/KumiUSD-windows-x64.zip") as package:
+    name = f"KumiUSD-{(ROOT / 'VERSION').read_text().strip()}-windows-x64"
+    with zipfile.ZipFile(sys.argv[2] if len(sys.argv) > 2 else ROOT / f"dist/{name}.zip") as package:
         package.extractall(place)
-    package = place / "KumiUSD-windows-x64"
+    package = place / name
 
     library = package / "bin/usd_usdMtlx.dll"
     data = library.read_bytes()

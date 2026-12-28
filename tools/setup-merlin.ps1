@@ -5,7 +5,7 @@
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
-$revision = '0791ffbf34f448d914d5d87038681da16277532e'
+$revision = '7a692d474000cdeabbf2fe150b2148b3940ab766'
 
 $root = Split-Path $PSScriptRoot
 $source = Join-Path $root 'build/hydra-merlin/source'
@@ -19,6 +19,7 @@ git -C $source -c advice.detachedHead=false checkout --quiet $revision
 
 cmake -S $source -B $build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=cl `
     "-DCMAKE_PREFIX_PATH=$openusd" "-DCMAKE_INSTALL_PREFIX=$(Join-Path $root 'install/hydra-merlin')" `
-    -DMERLIN_ENABLE_VULKAN=ON -DMERLIN_ENABLE_HYDRA2=ON -DMERLIN_BUILD_VIEWPORT=OFF -DMERLIN_BUILD_TESTS=OFF
+    -DMERLIN_ENABLE_VULKAN=ON -DMERLIN_ENABLE_HYDRA2=ON -DMERLIN_BUILD_VIEWPORT=OFF -DMERLIN_BUILD_TESTS=OFF `
+    -DMERLIN_GENERATE_RENDERER_REPORT=OFF # It would need a GPU while building.
 cmake --build $build
 cmake --install $build
