@@ -140,9 +140,22 @@ On 2026-12-28, a person's input and an agent also [did the same 17 steps](../arc
 | --- | --- |
 | MCP's Python SDK 2.4.1, with version 2026-07-28 | Tried once by hand: connected and called without a window, then listed the tools of a window that opened meanwhile and permitted nothing, and called two |
 | The same, with version 2025-11-25 | Tried once by hand: the same |
-| Other clients, and any language model | Not exercised |
+| Claude Code 2.1.358 with the model Claude Sonnet 5.6, on the Open Chess Set with Merlin | Tried once by hand on 2026-12-28, [as told below](#a-language-model-as-the-agent) |
+| Other clients and models | Not exercised |
 
 Also not exercised: another user's or an elevated process, production stages, and the size and time of replies on them.
+
+### A language model as the agent
+
+In one trial, a person set the permissions and approved in the window with a real mouse, and the model had no tools but those of KumiUSD.
+
+- **Without permission** its three attempts to read were refused, and it told the person to allow reading in the Agent menu.
+- **With permission to read and to change the view,** it found the black king by its name, selected and framed it. It zoomed in further, saw from the numbers that this cropped the king, and undid it.
+- **A variant had to be approved.** The model went on reading while the request waited, asked for the result later, and saw the new revision.
+- **Unloading a payload was not permitted,** and it reported the refusal after one attempt.
+- **It cannot see the image,** which it said itself. It judged the view by the camera's numbers.
+
+The trace has the approval, and the refused request to unload. This is one trial with one scene and says little about other tasks. Text in an asset that is written to mislead a model was not tried.
 
 ## Command trace
 

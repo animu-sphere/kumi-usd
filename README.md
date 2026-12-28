@@ -75,7 +75,7 @@ On one machine with an RTX A5000, KumiUSD's median frame was 0.4 to 1.4 ms short
 ## Learn more
 
 - [Vision](docs/product/vision.md), [principles](docs/product/principles.md) and [non-goals](docs/product/non-goals.md)
-- [Current work](docs/roadmap/current.md) and [later milestones](docs/roadmap/backlog.md)
+- [Current work](docs/roadmap/current.md) and the [backlog](docs/roadmap/backlog.md)
 - [Documentation index](docs/README.md), including which page owns each kind of information
 - [Contributing](CONTRIBUTING.md)
 

@@ -1,10 +1,6 @@
 # Backlog
 
-Milestones that are not started, in intended order. [Current work](current.md) has the active one. Each one also sends issues, reproductions and benchmarks to Kumihimo. Versions and dates are not fixed.
-
-| Milestone | Scope | Exit criteria |
-| --- | --- | --- |
-| M4 — Ecosystem and distribution | Plugin compatibility including 3DGS, renderer switching, possible OpenStrata integration | Supported configurations are stated in the [support matrix](../reference/support-matrix.md), with reproducible packages and tests |
+Work that is not started. [Current work](current.md) has the active milestone, M4, and no later one is defined yet. The [parity](../requirements/usdview-parity.md) page lists workflows that are known but not selected, as *Unscheduled*. Each milestone also sends issues, reproductions and benchmarks to Kumihimo. Versions and dates are not fixed.
 
 ## Open decisions
 
