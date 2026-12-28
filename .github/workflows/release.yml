@@ -1,31 +1,20 @@
 name: Release
 
 # Pushing the tag v<VERSION> builds the package, tests what needs no GPU, and publishes a GitHub release with the notes in
-# docs/releases/. Manual runs, and pull requests that change how the package is made, do the same without publishing and
-# keep the package as an artifact. Hosted runners have no GPU, so nothing here shows that KumiUSD draws.
+# docs/releases/. A manual run is a dry run: it does the same without publishing, and keeps the package as an artifact.
+# Pull requests do not run this, because it takes about 20 minutes. Hosted runners have no GPU, so nothing here shows that KumiUSD draws.
 # docs/guides/release.md has the steps for a release, including that check.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
-  pull_request:
-    paths:
-      - VERSION
-      - openstrata.toml
-      - CMakeLists.txt
-      - CMakePresets.json
-      - cmake/**
-      - packaging/**
-      - tools/setup-*.ps1
-      - .github/scripts/**
-      - .github/workflows/release.yml
 
 permissions:
   contents: read
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   package:

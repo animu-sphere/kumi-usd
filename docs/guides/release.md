@@ -9,7 +9,7 @@ The runner has no GPU, so check on a computer with one that the package draws, b
 1. In a pull request:
    - set the version in [`VERSION`](../../VERSION) and [`openstrata.toml`](../../openstrata.toml), as `MAJOR.MINOR.PATCH`. CMake stops if they differ;
    - write the release notes, `docs/releases/v<version>.md`, with the known defects, and list the page in the [index](../README.md). They become the text of the GitHub release, so use full URLs in them.
-2. After merging, run the workflow by hand on `main`. It makes the package without publishing:
+2. After merging, run the workflow by hand on `main`. This is a dry run, which makes the package without publishing and takes about 20 minutes:
 
    ```powershell
    gh workflow run release.yml --ref main
@@ -33,4 +33,4 @@ The workflow refuses a tag that does not match `VERSION` or has no release notes
 
 If a run fails before publishing, because of the network for example, run its failed jobs again. If the source has to change, use a new version once the release was published.
 
-Pull requests that change how the package is made also run the workflow without publishing.
+Pull requests do not run the workflow. After changing how the package is made, start a dry run on the branch: `gh workflow run release.yml --ref <branch>`.
