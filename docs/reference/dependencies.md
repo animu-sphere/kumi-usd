@@ -57,6 +57,23 @@ When a pin moves, recheck the statements that rely on it, and the OpenUSD badge 
 
 ## Licensing
 
-KumiUSD is licensed under the [Apache License 2.0](../../LICENSE), as are Kumihimo, Merlin and the USD 3DGS plugins. Before distributing a build, check the licenses and distribution terms of everything that ships with the application, including OpenUSD and its dependencies, fonts and icons.
+KumiUSD is licensed under the [Apache License 2.0](../../LICENSE), as are Kumihimo, Merlin and the USD 3DGS plugins.
+
+The [package](../guides/build.md#package) distributes the following, and has the texts of these licenses in `licenses/`. They were checked on 2026-12-28 by reading what each project declares, not by a lawyer.
+
+| Part | License | Where the text comes from |
+| --- | --- | --- |
+| OpenUSD, with what it bundles, such as libavif, libaom and OpenEXR | Tomorrow Open Source Technology License 1.0, and those that its file lists | Fetched from the tag, because [the SDK lacks it](https://github.com/animu-sphere/open-strata/issues/312) |
+| OpenSubdiv, in OpenUSD and Merlin | Its own `LICENSE.txt` and `NOTICE.txt` | Fetched from the tag |
+| oneTBB | Apache 2.0 | Fetched from the tag |
+| MaterialX | Apache 2.0, and those in its `THIRD-PARTY.md` | The SDK |
+| shaderc, glslang, SPIRV-Tools and SPIRV-Headers, in `usd_hgiVulkan.dll` | Apache 2.0, and those in glslang's file and that of SPIRV-Headers | Fetched from tags. The SDK does not say which version it contains |
+| Python, only `python313.dll` | Python Software Foundation License | The Python installation |
+| Kumihimo, with stb_truetype and the fonts Inter and JetBrains Mono | Apache 2.0, MIT, and the SIL Open Font License 1.1 | Its source |
+| Merlin, with an environment image of OpenUSD | Apache 2.0, and OpenUSD's | Its installation |
+| USD 3DGS plugins, with tinyPLY, miniz, libwebp and Zstandard | Apache 2.0, and those in its notices | Its installation |
+| Visual C++ runtime | Microsoft's terms for redistributable files of Visual Studio | Not a text to pass on. The package's `README.txt` names it |
+
+When a part or its version changes, change [`packaging/`](../../packaging/CMakeLists.txt) and this table together.
 
 Third-party material in this repository is credited in the [third-party notices](../../THIRD_PARTY_NOTICES.md).

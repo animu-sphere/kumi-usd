@@ -4213,10 +4213,11 @@ void pick_benchmark(const Options& options) {
     if (!file) throw std::runtime_error("Cannot write the benchmark's results");
 }
 
+// Asks for the stage if the arguments name none. Then the result has none if the user cancelled.
 Options parse(const std::vector<std::string>& arguments) {
     const std::runtime_error usage(
         "Usage: kumi-usd [--camera <prim path>] [--unloaded] [--mask <prim path>[,<prim path>...]]\n"
-        "                [--renderer <plugin ID>] [--trace <new file>] [--agent <name>] <stage>\n"
+        "                [--renderer <plugin ID>] [--trace <new file>] [--agent <name>] [<stage>]\n"
         "       kumi-usd --repeat <file from --trace> [--renderer <plugin ID>] <stage>\n"
         "       kumi-usd --smoke [--renderer <plugin ID>] <tests/fixtures/flat_shapes.usda>\n"
         "       kumi-usd --smoke --splats <directory with splat files> --renderer <plugin ID> <tests/fixtures/splats.usda>\n"
@@ -4285,6 +4286,14 @@ Options parse(const std::vector<std::string>& arguments) {
             throw usage;
         }
     }
+    // Started from the desktop, for example.
+    if (options.stage.empty() && options.repeat.empty() && !options.smoke && options.scene_test.empty() &&
+        options.benchmark.empty() && options.interaction_benchmark.empty() && options.pick_benchmark.empty()) {
+        const auto path = win32::choose_file(nullptr, L"Stages", usd::stage_extensions(), {});
+        if (!path) return {};
+        const auto name = path->u8string();
+        options.stage.assign(name.begin(), name.end());
+    }
     if (options.stage.empty() || (!options.splats.empty() && !options.smoke) ||
         options.scene_test.empty() != options.subject.IsEmpty() ||
         (!options.repeat.empty() && !options.trace.empty()) ||
@@ -4329,11 +4338,20 @@ std::optional<int> restart_with_vulkan() {
 
 int wmain(int argc, wchar_t** argv) {
     try {
-        if (const auto code = restart_with_vulkan()) return *code;
+        DWORD processes[2];
+        const bool own_console = GetConsoleProcessList(processes, 2) == 1; // Nothing else shows what went wrong.
+        if (const auto code = restart_with_vulkan()) {
+            if (*code != 0 && own_console) {
+                std::cerr << "\nPress Enter to close this window." << std::endl;
+                std::cin.get();
+            }
+            return *code;
+        }
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         std::vector<std::string> arguments;
         for (int i = 1; i < argc; ++i) arguments.push_back(utf8(argv[i]));
         const auto options = parse(arguments);
+        if (options.stage.empty()) return 0;
         if (options.smoke && options.renderer == "KumiTestRendererPlugin")
             check_background_renderer(options);
         else if (options.smoke && !options.splats.empty())

@@ -118,6 +118,20 @@ Limits: trained splats look [washed out](../integrations/openusd-plugins.md#usd-
 
 Not exercised: a comparison of a capture with its photos or another viewer, view-dependent color against calculated values, unpacked SOG files, SPZ versions 1 and 3, payloads and instances of splats, outputs other than color, frame times and larger captures.
 
+## Package
+
+The [package](../guides/build.md#package) is Validated on the computer that built it, by [`packaging/check.py`](../../packaging/check.py) on 2026-12-28, in the [configuration above](#window-with-a-usd-scene) without validation layers. It ran from a path with a space and Japanese characters, with only Windows in `PATH`:
+
+- Storm drew the fixture and a MaterialX material, and Merlin the fixture and a splat file. The images were the same as those of the build.
+- Every DLL came from the package or from Windows.
+- The place of MaterialX's library that the OpenUSD SDK has built in was made invalid, because it can exist on that computer.
+
+Tried by hand on the same day: starting without a stage and cancelling the dialog, a stage that does not exist, and `kumi-usd-mcp`.
+
+On 2026-12-28, a person was asked to try it on another computer, or with a new Windows account, and reported that it works. Which of the two it was, the GPU and what was tried are not recorded.
+
+Not known to be exercised: other GPUs, and dropping a file on the program. Not exercised: OpenUSD plugins that are written in Python, which cannot work because the package has no Python modules.
+
 ## OpenStrata Formation
 
 Starting KumiUSD as a component of a [Formation](../integrations/openusd-plugins.md#start-kumiusd-from-another-project), with `ost` 0.23.21, was run by hand on 2026-12-28, in the [configuration above](#window-with-a-usd-scene) with the validation layer 1.3.290. The components were KumiUSD, Merlin 0.18.8 and the USD 3DGS plugins 0.13.0, each packed on the same computer:

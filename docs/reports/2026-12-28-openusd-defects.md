@@ -52,6 +52,7 @@ The layer 1.3.290 does not report it. Merlin, which does not draw through Hgi, i
 | Defect | Effect | Described with |
 | --- | --- | --- |
 | HgiVulkan targets SPIR-V 1.6 without enabling `maintenance4` | Storm's compute shaders raise `VUID-RuntimeSpirv-LocalSizeId-06434` | [Costs found so far](../architecture/gpu-presentation.md#costs-found-so-far) |
+| On Windows, MaterialX opens its standard library by a name in the process's code page, but gets it in UTF-8. If OpenUSD lies at a path with other characters, MaterialX materials look wrong, without a message | KumiUSD's manifest makes UTF-8 its code page | [`utf8.manifest`](../../apps/kumi-usd/utf8.manifest) |
 | Whether a renderer is supported is tested with the platform's default Hgi, not the host's | A host with Vulkan must set `HGI_ENABLE_VULKAN` before it starts | [Costs found so far](../architecture/gpu-presentation.md#costs-found-so-far) |
 | HgiVulkan reads back through a buffer allocated for uploads | Readbacks through Hgi are slow | [Picking](../architecture/gpu-presentation.md#decision-picking-reads-the-gpu-on-demand) |
 | `HdxColorizeSelectionTask` never initializes `texelSize` | Now and then an error for `OutlineFragment`; from the source, not confirmed by a debugger | [Picking](../architecture/gpu-presentation.md#decision-picking-reads-the-gpu-on-demand) |
