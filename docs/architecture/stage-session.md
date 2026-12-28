@@ -256,7 +256,7 @@ The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../
 | The Renderer menu and its keys | [`ViewMenu`](../../libs/ui/view_menu.hpp) |
 | The dialog for the settings | [`RendererDialog`](../../libs/ui/renderer_dialog.hpp), laid out by [`renderer_dialog.kumihimo`](../../apps/kumi-usd/views/renderer_dialog.kumihimo) |
 
-- **The outputs are those that OpenUSD's engine lists** for the renderer, starting with color. OpenUSD colors the others, as in usdview: depth is a grey from the nearest to the farthest point in the image, and each ID has a color of its own. [Showing them](gpu-presentation.md#outputs-other-than-color) has a cost. Merlin lists no normals ([hydra-merlin#233](https://github.com/animu-sphere/hydra-merlin/issues/233)). usdview also takes an AOV by a typed name; KumiUSD does not.
+- **The outputs are those that OpenUSD's engine lists** for the renderer, starting with color. OpenUSD colors the others, as in usdview: depth is a grey from the nearest to the farthest point in the image, and each ID has a color of its own. [Showing them](gpu-presentation.md#outputs-other-than-color) has a cost. Normals have their axes as colors: Storm lists those in eye space, `Neye`, and Merlin those in world space, `normal`. usdview also takes an AOV by a typed name; KumiUSD does not.
 - **The bounding boxes, the background color and the highlight belong to color,** and OpenUSD leaves them out of the other outputs. With a renderer other than Storm there is then also nothing to pick from, so a click keeps the selection.
 - **The settings are those that the renderer lists,** under its own names. The menu has those that are on or off, and the dialog all of them. If the renderer refuses a value, the others go back too, and the message says which one it was. Restore Defaults fills in what the settings had at first, which for Merlin's tone mapping is KumiUSD's own choice, off.
 - **Storm's setting for the visibility of the dome light is left out,** because Display > Show Dome Light Textures controls it.
@@ -265,7 +265,7 @@ The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../
 
 Not implemented: [switching the renderer](../roadmap/backlog.md), and the commands that some renderers offer.
 
-The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../../tests/ui/ui_test.cpp) cover the commands, the menu, the keys and the dialog with a stand-in for the renderer. The native tests check the pixels of depth and IDs, show every output that Storm and Merlin list, and change settings by the menu and the dialog. `native.renderer_controls` pauses and stops a [renderer made for the tests](../../tests/renderer/test_renderer.cpp).
+The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../../tests/ui/ui_test.cpp) cover the commands, the menu, the keys and the dialog with a stand-in for the renderer. The native tests check the pixels of depth, IDs and Merlin's normals, show every output that Storm and Merlin list, and change settings by the menu and the dialog. `native.renderer_controls` pauses and stops a [renderer made for the tests](../../tests/renderer/test_renderer.cpp).
 
 ## Implemented: timeline
 

@@ -2123,6 +2123,15 @@ def Mesh "Near" (inherits = </Square>)
     std::cout << "IDs: " << id_at(0, 0.8) << ' ' << id_at(-0.5, 0) << ' ' << id_at(0.5, 0) << '\n';
     expect(id_at(0, 0.8) == -1 && id_at(-0.5, 0) >= 0 && id_at(0.5, 0) >= 0 && id_at(-0.5, 0) != id_at(0.5, 0),
            "the IDs are shown");
+    // Merlin's normals have their axes as colors, from -1 to 1. Both squares face along Z, and the background has none.
+    if (!storm) {
+        choose(app, menu, "outputs", "normal");
+        image = still_image(app);
+        const Color facing{128, 128, 255};
+        expect(close(at(image, -0.5, 0), facing) && close(at(image, 0.5, 0), facing) &&
+                   close(at(image, 0, 0.8), grey(128)),
+               "the normals are shown");
+    }
     // The others at least present. A resize replaces their images too.
     for (const auto& output : app.workbench.renderer()->outputs()) {
         require(app.workbench, workbench::ShowOutput{output});

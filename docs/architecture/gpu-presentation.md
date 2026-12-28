@@ -30,7 +30,7 @@ For scale, an uncompressed RGBA8 color buffer at 3840×2160 and 60 FPS is about 
 
 ## What exists upstream
 
-**Hydra Merlin** implements the CPU fallback and GPU copy through Hgi on Vulkan and Metal ([presentation policy](https://github.com/animu-sphere/hydra-merlin/blob/ec5758c5708078682291540adf661075799d9dc4/docs/design/hgi-host-presentation.md)). With a native bridge, ordinary frames avoid color readback and upload, and non-color AOVs are downloaded only when a CPU consumer asks for them.
+**Hydra Merlin** implements the CPU fallback and GPU copy through Hgi on Vulkan and Metal ([presentation policy](https://github.com/animu-sphere/hydra-merlin/blob/603dcdf3e5b552aeaa954b52397e81228b11d28d/docs/design/hgi-host-presentation.md)). With a native bridge, ordinary frames avoid color readback and upload, and non-color AOVs are downloaded only when a CPU consumer asks for them.
 
 Merlin rejects direct sharing with Hgi on its validated OpenUSD 26.05 and 26.08 packages, because public Hgi can neither import a renderer-owned texture nor report when the host has finished using it. This finding covers those packages, not every OpenUSD version. It also concerns handing an image *to Hgi*. An image can go from Merlin's native API straight to Kumihimo, without Hgi, but [not through Merlin's Hydra plugin](#decision-no-direct-sharing-in-m0).
 
@@ -88,11 +88,14 @@ The tests `native.storm_scene_window` and `native.merlin_scene_window` run with 
 
 ### Outputs other than color
 
-The view can show [another output of the renderer](stage-session.md#implemented-renderer-controls). OpenUSD 26.08's [`HdxVisualizeAovTask`](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdx/visualizeAovTask.cpp) turns it into colors on the GPU, and KumiUSD copies the result like color, with two differences and a workaround:
+The view can show [another output of the renderer](stage-session.md#implemented-renderer-controls). OpenUSD 26.08's [`HdxVisualizeAovTask`](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdx/visualizeAovTask.cpp) turns it into colors on the GPU, and KumiUSD copies the result like color, with these differences and a workaround:
 
 - **The values are not encoded as sRGB.** OpenUSD's [color correction](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdx/colorCorrectionTask.cpp) leaves these outputs alone, so usdview shows them as they are too.
-- **Depth is read back in every frame that shows it.** The task finds the nearest and farthest depth on the CPU. What this costs was not measured. Color and the other outputs do not do this.
+- **Depth is read back in every frame that shows it.** The task finds the nearest and farthest depth on the CPU. With Merlin 0.18.7 such a frame took about 25 ms at 1280×720 and 107 ms at 2560×1440 on the flat scene, instead of 1 ms with color.
+- **Merlin's normals pass through the CPU in every frame that shows them,** because Merlin 0.18.7 decodes them there ([hydra-merlin#235](https://github.com/animu-sphere/hydra-merlin/issues/235)). Such a frame took about 5 and 17 ms on the flat scene, and 12 and 29 ms on the spheres, instead of 1 and 8 ms with color. Color and the IDs are not read back.
 - **The IDs are rendered once before the first other output.** The task [keeps the sampler that it made first](../reports/2026-12-28-openusd-defects.md#hdxvisualizeaovtask-filters-integer-ids-after-it-has-shown-depth), and one made for depth is not valid for IDs.
+
+These times are medians of two runs of 200 frames on 2026-12-28, on the machine and scenes of the [picking baseline](../performance/baselines.md#2026-12-28-picking), by a temporary change of the benchmark. The raw data was not kept, so they are no baseline. Storm was not measured.
 
 The native tests ignore two reports of the validation layers here, and nothing else:
 
@@ -131,7 +134,7 @@ The [heads-up display](stage-session.md#implemented-heads-up-display) names the 
 
 **What the renderers report** through standard Hydra:
 
-| | Storm in OpenUSD 26.08 | Merlin 0.18.6 |
+| | Storm in OpenUSD 26.08 | Merlin 0.18.7 |
 | --- | --- | --- |
 | GPU time of its own | No | Yes |
 | GPU memory | Yes. [`GetRenderStats`](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdSt/renderDelegate.cpp) adds the textures to a total that [already has them](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdSt/resourceRegistry.cpp). KumiUSD takes them off once; usdview shows the higher total | No |
