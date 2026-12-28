@@ -114,7 +114,7 @@ Opening splat files through the [USD 3DGS plugins](../integrations/openusd-plugi
 
 A stage that needs a missing format is Validated by the test `workbench`. On the same day, plugins built for OpenUSD 26.05 were tried once by hand: they did not load, and the rest of the stage was shown. A truncated PLY file was refused with the plugin's reason. Two captures of a cactus with 142,000 and about two million splats were opened once by hand, and looked at.
 
-Limits: trained splats look washed out until [a setting](../integrations/openusd-plugins.md#usd-3dgs-plugins) is turned on, and selected ones are not highlighted.
+Limits: splats with linear colors look too dark until [a setting](../integrations/openusd-plugins.md#usd-3dgs-plugins) is turned off, and selected ones are not highlighted.
 
 Not exercised: a comparison of a capture with its photos or another viewer, view-dependent color against calculated values, unpacked SOG files, SPZ versions 1 and 3, payloads and instances of splats, outputs other than color, frame times and larger captures.
 
@@ -236,7 +236,7 @@ Not exercised: a real mouse and keyboard, production stages, and how smooth scru
 | Renderer | Without splats | With the USD 3DGS plugins 0.13.0 |
 | --- | --- | --- |
 | Storm | Validated, with the [known defects](#window-with-a-usd-scene) | Draws no splats, and says nothing about it |
-| [Hydra Merlin](../integrations/openusd-plugins.md#hydra-merlin) 0.18.9 | Validated | [Validated](#gaussian-splats). Trained splats need [a setting](../integrations/openusd-plugins.md#usd-3dgs-plugins) for their colors |
+| [Hydra Merlin](../integrations/openusd-plugins.md#hydra-merlin) 0.18.9 | Validated | [Validated](#gaussian-splats) |
 
 This is for the configuration above, within its limits. All other renderers and plugins are Unvalidated. What happens when a plugin is missing or does not fit is told [with the plugins](../integrations/openusd-plugins.md#usd-3dgs-plugins). The candidates, and what must be checked before claiming support, are in [OpenUSD plugins and renderers](../integrations/openusd-plugins.md).
 

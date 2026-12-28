@@ -3355,7 +3355,7 @@ void check_splats(Options options) {
     using Linear = std::array<double, 3>;
     const Linear grey{background[0], background[1], background[2]}, wall{0.05, 0.4, 0.1};
     const Linear red{0.9, 0.2, 0.1}, blue{0.1, 0.2, 0.9};
-    bool trained = false; // Merlin takes the colors of splats as sRGB, and decodes them after blending.
+    bool trained = true; // Merlin takes the colors of splats as sRGB, and decodes them after blending.
     // A splat over what lies behind it, at so many standard deviations from its center.
     const auto over = [&](const Linear& splat, const Linear& behind, double deviations, double opacity = 0.8) {
         const auto alpha = opacity * std::exp(-deviations * deviations / 2);
@@ -3406,13 +3406,14 @@ void check_splats(Options options) {
         expect(std::get<bool>(renderer_setting(app, flag).first) == on, "a setting for splats changes: " + flag);
     };
     const std::string on_gpu = "GPU Gaussian execution", srgb = "Gaussian sRGB radiance";
+    expect(std::get<bool>(renderer_setting(app, srgb).first), "the colors of splats are taken as sRGB at first");
     const auto initial = std::get<bool>(renderer_setting(app, on_gpu).first);
     for (const bool gpu : {!initial, initial}) {
         turn(on_gpu, gpu);
         expect(shows_all(still_image(app)), "splats look the same when Merlin prepares them elsewhere");
-        turn(srgb, trained = true);
-        expect(shows_all(still_image(app)), "splats with trained colors are decoded, and the mesh stays as it is");
         turn(srgb, trained = false);
+        expect(shows_all(still_image(app)), "splats with linear colors are not decoded, and the mesh stays as it is");
+        turn(srgb, trained = true);
     }
     expect_no_errors(app, "with splats");
 

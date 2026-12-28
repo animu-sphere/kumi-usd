@@ -70,6 +70,7 @@ To provoke this, about 0.4 s of GPU work was submitted just before two updates o
 
 ## Not checked
 
+- Whether a single missing mesh has the same cause. On 2026-12-29 `packaging/check.py`, which starts eight windows at about the same time, once got an image from the development build without `/World/Object`, but with the rest of the fixture and its shading. The next run was right.
 - Whether the heads-up display makes the failures more frequent. The rows above disagree. It is hidden in the part of the test that fails, and the build before it fails too.
 - Merlin was run less often. Its test failed in 2 of the 18 rounds of the last row, but the messages were not kept. It then passed 54 of 54 under similar load, so the cause of the two is unknown. One of 22 further runs on 2026-12-28 failed because of [validation errors in the highlight](../architecture/gpu-presentation.md#decision-picking-reads-the-gpu-on-demand), which is another defect.
 - Other GPUs, drivers and OpenUSD versions, OpenGL, and usdview with the same stage.

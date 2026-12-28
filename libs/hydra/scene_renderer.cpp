@@ -128,9 +128,12 @@ SceneRenderer::SceneRenderer(Hgi& hgi, UsdStageRefPtr stage, const TfToken& rend
     if (engine.GetCurrentRendererId() != renderer || !engine.SetRendererAov(HdAovTokens->color))
         throw std::runtime_error("The renderer " + renderer.GetString() + " did not start");
     // Merlin compresses highlights unless told otherwise. render() promises linear color, as Storm gives.
-    const TfToken tone_mapping("merlin:toneMapping");
+    // It also takes the colors of Gaussian splats as linear. Most were trained on photos, so on sRGB.
+    const std::pair<TfToken, VtValue> wanted[] = {{TfToken("merlin:toneMapping"), VtValue(std::string("none"))},
+                                                  {TfToken("merlin:gaussianSrgbRadiance"), VtValue(true)}};
     for (const auto& setting : engine.GetRendererSettingsList())
-        if (setting.key == tone_mapping) engine.SetRendererSetting(tone_mapping, VtValue(std::string("none")));
+        for (const auto& [key, value] : wanted)
+            if (setting.key == key) engine.SetRendererSetting(key, value);
     for (const auto& setting : engine.GetRendererSettingsList()) {
         if (setting.key == HdRenderSettingsTokens->domeLightCameraVisibility) continue;
         const auto value = VtValue::CastToTypeOf(engine.GetRendererSetting(setting.key), setting.defValue);
