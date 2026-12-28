@@ -13,6 +13,46 @@ Each entry records:
 - known differences between the compared configurations;
 - where the raw data and the command to reproduce it are kept.
 
+## 2026-12-28: Kumihimo 0.11.5 and Merlin 0.18.6
+
+**In short:** with 100,000 prims, a deactivated prim shows after 30 ms instead of 240, because the prim tree now makes only the rows that differ. With Merlin, a pick takes 1 ms at 1280×720 and 4 ms at 2560×1440 instead of 48 and 213. A highlight with Merlin takes a quarter to 40% of the time, but still 12 to 77 ms a frame.
+
+**Deactivating a prim that has a row,** in milliseconds from the change until the frame that shows it is submitted: p50, with p95 and p99 in parentheses, over 30 samples in three runs.
+
+| | 1,000 prims | 10,000 prims | 100,000 prims |
+| --- | --- | --- | --- |
+| Before, with Kumihimo 0.11.4 | 7.4 (9.5, 9.6) | 21.5 (24.4, 28.0) | 239.7 (256.9, 264.5) |
+| Kumihimo 0.11.5 alone | 7.9 (9.6, 12.7) | 21.4 (25.6, 25.7) | 215.0 (234.9, 256.0) |
+| And [only the rows that differ](https://github.com/animu-sphere/kumihimo/issues/689) | 6.5 (8.5, 8.6) | 9.1 (13.5, 15.0) | 30.2 (34.6, 34.8) |
+
+- **What remains** with 100,000 prims is 27 ms before the frame. It includes reading all rows and comparing them with the former ones. Its parts were not separated.
+- **Steps that change many rows cost about what they did,** because all rows are made again then: expanding 100,000 prims took 207 ms instead of 221, and ending a search 209 instead of 220, with overlapping ranges.
+- The medians of the other steps differed by less than 3 ms, except opening the stage and a search without a match with 100,000 prims, and opening with 10,000. These were shorter, with overlapping ranges for 100,000.
+
+**Picking and highlighting with Merlin,** in milliseconds: p50, with p95 and the maximum in parentheses, over 50 samples in one run.
+
+| Scene, viewport | Merlin | Pick | Frame | Frame with a highlight |
+| --- | --- | --- | --- | --- |
+| Flat, 1280×720 | 0.18.5 | 48.0 (49.8, 50.2) | 1.0 (2.0, 2.2) | 49.8 (52.0, 52.8) |
+| | 0.18.6 | 1.1 (1.6, 1.9) | 0.8 (1.2, 1.8) | 12.4 (16.3, 24.6) |
+| Flat, 2560×1440 | 0.18.5 | 213.1 (215.4, 216.2) | 1.1 (14.2, 23.5) | 194.1 (197.2, 200.2) |
+| | 0.18.6 | 4.0 (4.7, 6.5) | 0.9 (1.5, 1.8) | 46.8 (55.1, 56.2) |
+| Spheres, 1280×720 | 0.18.5 | 48.3 (49.9, 50.3) | 7.4 (13.6, 15.4) | 55.1 (63.1, 64.3) |
+| | 0.18.6 | 1.1 (1.5, 1.7) | 7.7 (8.3, 8.6) | 21.2 (22.3, 27.0) |
+| Spheres, 2560×1440 | 0.18.5 | 213.2 (219.2, 219.5) | 8.4 (9.4, 10.0) | 248.5 (258.0, 259.7) |
+| | 0.18.6 | 4.0 (4.8, 4.9) | 8.3 (8.7, 9.1) | 76.7 (80.6, 105.7) |
+
+- **A pick with Merlin is now quicker than with Storm on the spheres,** where Storm took 12.5 and 13.2 ms, and about the same on the flat scene at 2560×1440. Storm was measured again after the change only, and its medians were within 0.4 ms of the [earlier ones](#2026-12-28-picking).
+- **A highlight stays slow because of OpenUSD, not Merlin.** [`HdxColorizeSelectionTask`](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdx/colorizeSelectionTask.cpp) visits every pixel on the CPU. In a separate run with OpenUSD's trace, over 58 frames, that task took 11.8 to 14.1 ms a frame by itself at 1280×720 and 41.9 to 51.8 ms at 2560×1440. Merlin's two downloads in it took 0.8 and 5.2 ms, and creating the image's texture 0.2 and 0.7 ms.
+
+**Conditions.** As for the [interaction](#2026-12-28-bounds-after-a-change-of-prims) and for [picking](#2026-12-28-picking), with the KumiUSD commit that adds this entry, Kumihimo 0.11.5 and Hydra Merlin 0.18.6. "Before" is the parent commit, with Kumihimo 0.11.4 and Hydra Merlin 0.18.5. The three programs of the first table took turns in each run. The scenes are the same.
+
+**Correctness.** Storm and Merlin 0.18.6 hit the same prim and instance at every point. The test `ui` compares the changed rows of the prim tree with rows made anew, after random edits.
+
+Not measured: many separate changes at once, frame rates and the comparison with usdview with the new versions, and other machines.
+
+**Reproduce** with the [interaction](../guides/build.md#interaction-benchmark) and [picking](../guides/build.md#picking-benchmark) benchmarks. All samples are in [`benchmarks/interaction/results`](../../benchmarks/interaction/results) and [`benchmarks/picking/results`](../../benchmarks/picking/results), in the files whose names have the new versions.
+
 ## 2026-12-28: bounds after a change of prims
 
 **In short:** after a change of prims, KumiUSD measures only the parts of the stage that it can affect. In the Moana Island Scene this takes 2.6 ms for a small element, and 0.88 s for the slowest, instead of about 1 s for any. With 100,000 prims, a deactivated prim shows after 0.24 s instead of 0.45 s. Measuring everything takes longer than before on a flat stage.
@@ -41,7 +81,7 @@ Each entry records:
 | After | 6.8 (7.9, 8.9) | 22.2 (25.6, 26.6) | 235.2 (253.6, 267.9) |
 
 - **What was saved** is in the frame: 2.8 ms at the median instead of 220.5 with 100,000 prims.
-- **What remains** with 100,000 prims is 232 ms before the frame, for the rows. Reading them took 12 ms in a separate program. Kumihimo alone took about 45 ms to take in 100,000 rows of which one differs, and making such rows about 100 ms, reported as [kumihimo#689](https://github.com/animu-sphere/kumihimo/issues/689). The rest was not separated.
+- **What remains** with 100,000 prims is 232 ms before the frame, for the rows. Reading them took 12 ms in a separate program. Kumihimo alone took about 45 ms to take in 100,000 rows of which one differs, and making such rows about 100 ms, reported as [kumihimo#689](https://github.com/animu-sphere/kumihimo/issues/689). The rest was not separated. It is [much less since](#2026-12-28-kumihimo-0115-and-merlin-0186).
 - **`isDunesB` stays slow** because one point instancer in it, `xgTreeFill`, takes most of the time. Why was not examined.
 - **Measuring everything in parts costs more when there are many parts.** It happens when a stage is opened, when the shown purposes change, and at the first change of prims after the time has moved. Opening the stage with 100,000 prims took 1334 ms at the median instead of 1288, over nine samples whose ranges overlap.
 - **The first measurement after opening** took 347 to 996 ms with 100,000 prims, in three samples. The spread was not explained.
@@ -105,7 +145,7 @@ Not measured: 3840×2160, input latency, loading, first frame, memory, idle cost
 
 ## 2026-12-28: picking
 
-**In short:** a pick takes 3 to 13 ms with Storm, depending on the scene. With Merlin it takes 49 ms at 1280×720 and 215 ms at 2560×1440, because OpenUSD reads whole images back. A highlight costs Storm under 1 ms a frame, and Merlin about as much as a pick.
+**In short:** a pick takes 3 to 13 ms with Storm, depending on the scene. With Merlin 0.18.5 it takes 49 ms at 1280×720 and 215 ms at 2560×1440, because OpenUSD reads whole images back. A highlight costs Storm under 1 ms a frame, and Merlin about as much as a pick. Merlin 0.18.6 is [much faster](#2026-12-28-kumihimo-0115-and-merlin-0186).
 
 Milliseconds: p50, with p95 and the maximum in parentheses, over 50 samples in one run.
 
@@ -123,7 +163,7 @@ Milliseconds: p50, with p95 and the maximum in parentheses, over 50 samples in o
 - **A pick is timed right after a frame was submitted,** so it includes waiting for what the GPU still draws. Each pick is at another point of a 10×5 grid.
 - **Merlin's picks are the first in an image.** Further ones in the same image need no download; they were not measured.
 - **One run is not enough for a p99** or for differences below about 1 ms. The first pick, which compiles shaders with Storm, is in the warmup and was not measured.
-- [Why Merlin takes long](../architecture/gpu-presentation.md#decision-picking-reads-the-gpu-on-demand) is explained with the decision. usdview was not measured.
+- Merlin 0.18.5 took long because HgiVulkan reads back through [memory that the CPU reads slowly](https://github.com/animu-sphere/hydra-merlin/issues/231). usdview was not measured.
 
 | | |
 | --- | --- |

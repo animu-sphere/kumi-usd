@@ -30,8 +30,9 @@ public:
     kumihimo::authoring::Element compose() const;
     // Shows the workbench's current state. False if the menu already did.
     bool show(const workbench::Workbench&);
-    // Submits what a key asks for: Ctrl with a digit chooses a shading mode, and with B shows bounding boxes or hides
-    // them. Give it every event after the runtime, with what the runtime made of it.
+    // Submits what a key asks for: Ctrl with a digit chooses a shading mode, with = or + raises the complexity and
+    // with - lowers it, and with B shows bounding boxes or hides them. Give it every event after the runtime, with what
+    // the runtime made of it.
     void handle(const kumihimo::InputEvent&, const kumihimo::authoring::RuntimeUpdate&, const workbench::Workbench&);
 
     // The key of the open menu; empty while all are closed.
@@ -40,6 +41,7 @@ public:
 
 private:
     void toggle(const std::string& setting);
+    void step_complexity(int by);
 
     kumihimo::authoring::Runtime& runtime_;
     kumihimo::authoring::LoadedView view_;

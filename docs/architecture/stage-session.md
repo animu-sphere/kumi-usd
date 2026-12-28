@@ -261,7 +261,7 @@ USD reports changes through notices. The session collects them, settles them at 
 - **A resync** is OpenUSD's word for a possible change of structure. In 26.08, changing a prim's type, kind, active state, instancing, variants or value clips resyncs it, and setting a value or other metadata does not.
 - **Instances:** a change inside a prototype names the prototype, not the instances' prims, so it counts as a change to everything a proxy could show. For the bounds it is a change of the prototype's instances.
 - **When in doubt, it is read again.** For what draws, only material bindings and display colors are known not to matter to the bounds, because plugins can compute an extent from any other property.
-- **Cost:** a change that affects nothing shown no longer depends on the size of the stage. One that changes prims [still does](../performance/baselines.md#2026-12-28-bounds-after-a-change-of-prims), because all rows are read again if one of them can differ.
+- **Cost:** a change that affects nothing shown no longer depends on the size of the stage. One that changes prims [still does](../performance/baselines.md#2026-12-28-kumihimo-0115-and-merlin-0186), because all rows are read again if one of them can differ. The panel then makes only the rows that do, unless they are many or in another order.
 
 The test [`workbench`](../../tests/workbench/workbench_test.cpp) makes 1,500 rounds of random edits to a stage with instances, variants, payloads and materials, and compares what the session kept with reading everything anew. Another 6,000 rounds do so for the bounds alone, with nested point instancers, nested instances, a skeleton animated from elsewhere, components, extents hints and purposes.
 
@@ -294,4 +294,4 @@ Opening a stage, loading payloads and resolving assets can be slow. Loading shou
 
 - Which operations can run off the main thread, given USD's threading rules and the Hydra render that reads the same stage.
 - Whether one application window should later hold several sessions, and what they share.
-- How to follow a change of prims without reading all rows of the tree again, which also needs [kumihimo#689](https://github.com/animu-sphere/kumihimo/issues/689).
+- How to follow a change of prims without reading all rows of the tree again. With 100,000 rows, [27 ms](../performance/baselines.md#2026-12-28-kumihimo-0115-and-merlin-0186) pass before the frame, in which this is included.

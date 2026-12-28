@@ -478,8 +478,8 @@ public:
     }
 
     // Highlights the selected prims, except while time passes, as usdview does at first. The stage's root is not
-    // highlighted either. For renderers other than Storm, OpenUSD reads the IDs of every highlighted image back, which
-    // is slow enough to disturb a moving camera, so the highlight waits until it rests.
+    // highlighted either. For renderers other than Storm, OpenUSD reads the IDs of every highlighted image back and
+    // uploads another image, which is slow enough to disturb a moving camera, so the highlight waits until it rests.
     void highlight_selection() {
         pxr::SdfPathVector paths;
         if (!workbench.animating()) paths = workbench.selection();
@@ -533,15 +533,7 @@ public:
             const auto image =
                 viewport.render(presenter, *started, {request.extent.width, request.extent.height},
                                 pxr::UsdTimeCode(workbench.time()), view_of(workbench), display_of(workbench));
-            // The panes can end within a pixel, and the image has the whole one. Show only what fits, because stretching
-            // it over less than its size can lose a row or a column. Needed until Kumihimo does so itself: kumihimo#688.
-            const auto share = [&](float length, std::uint32_t pixels) {
-                return std::min(1.f, length * scale / pixels);
-            };
-            const kumihimo::Rect shown{{0, 0},
-                                       {share(request.content.size.width, request.extent.width),
-                                        share(request.content.size.height, request.extent.height)}};
-            take(runtime->bind_external_textures({{"viewport", image, request.extent, shown}}));
+            take(runtime->bind_external_textures({{"viewport", image, request.extent}}));
             render = {viewport.cpu_render(), new_renderer_timings()};
         }
         presenter.end(runtime->frame(), logical, scale, capture);
@@ -1476,6 +1468,10 @@ def DistantLight "Light"
     choose_in("display", "complexity", "very_high");
     now = image();
     expect(close(at(now, x, y), dark) && !close(at(now, round, 0), dark, 20), "a high complexity rounds the corner");
+    press(app, VK_OEM_MINUS, {VK_CONTROL});
+    expect(app.workbench.display().complexity == workbench::Complexity::high, "Ctrl+- lowers the complexity");
+    press(app, VK_ADD, {VK_CONTROL}); // Names the same key in every layout.
+    expect(app.workbench.display().complexity == workbench::Complexity::very_high, "Ctrl++ raises the complexity");
     choose_in("display", "complexity", "low");
 
     for (const auto& [key, value] : {std::pair{"black", Background::black},

@@ -50,6 +50,33 @@ std::optional<kumihimo::Key> key(WPARAM code) {
             return Key::up;
         case VK_DOWN:
             return Key::down;
+    }
+    // Named by what the key types without modifiers, whatever its place on the keyboard.
+    switch (MapVirtualKeyW(UINT(code), MAPVK_VK_TO_CHAR) & 0x7fffffffu) { // The top bit marks a dead key.
+        case '-':
+            return Key::minus;
+        case '=':
+            return Key::equal;
+        case '+':
+            return Key::plus;
+        case ',':
+            return Key::comma;
+        case '.':
+            return Key::period;
+        case '/':
+            return Key::slash;
+        case '\\':
+            return Key::backslash;
+        case ';':
+            return Key::semicolon;
+        case '\'':
+            return Key::apostrophe;
+        case '`':
+            return Key::grave;
+        case '[':
+            return Key::left_bracket;
+        case ']':
+            return Key::right_bracket;
         default:
             return {};
     }
