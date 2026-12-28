@@ -54,7 +54,7 @@ Known limits:
 
 ## Start KumiUSD from another project
 
-A renderer or plugin repository can open its assets in KumiUSD without building against it, with an OpenStrata [Formation](https://github.com/animu-sphere/open-strata/blob/v0.23.21/docs/guides/compose-a-formation.md). [This is its role](../architecture/overview.md#decision-the-role-of-openstrata). [Pack the components](../guides/build.md#openstrata-component), and name them in a `formation.toml`:
+A renderer or plugin repository can open its assets in KumiUSD without building against it, with an OpenStrata [Formation](https://github.com/animu-sphere/open-strata/blob/v0.23.22/docs/guides/compose-a-formation.md). [This is its role](../architecture/overview.md#decision-the-role-of-openstrata). [Pack the components](../guides/build.md#openstrata-component), and name them in a `formation.toml`:
 
 ```toml
 schema = "openstrata.formation/v1alpha1"
@@ -67,7 +67,7 @@ artifact = "sha256:03c5a8edcf9f362bebf9d84afd53f4e8e84b24edfa333ad375b0871a1feae
 
 [[components]]
 id = "kumi-usd"
-kind = "renderer"  # OpenStrata has no kind for applications yet
+kind = "tool"  # Needs OpenStrata 0.23.22 or newer
 artifact = "sha256:<digest>"
 
 [[components]]

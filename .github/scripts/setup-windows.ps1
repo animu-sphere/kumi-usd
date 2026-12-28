@@ -43,8 +43,8 @@ Expand-Archive $archive $tools -Force
 $loader = Join-Path $tools "$runtime/x64"
 if (-not (Test-Path "$loader/vulkan-1.dll")) { throw 'The Vulkan loader is missing from its archive' }
 
-$archive = Get-Checked 'https://github.com/animu-sphere/open-strata/releases/download/v0.23.21/ost-cli-x86_64-pc-windows-msvc.zip' `
-    'ost.zip' e11fc6cf2c0c28ff23293f24c9b89074551d3b6c968a8c4d0070076d280ac129
+$archive = Get-Checked 'https://github.com/animu-sphere/open-strata/releases/download/v0.23.22/ost-cli-x86_64-pc-windows-msvc.zip' `
+    'ost.zip' 5043005d58be5419cae833222268a3027311ab0838f421e97d758dd7ebc2eb22
 Expand-Archive $archive "$tools/ost" -Force
 $ost = Get-ChildItem "$tools/ost" -Recurse -Filter ost.exe | Select-Object -First 1
 if (-not $ost) { throw 'ost.exe is missing from its archive' }

@@ -51,9 +51,9 @@ OpenUSD's HgiVulkan creates the GPU device, and the others [borrow it](gpu-prese
 
 **Why a Formation.** It refuses parts that were built for another runtime before anything starts. OpenUSD itself would notice only while loading them, or not at all. It also records which builds ran. The alternative, a list of directories in `PXR_PLUGINPATH_NAME`, does neither.
 
-**Why not for the package.** A Formation needs `ost` and Python 3.13 on the computer. With OpenStrata 0.23.21 it also unpacks the runtime of 821 MB for each command, which took 12 seconds here ([open-strata#311](https://github.com/animu-sphere/open-strata/issues/311)).
+**Why not for the package.** A Formation needs `ost` and Python 3.13 on the computer. With OpenStrata 0.23.22, `ost formation run` also unpacks the runtime of 821 MB at each start, which made even `kumi-usd --help` take 14 seconds here ([open-strata#318](https://github.com/animu-sphere/open-strata/issues/318)).
 
-**Limits.** OpenStrata has no component kind for an application, so KumiUSD has to be declared as a `renderer` ([open-strata#310](https://github.com/animu-sphere/open-strata/issues/310)). The packages of Merlin and the USD 3DGS plugins that are published for OpenStrata were built for other runtimes, without Vulkan, so they have to be built for this one. KumiUSD's own package is not published yet.
+**Limits.** Declaring KumiUSD as a `tool`, the component kind for applications, needs OpenStrata 0.23.22 or newer. The packages of Merlin and the USD 3DGS plugins that are published for OpenStrata were built for other runtimes, without Vulkan, so they have to be built for this one. KumiUSD's own package is not published yet.
 
 The [support matrix](../reference/support-matrix.md#openstrata-formation) has what was run.
 
