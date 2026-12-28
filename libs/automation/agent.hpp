@@ -38,6 +38,8 @@ class Agent {
 public:
     static constexpr std::size_t waiting_limit = 16; // More requests are refused.
     static constexpr std::size_t kept_results = 64;  // The oldest are forgotten.
+    // Bytes of a request that a person has to decide about. A longer one is refused, since nobody could read it.
+    static constexpr std::size_t readable_limit = 1000;
 
     Agent(workbench::Workbench&, const inspection::Observer&);
     ~Agent(); // Withdraws what waits.
@@ -45,12 +47,17 @@ public:
     Agent& operator=(const Agent&) = delete;
 
     pxr::JsObject call(const std::string& operation, const pxr::JsObject& arguments);
+    // The same for a transport: an object with `operation` and `arguments` in one line, and the reply in another.
+    std::string call(const std::string& line);
 
     // For the person who decides. The request names the revision it was made at, so that approval holds only for the
     // stage that the agent and the person saw.
     struct Waiting {
         std::uint64_t id = 0;
         workbench::Request request;
+        // The arguments as a person has to see them: all of them, as one line, without characters that would hide or
+        // reorder others.
+        std::string arguments;
     };
     const std::deque<Waiting>& waiting() const { return waiting_; }
     // Runs the request, or refuses it. The caller shows what came of it. It must still wait.
@@ -60,10 +67,14 @@ public:
     using Listener =
         std::function<void(const std::string& operation, const pxr::JsObject& arguments, const pxr::JsObject& reply)>;
     void report_to(Listener listener) { listener_ = std::move(listener); }
+    // Tells about each command that was given to the workbench, so that the application can show it.
+    using Shower = std::function<void(const workbench::Command&, const workbench::Result&)>;
+    void show_with(Shower shower) { shower_ = std::move(shower); }
 
 private:
     pxr::JsObject answer(const std::string& operation, const pxr::JsObject& arguments);
     pxr::JsObject run(const pxr::JsObject& arguments);
+    workbench::Result execute(const workbench::Request&);
     std::deque<Waiting>::iterator find(std::uint64_t id);
 
     workbench::Workbench& workbench_;
@@ -72,6 +83,7 @@ private:
     std::deque<Waiting> waiting_;
     std::deque<std::pair<std::uint64_t, workbench::Result>> decided_;
     Listener listener_;
+    Shower shower_;
 };
 
 } // namespace kumiusd::automation

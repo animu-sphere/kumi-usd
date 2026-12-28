@@ -6,8 +6,7 @@ M3 authors only to the session layer and saves nothing, as before. Later milesto
 
 ## Order of work
 
-1. **Agent adapter.** [Permissions, approval and an agent in process](../architecture/automation.md#implemented-an-agent-in-process) are implemented. Next, make the [decision on the transport](backlog.md#open-decisions), implement it, and let a person grant and approve in the window.
-2. **Hydra scene debugger and debug flags,** as in usdview.
+1. **Hydra scene debugger and debug flags,** as in usdview.
 
 The known defect with [Storm's empty viewport](../reports/2026-12-27-storm-blank-viewport.md) is still open, and makes the Storm test fail now and then. It has no place in this order yet.
 

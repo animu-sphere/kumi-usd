@@ -1,6 +1,7 @@
 #include <automation/agent.hpp>
 #include <automation/command_text.hpp>
 #include <automation/command_trace.hpp>
+#include <automation/json_line.hpp>
 #pragma warning(push, 0)
 #include <pxr/base/arch/hash.h>
 #include <pxr/base/js/json.h>
@@ -62,21 +63,6 @@ E get_name(const JsObject& object, const char* name, const std::array<const char
     throw std::runtime_error(std::string(name) + " is not one of the known names");
 }
 
-std::string line_of(const JsValue& value) {
-    std::ostringstream text;
-    JsWriter writer(text);
-    JsWriteValue(&writer, value);
-    return text.str();
-}
-
-JsObject parse(const std::string& line) {
-    JsParseError error;
-    const auto value = JsParseString(line, &error);
-    if (!value.IsObject())
-        throw std::runtime_error(error.reason.empty() ? "It is not a JSON object" : "It is not JSON: " + error.reason);
-    return value.GetJsObject();
-}
-
 // The file for a layer, also for one in a package.
 std::string file_of(const SdfLayerHandle& layer) {
     const auto& path = layer->GetRealPath();
@@ -127,11 +113,11 @@ std::string write_entry(const TraceEntry& entry) {
     if (request.revision) object["based_on"] = JsValue(*request.revision);
     if (input)
         object["input"] = JsObject{{"files", JsValue(std::uint64_t(input->files))}, {"digest", JsValue(input->digest)}};
-    return line_of(object);
+    return write_line(object);
 }
 
 TraceEntry read_entry(const std::string& line) {
-    const auto object = parse(line);
+    const auto object = read_line(line);
     TraceEntry entry{
         .request = {read_command(get_as<std::string>(object, "command"), get_as<JsObject>(object, "arguments"))},
         .before = get_as<std::uint64_t>(object, "before"),
@@ -156,7 +142,7 @@ TraceEntry read_entry(const std::string& line) {
 }
 
 TraceRecorder::TraceRecorder(const std::filesystem::path& path) : file_(path, std::ios::binary) {
-    file_ << line_of(JsObject{{"trace", JsValue("kumi-usd commands")}, {"version", JsValue(version)}}) << '\n'
+    file_ << write_line(JsObject{{"trace", JsValue("kumi-usd commands")}, {"version", JsValue(version)}}) << '\n'
           << std::flush;
     if (!file_) throw std::runtime_error("Cannot write the trace");
 }
@@ -176,7 +162,7 @@ void TraceRecorder::record(Agent& agent) {
         const auto error = reply.find("error");
         object["answered"] = JsValue(error == reply.end());
         if (error != reply.end()) object["error"] = error->second;
-        file_ << line_of(object) << '\n' << std::flush;
+        file_ << write_line(object) << '\n' << std::flush;
     });
 }
 
@@ -188,11 +174,11 @@ std::vector<TraceEntry> read_trace(std::istream& stream) {
         if (stream.eof() && number > 1) break; // The program ended while it wrote this.
         try {
             if (number > 1) {
-                if (parse(line).contains("call")) continue; // Its command, if any, has a line of its own.
+                if (read_line(line).contains("call")) continue; // Its command, if any, has a line of its own.
                 result.push_back(read_entry(line));
                 continue;
             }
-            const auto head = parse(line);
+            const auto head = read_line(line);
             if (get_as<std::string>(head, "trace") != "kumi-usd commands" || get_as<int>(head, "version") != version)
                 throw std::runtime_error("It is not a trace of this version");
         } catch (const std::runtime_error& error) {

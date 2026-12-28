@@ -1,0 +1,81 @@
+// What a person lets agents do, and the request that waits for a decision. Shows nothing while no agent can connect.
+// libs/ui supplies the texts.
+view Agent {
+    input connectable: bool
+    // Where agents connect.
+    input address: string
+    binding reads: bool
+    // Each has the key of the chosen option.
+    binding view_state: string
+    binding edit: string
+    binding external_access: string
+    // Empty if nothing waits.
+    input asked: string
+    input arguments: string
+    input others: string
+    command agent.approve
+    command agent.refuse
+    Column {
+        id: "agent-area"
+        if connectable {
+            Row {
+                id: "agent-permissions"
+                padding: 4 8
+                gap: 24
+                align: center
+                Text { id: "agent-address"  text: address }
+                Checkbox { id: "agent-reads"  label: "Read"  checked: bind(reads) }
+                RadioGroup {
+                    id: "agent-view-state"
+                    label: "Change the view:"
+                    orientation: horizontal
+                    gap: 10
+                    selected: bind(view_state)
+                    Option { key: refuse  label: "No" }
+                    Option { key: ask  label: "Ask" }
+                    Option { key: allow  label: "Yes" }
+                }
+                RadioGroup {
+                    id: "agent-edit"
+                    label: "Edit the stage:"
+                    orientation: horizontal
+                    gap: 10
+                    selected: bind(edit)
+                    Option { key: refuse  label: "No" }
+                    Option { key: ask  label: "Ask" }
+                    Option { key: allow  label: "Yes" }
+                }
+                RadioGroup {
+                    id: "agent-external-access"
+                    label: "Open and load files:"
+                    orientation: horizontal
+                    gap: 10
+                    selected: bind(external_access)
+                    Option { key: refuse  label: "No" }
+                    Option { key: ask  label: "Ask" }
+                    Option { key: allow  label: "Yes" }
+                }
+            }
+        }
+        // Also when no agent can connect any more, because somebody still has to decide.
+        if asked != "" {
+            Column {
+                id: "agent-request"
+                padding: 8
+                gap: 4
+                background: #3A3320
+                Text { id: "agent-asked"  text: asked }
+                Text { id: "agent-arguments"  text: arguments }
+                Row {
+                    gap: 8
+                    align: center
+                    Button { id: "agent-approve"  label: "Approve"  on activate: agent.approve }
+                    Button { id: "agent-refuse"  label: "Refuse"  on activate: agent.refuse }
+                    if others != "" {
+                        Text { id: "agent-others"  text: others }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,5 +1,6 @@
 // Operates the panels as a person does, with pointer, wheel, key and text events, without a window or GPU.
 #include "../workbench/fake_renderer.hpp"
+#include <ui/agent_panel.hpp>
 #include <ui/camera_input.hpp>
 #include <ui/dispatch.hpp>
 #include <ui/heads_up.hpp>
@@ -28,6 +29,7 @@
 #include <random>
 #include <source_location>
 #include <stdexcept>
+#include <thread>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 using namespace kumiusd;
@@ -1454,6 +1456,77 @@ void describes_the_view(const std::string& fixture) {
     check(text.subtree.find("Type29: 1\nOther types: 10\nCVs") != std::string::npos);
 }
 
+// A person grants, approves and refuses. Nothing is approved that has only just appeared.
+void decides_about_agents() {
+    BuiltinFontShaper fonts;
+    ui::take(default_fonts::register_default_fonts(fonts));
+    authoring::Runtime runtime(
+        authoring::RuntimeOptions{.viewport = {1200, 400}, .text = &fonts, .composes_from_state = true});
+    std::vector<std::pair<std::uint64_t, bool>> decisions;
+    ui::AgentPanel panel(runtime, load_view("agent.kumihimo"),
+                         [&](std::uint64_t id, bool approved) { decisions.emplace_back(id, approved); });
+    ui::take(runtime.mount([&] { return panel.compose(); }));
+    int time = 0;
+    const auto click = [&](const std::string& id) {
+        const auto shown = runtime.presentation();
+        const auto node = shown.tree.find(id);
+        check(bool(node));
+        Rect box;
+        for (const auto& each : shown.layout.boxes)
+            if (each.node == *node) box = each.visible_bounds();
+        check(box.size.width > 0 && box.size.height > 0);
+        const Point at{box.origin.x + box.size.width / 2, box.origin.y + box.size.height / 2};
+        for (const bool down : {true, false}) {
+            const auto when = std::chrono::microseconds(++time);
+            ui::dispatch(runtime, down ? InputEvent{when, PointerDown{{1}, at, PointerButton::primary}}
+                                       : InputEvent{when, PointerUp{{1}, at, PointerButton::primary}});
+        }
+    };
+    const auto has = [&](const char* id) { return bool(runtime.presentation().tree.find(id)); };
+    using workbench::Permission;
+    workbench::Permissions permissions;
+    check(!has("agent-permissions") && !has("agent-request"));
+    check(panel.show("default", permissions, {}) && !panel.show("default", permissions, {}));
+    check(has("agent-permissions") && !has("agent-request") && !panel.chosen());
+
+    click("agent-reads");
+    check(panel.chosen() == workbench::Permissions{.read = true});
+    click("agent-view-state-option-allow");
+    click("agent-edit-option-ask");
+    click("agent-external-access-option-ask");
+    permissions = {
+        .read = true, .view_state = Permission::allow, .edit = Permission::ask, .external_access = Permission::ask};
+    check(panel.chosen() == permissions);
+    panel.show("default", permissions, {});
+    check(!panel.chosen());
+    // What was granted elsewhere is shown.
+    permissions.edit = Permission::refuse;
+    check(panel.show("default", permissions, {}) && !panel.chosen());
+    check(runtime.semantic("agent-edit-option-refuse").value->selected.value_or(false));
+
+    ui::AgentPanel::Request request{4, "time.set", workbench::Kind::view_state, "{\"time\":5}", 2};
+    const auto wait = [] { std::this_thread::sleep_for(ui::AgentPanel::reading_time); };
+    check(panel.show("default", permissions, request) && !panel.show("default", permissions, request));
+    const auto name = [&](const char* id) { return runtime.semantic(id).value->name; };
+    check(name("agent-asked").find("time.set") != std::string::npos && name("agent-arguments") == request.arguments);
+    check(name("agent-others").starts_with("2"));
+    click("agent-approve"); // Too soon.
+    check(decisions.empty());
+    wait();
+    click("agent-approve");
+    check(decisions == std::vector<std::pair<std::uint64_t, bool>>{{4, true}});
+    // Another request takes its place under the pointer.
+    request = {5, "stage.open", workbench::Kind::external_access, "{}", 0};
+    panel.show("default", permissions, request);
+    check(!has("agent-others"));
+    click("agent-approve");
+    check(decisions.size() == 1);
+    click("agent-refuse"); // This does no harm.
+    check(decisions.back() == std::pair<std::uint64_t, bool>(5, false));
+    panel.show("", permissions, {});
+    check(!has("agent-permissions") && !has("agent-request"));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1480,6 +1553,7 @@ int main(int argc, char** argv) {
         operates_the_view_menu();
         controls_the_renderer(argv[1]);
         describes_the_view(argv[1]);
+        decides_about_agents();
         std::cout << "UI test passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
