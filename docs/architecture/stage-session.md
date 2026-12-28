@@ -263,7 +263,7 @@ The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../
 - **Another stage keeps the output and the settings,** but starts neither paused nor stopped. None of this is saved when the application closes.
 - **Pause and Stop need a renderer that draws in the background.** Neither Storm nor Merlin says that it can do either, so their items are disabled. A stopped renderer starts by itself when the view changes.
 
-Not implemented: [switching the renderer](../roadmap/backlog.md), and the commands that some renderers offer.
+Not implemented: [switching the renderer](../roadmap/current.md), and the commands that some renderers offer.
 
 The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../../tests/ui/ui_test.cpp) cover the commands, the menu, the keys and the dialog with a stand-in for the renderer. The native tests check the pixels of depth, IDs and Merlin's normals, show every output that Storm and Merlin list, and change settings by the menu and the dialog. `native.renderer_controls` pauses and stops a [renderer made for the tests](../../tests/renderer/test_renderer.cpp).
 
