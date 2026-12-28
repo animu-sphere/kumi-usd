@@ -78,7 +78,11 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           cmake --build --preset windows-release --target package
           $name = "KumiUSD-$((Get-Content VERSION -Raw).Trim())-windows-x64.zip"
-          "$((Get-FileHash -Algorithm SHA256 "dist/$name").Hash.ToLowerInvariant())  $name" | Out-File "dist/$name.sha256"
+          "$((Get-FileHash -Algorithm SHA256 "dist/$name").Hash.ToLowerInvariant())  $name`n" | Out-File -NoNewline "dist/$name.sha256"
+
+      - name: Check the checksum as the publishing job does
+        shell: bash
+        run: cd dist && sha256sum --check ./*.sha256
 
       # Finds a DLL that is missing from the package, though not one that OpenUSD loads later as a plugin.
       - name: Start the programs in the package

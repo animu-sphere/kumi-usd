@@ -126,6 +126,8 @@ The [package](../guides/build.md#package) is Validated on the computer that buil
 - Every DLL came from the package or from Windows.
 - The place of MaterialX's library that the OpenUSD SDK has built in was made invalid, because it can exist on that computer.
 
+A package that the [release workflow](../guides/release.md) made on a GitHub-hosted runner, with MSVC 14.44, passed the same check on that computer on 2026-12-29. The workflow has not published a release yet.
+
 Tried by hand on 2026-12-28, with Merlin 0.18.8: starting without a stage and cancelling the dialog, a stage that does not exist, and `kumi-usd-mcp`.
 
 On the same day, a person was asked to try that package on another computer, or with a new Windows account, and reported that it works. Which of the two it was, the GPU and what was tried are not recorded.
