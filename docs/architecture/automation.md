@@ -120,6 +120,17 @@ The protocol versions are 2026-07-28, and 2025-11-25 and 2025-06-18 for clients 
 
 The test [`agent`](../../tests/agent/agent_test.cpp) covers the operations, the hidden UI, the connection and the program without a window. Kumihimo tests the protocol and the pipe. `ui` operates the panel, and the native tests connect to the window, grant and approve with the mouse.
 
+### A person and an agent on the same scene
+
+[`tests/scenes/run.py`](../../tests/scenes/run.py) opens a [published scene](../performance/workloads.md#published-scenes) in two windows, one after the other. In the first, input to the window does what a person would do. In the second, an agent that is connected from outside asks for the same, and a person approves by the mouse. The 17 steps open the stage, find and select a prim, frame it, move the camera, switch a variant, unload and load a payload, inspect a property, reload the layers, change the background, and ask for a variant that does not exist.
+
+- **After each step both windows must agree:** in what `observe.session` and `observe.properties` give, and in the image, where less than 0.1% of the pixels may differ. A step that has to change the view must change more than 1% of it.
+- **The traces must hold the same commands** with the same arguments, outcomes and messages. A person's search is one command for each letter, of which the last one counts.
+- **The agent first asks for every step without permission,** and each is refused. Later a person declines one request, which then does not run.
+- **An agent cannot pick.** It selects by its path the prim that the person clicked.
+
+No control offers a missing variant, so the person's request for it goes in behind the controls. The agent is a script of the test and no language model.
+
 ### Decision: MCP through a program of its own
 
 - **MCP, because AI clients speak it.** A protocol of our own would need an adapter for each.

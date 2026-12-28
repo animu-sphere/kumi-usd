@@ -59,6 +59,16 @@ ctest --preset windows-release
 
 `native.storm_scene_window`, `native.merlin_scene_window` and `native.renderer_controls` open a window, so they need a desktop session, a Vulkan 1.3 device and the Khronos validation layer. They fail, rather than skip, when validation is not active. They ignore the mouse and keyboard, so the desktop can be used meanwhile. The Storm test fails now and then because of a [known defect](../reports/2026-12-27-storm-blank-viewport.md). `native.renderer_controls` uses a small renderer that is built with the tests. The Merlin test is listed as disabled if Merlin was not installed when CMake configured.
 
+### Published scenes
+
+The [published scenes](../performance/workloads.md#published-scenes) are not in the repository, so CTest does not run this. Download one or both, and run with the Python listed above:
+
+```powershell
+python tests/scenes/run.py <empty directory> --kitchen <Kitchen_set.usd> --chess <chess_set.usda>   # Add --validation for the validation layer.
+```
+
+It checks the scenes' checksums, and takes about a minute for both, with Storm and Merlin. The directory then holds the traces, an image after each step, and the size and time of the agent's replies. [What it compares](../architecture/automation.md#a-person-and-an-agent-on-the-same-scene) is described with the agents. With Storm it fails now and then because of a [known defect](../reports/2026-12-28-storm-wrong-lighting.md), which its images show. The images of the Kitchen Set fall under its license, so do not publish them.
+
 ## usdview comparison
 
 With Merlin installed and the build finished, run this with the Python listed above, and leave the desktop alone for about ten minutes:

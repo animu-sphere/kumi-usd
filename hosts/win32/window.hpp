@@ -44,7 +44,7 @@ private:
     LRESULT handle_message(UINT, WPARAM, LPARAM);
     kumihimo::Point logical(LPARAM) const;
     template<class Event> void push(Event event);
-    void press(kumihimo::PointerButton, LPARAM);
+    void press(kumihimo::PointerButton, WPARAM, LPARAM);
     void release(kumihimo::PointerButton, WPARAM, LPARAM);
     void type(wchar_t); // One UTF-16 unit of WM_CHAR.
 

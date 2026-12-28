@@ -74,7 +74,7 @@ Architecture pages describe **intended design**, except for sections marked as i
 
 ### Reports
 
-[2026-12-27: Storm sometimes shows an empty viewport](reports/2026-12-27-storm-blank-viewport.md) · [2026-12-28: Defects found in OpenUSD 26.08](reports/2026-12-28-openusd-defects.md)
+[2026-12-27: Storm sometimes shows an empty viewport](reports/2026-12-27-storm-blank-viewport.md) · [2026-12-28: Defects found in OpenUSD 26.08](reports/2026-12-28-openusd-defects.md) · [2026-12-28: Storm sometimes lights a scene wrongly](reports/2026-12-28-storm-wrong-lighting.md)
 
 ### Roadmap
 

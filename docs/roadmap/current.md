@@ -6,9 +6,9 @@ M3 authors only to the session layer and saves nothing, as before. Later milesto
 
 ## Order of work
 
-1. **The exit criteria on a real scene:** the same operations by a person and by an agent, on one of the [published scenes](../performance/workloads.md#published-scenes). So far only tests with small scenes have done both.
+Every selected item is finished. What remains is to check the exit criteria below, and then to select [M4](backlog.md).
 
-The known defect with [Storm's empty viewport](../reports/2026-12-27-storm-blank-viewport.md) is still open, and makes the Storm test fail now and then. It has no place in this order yet.
+The known defect with [Storm's empty viewport](../reports/2026-12-27-storm-blank-viewport.md) is still open, and makes the Storm test fail now and then. So is [wrong lighting with Storm](../reports/2026-12-28-storm-wrong-lighting.md), which makes the test with the published scenes fail likewise. Neither has a place in this order yet.
 
 ## Exit criteria
 

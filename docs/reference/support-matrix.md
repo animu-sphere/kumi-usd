@@ -32,11 +32,11 @@ KumiUSD opens a USD stage from the command line or a file dialog, or again from 
 | Scene | A [fixture](../../tests/fixtures/flat_shapes.usda) with three flat emissive meshes, one animated |
 | Display scale | 100% |
 
-Known defect: with Storm, the viewport sometimes shows only its background after a stage is opened or soon after, and more frames do not bring the scene back. The cause is unknown. [The report](../reports/2026-12-27-storm-blank-viewport.md) says what was seen and tried. [Another report](../reports/2026-12-28-openusd-defects.md) collects defects of OpenUSD that KumiUSD works around or accepts.
+Known defect: with Storm, the viewport sometimes shows only its background after a stage is opened or soon after, and more frames do not bring the scene back. The cause is unknown. [The report](../reports/2026-12-27-storm-blank-viewport.md) says what was seen and tried. Also with Storm, a scene is sometimes [lit wrongly](../reports/2026-12-28-storm-wrong-lighting.md) after the camera has jumped. [Another report](../reports/2026-12-28-openusd-defects.md) collects defects of OpenUSD that KumiUSD works around or accepts.
 
 A lit scene with Z up was also viewed by eye with Storm, not compared with a reference. Merlin was not tried with Gaussian splats.
 
-Two [published scenes](../performance/workloads.md#published-scenes), the Kitchen Set and the Open Chess Set, were also rendered with Storm and Merlin on 2026-12-28, without validation layers. At one time code of each, the view [matched usdview's](../performance/baselines.md#2026-12-28-usdview-and-kumiusd-with-real-scenes). They have textures, MaterialX materials and some transparent prims. Only the view was exercised with them, not the panels or picking.
+Two [published scenes](../performance/workloads.md#published-scenes), the Kitchen Set and the Open Chess Set, were also rendered with Storm and Merlin on 2026-12-28, without validation layers. At one time code of each, the view [matched usdview's](../performance/baselines.md#2026-12-28-usdview-and-kumiusd-with-real-scenes). They have textures, MaterialX materials and some transparent prims. The panels, picking and agents were exercised with them [as follows](#agents).
 
 Not exercised: large scenes, other GPUs, other display scales, moving between monitors, several windows, HDR, device loss and IME. Resizing was driven by the test, not by dragging the window's edge.
 
@@ -134,13 +134,15 @@ Not exercised: production stages, the time that observing takes, deeper prims in
 
 The [agent interface](../architecture/automation.md#implemented-an-agent-in-process) and [MCP](../architecture/automation.md#implemented-mcp-for-the-open-window) are Validated on 2026-12-28: by the tests `automation`, `agent` and `ui` without a window or GPU, and by the native tests above in the window with Storm and Merlin. Every operation, each permission, approval, denial, withdrawal, outdated requests, the limits, asset text in every observation, the trace of all this, the hidden user interface, several clients at a time, and a connection that ends and begins again were exercised. The protocol and the pipe are Kumihimo's, which tests them.
 
+On 2026-12-28, a person's input and an agent also [did the same 17 steps](../architecture/automation.md#a-person-and-an-agent-on-the-same-scene) on the Kitchen Set and the Open Chess Set, with Storm and Merlin, each without validation and with the layer 1.3.290. All states and commands were the same, and at most 0.01% of the pixels differed, except in 3 of 26 runs of the Chess Set with Storm, which showed the [wrong lighting](../reports/2026-12-28-storm-wrong-lighting.md). All input was injected. In a run without validation, an agent's reply took 3 ms in the median and at most 0.3 s, and the largest had 240 KiB, for 1,000 prims. This was one run and no benchmark.
+
 | Client | Status |
 | --- | --- |
 | MCP's Python SDK 2.4.1, with version 2026-07-28 | Tried once by hand: connected and called without a window, then listed the tools of a window that opened meanwhile and permitted nothing, and called two |
 | The same, with version 2025-11-25 | Tried once by hand: the same |
 | Other clients, and any language model | Not exercised |
 
-Also not exercised: another user's or an elevated process, production stages, and the size and time of replies.
+Also not exercised: another user's or an elevated process, production stages, and the size and time of replies on them.
 
 ## Command trace
 

@@ -31,7 +31,7 @@ They are not part of this repository. Download them from their source, and check
 | Contents | 2,745 prims, 1,788 meshes, 275,656 faces, 229 files | 407 prims, 21 meshes, 400,798 faces without the instances, 78 files |
 | SHA-256 | `c137c7262b870244888515911829ea321abb90cc8339f7831daa0dbf9464f537` | `ec6922b0ad62037896d04aaf348af8954475eb5d1e4cef86d293b3a78fca0b7d` |
 
-Neither has a camera, a light or animation. [`real_scene.py`](../../benchmarks/usdview_comparison/real_scene.py) writes a layer over each that adds a camera, which moves around the scene in 48 frames.
+A [test of people and agents](../architecture/automation.md#a-person-and-an-agent-on-the-same-scene) uses them too. Neither has a camera, a light or animation. [`real_scene.py`](../../benchmarks/usdview_comparison/real_scene.py) writes a layer over each that adds a camera, which moves around the scene in 48 frames.
 
 Both are small next to a production shot, so they say little about scaling.
 
