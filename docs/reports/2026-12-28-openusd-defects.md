@@ -2,7 +2,7 @@
 
 **Status:** open in OpenUSD, worked around or accepted in KumiUSD. Not reported to OpenUSD yet. Written on 2026-12-28.
 
-This page collects what KumiUSD met in OpenUSD itself, so that it can be reported there and checked again when the pin moves. The first two were found with the [renderer's other outputs](../architecture/gpu-presentation.md#outputs-other-than-color) and are described here in full. The others are described where KumiUSD deals with them.
+This page collects what KumiUSD met in OpenUSD itself, so that it can be reported there and checked again when the pin moves. The first two were found with the [renderer's other outputs](../architecture/gpu-presentation.md#outputs-other-than-color), and the third with [Gaussian splats](../integrations/openusd-plugins.md#usd-3dgs-plugins). They are described here in full. The others are described where KumiUSD deals with them.
 
 The configuration is that of the [support matrix](../reference/support-matrix.md#window-with-a-usd-scene): OpenUSD 26.08 from the pinned package, HgiVulkan, an RTX A5000 with driver 597.16, and Windows 11. All were seen through KumiUSD. None was tried in usdview or with OpenGL.
 
@@ -35,6 +35,18 @@ The layer 1.3.290 does not report it. Merlin, which does not draw through Hgi, i
 
 **In KumiUSD.** The IDs are rendered once before the first other output, because a sampler made for them suits all outputs. This can go when the task is fixed.
 
+## Selected Gaussian splats are not highlighted
+
+**Seen.** With Merlin, a click finds a prim of the type `ParticleField3DGaussianSplat`, but once selected it is not highlighted. A mesh in the same scene is.
+
+**Cause.** [`UsdImagingSelectionSceneIndex`](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/usdImaging/usdImaging/selectionSceneIndex.cpp) marks only prims of the types that its function `_PrimTypeSupportsSelection` lists, and `particleField` is missing there. OpenUSD's debug flag `HDX_SELECTION_SETUP` shows an empty selection. With `USDIMAGINGGL_ENGINE_ENABLE_SCENE_INDEX=0`, which avoids this scene index, the same splats were highlighted with the expected color.
+
+**Effect.** The view does not show that splats are selected. The tree does.
+
+**A possible fix,** not tried: add `particleField` to the list.
+
+**In KumiUSD.** Nothing works around it. That variable would change how all of a stage reaches Hydra. The test `native.gaussian_splats` expects no highlight, so it fails when OpenUSD is fixed.
+
 ## Found earlier
 
 | Defect | Effect | Described with |
@@ -50,9 +62,9 @@ Two known limits are not counted as defects: `HdxVisualizeAovTask` reads the dep
 
 ## Upstream
 
-The code behind the first two is the same on OpenUSD's `dev` branch at [`c906570`](https://github.com/PixarAnimationStudios/OpenUSD/commit/c90657089762f2031ee24a0f253b545c18c53840), read on 2026-12-28 and not run. The others were not compared with `dev`. A search of OpenUSD's issues for the names of the two tasks and for `HgiVulkan depth resolve` and `LocalSizeId` found none about these defects.
+The code behind the first two is the same on OpenUSD's `dev` branch at [`c906570`](https://github.com/PixarAnimationStudios/OpenUSD/commit/c90657089762f2031ee24a0f253b545c18c53840), read on 2026-12-28 and not run. For the third, 26.11.1 and `dev` ask `HdPrimTypeIsGprim` instead of the list, and that does not know `particleField` either. The others were not compared with `dev`. A search of OpenUSD's issues for the names of the two tasks and for `HgiVulkan depth resolve`, `LocalSizeId` and `ParticleField highlight` found none about these defects.
 
 ## Next steps
 
-1. Reproduce the first two without KumiUSD, in usdview with HgiVulkan or a small program, and report them to OpenUSD.
+1. Reproduce the first three without KumiUSD, in usdview with HgiVulkan or a small program, and report them to OpenUSD.
 2. When the pin moves, check each defect again, and remove the workarounds and the exceptions in the native tests that are no longer needed.

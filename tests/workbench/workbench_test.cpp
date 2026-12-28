@@ -270,6 +270,17 @@ void reopens() {
     check_succeeds(workbench, {ReopenStage{}});
     check(size() == 5 && workbench.stage()->GetPrimAtPath(camera));
 
+    // Without the plugin for a format, the rest of a stage opens, and a warning names the file. The file itself does not
+    // open.
+    files.write("cloud.unknown", "not for OpenUSD alone");
+    stays(OpenStage{files.path("cloud.unknown")});
+    files.write("root.usda", root + "def \"Cloud\" (references = @./cloud.unknown@) {}\n");
+    result = workbench.execute({ReopenStage{}});
+    check(result.outcome == Outcome::succeeded && result.diagnostics.size() == 1 && size() == 5);
+    check(result.diagnostics[0].severity == Diagnostic::Severity::warning &&
+          result.diagnostics[0].message.find("Cannot determine file format") != std::string::npos &&
+          result.diagnostics[0].message.find("cloud.unknown") != std::string::npos);
+
     const auto extensions = kumiusd::usd::stage_extensions();
     check(extensions.size() >= 4 && extensions[0] == "usd" && extensions[1] == "usda");
 }

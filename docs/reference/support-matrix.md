@@ -9,7 +9,7 @@ This page is the answer to "what works now?". Plans are in the [roadmap](../road
 | Unvalidated | Intended or possible. Not implemented or tried; no claim is made |
 | Out of scope | Not planned |
 
-KumiUSD opens a USD stage from the command line or a file dialog, or again from disk, and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play, scrub and step through the stage's time range or a part of it, and it reports the presentation path, waits and GPU times. Prims can be browsed, searched by name and selected in a tree, and the properties of the selected prim are listed with their values at the current time. The value, metadata, layer stack and composition of the selected prim or property are shown. The camera can orbit, pan, zoom, frame the selection and return to the first view. A click in the view selects prims, models, instances or prototypes, and the selection is highlighted. The stage can be viewed through its cameras, with other shading modes, complexities, purposes, lights and backgrounds, and the image can be saved or copied. A heads-up display names the renderer, the camera and the measured frame times, and on request the GPU memory and what the selection contains. The renderer's other outputs, such as depth and IDs, can be shown, and its settings edited. Another renderer can take over in the open window.
+KumiUSD opens a USD stage from the command line or a file dialog, or again from disk, and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play, scrub and step through the stage's time range or a part of it, and it reports the presentation path, waits and GPU times. Prims can be browsed, searched by name and selected in a tree, and the properties of the selected prim are listed with their values at the current time. The value, metadata, layer stack and composition of the selected prim or property are shown. The camera can orbit, pan, zoom, frame the selection and return to the first view. A click in the view selects prims, models, instances or prototypes, and the selection is highlighted. The stage can be viewed through its cameras, with other shading modes, complexities, purposes, lights and backgrounds, and the image can be saved or copied. A heads-up display names the renderer, the camera and the measured frame times, and on request the GPU memory and what the selection contains. The renderer's other outputs, such as depth and IDs, can be shown, and its settings edited. Another renderer can take over in the open window. With optional plugins, files with Gaussian splats open too, and Merlin draws them.
 
 ## Platforms
 
@@ -34,7 +34,7 @@ KumiUSD opens a USD stage from the command line or a file dialog, or again from 
 
 Known defect: with Storm, the viewport sometimes shows only its background after a stage is opened or soon after, and more frames do not bring the scene back. The cause is unknown. [The report](../reports/2026-12-27-storm-blank-viewport.md) says what was seen and tried. Also with Storm, a scene is sometimes [lit wrongly](../reports/2026-12-28-storm-wrong-lighting.md) after the camera has jumped. [Another report](../reports/2026-12-28-openusd-defects.md) collects defects of OpenUSD that KumiUSD works around or accepts.
 
-A lit scene with Z up was also viewed by eye with Storm, not compared with a reference. Merlin was not tried with Gaussian splats.
+A lit scene with Z up was also viewed by eye with Storm, not compared with a reference.
 
 Two [published scenes](../performance/workloads.md#published-scenes), the Kitchen Set and the Open Chess Set, were also rendered with Storm and Merlin on 2026-12-28, without validation layers. At one time code of each, the view [matched usdview's](../performance/baselines.md#2026-12-28-usdview-and-kumiusd-with-real-scenes). They have textures, MaterialX materials and some transparent prims. The panels, picking and agents were exercised with them [as follows](#agents).
 
@@ -94,7 +94,23 @@ Not exercised: a real mouse, production stages, and the time it takes to measure
 
 [Picking, the highlight and the information under the pointer](../architecture/stage-session.md#implemented-picking) are Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window with Storm and Merlin, on 2026-12-28. Meshes, point instances and native instances in every mode, Shift and Control, the background, and a highlight across changes of the stage were exercised. In the [measurement](../performance/baselines.md#2026-12-28-picking), both renderers gave the same answers at 50 points of each scene. All input was injected.
 
-Not exercised: a real mouse, production stages, nested point instancers in the window, Gaussian splats, curves and points, and renderers other than Storm and Merlin. With Merlin, a highlighted frame takes [12 to 77 ms](../performance/baselines.md#2026-12-28-kumihimo-0115-and-merlin-0186).
+Not exercised: a real mouse, production stages, nested point instancers in the window, curves and points, and renderers other than Storm and Merlin. With Merlin, a highlighted frame takes [12 to 77 ms](../performance/baselines.md#2026-12-28-kumihimo-0115-and-merlin-0186).
+
+## Gaussian splats
+
+Opening splat files through the [USD 3DGS plugins](../integrations/openusd-plugins.md#usd-3dgs-plugins) 0.13.0 and showing them with Merlin 0.18.8 is Validated by the test `native.gaussian_splats` on 2026-12-28, in the [configuration above](#window-with-a-usd-scene) with the validation layer 1.3.290. Exercised were:
+
+- a [fixture](../../tests/fixtures/splats.usda) with a wall and three splats, whose pixels were compared with calculated ones: over the background, before the wall and behind it, with Merlin's preparation on the CPU and on the GPU;
+- picking splats, and the wall before them;
+- one or two files of each format, for SPZ versions 2 and 4 and SOG versions 2 and 3: they open and something is drawn;
+- a `.splat` file that changes on disk and is reloaded, at a path with Japanese characters, and a PLY file without splats;
+- Storm, which draws no splats.
+
+A stage that needs a missing format is Validated by the test `workbench`. On the same day, plugins built for OpenUSD 26.05 were tried once by hand: they did not load, and the rest of the stage was shown. A truncated PLY file was refused with the plugin's reason. Two captures of a cactus with 142,000 and about two million splats were opened once by hand, and looked at.
+
+Limits: trained splats look [washed out](../integrations/openusd-plugins.md#usd-3dgs-plugins), and selected ones are not highlighted.
+
+Not exercised: a comparison of a capture with its photos or another viewer, view-dependent color against calculated values, unpacked SOG files, SPZ versions 1 and 3, payloads and instances of splats, outputs other than color, frame times and larger captures.
 
 ## Display and images
 
@@ -185,6 +201,11 @@ Not exercised: a real mouse and keyboard, production stages, and how smooth scru
 
 ## Renderers and plugins
 
-Storm and [Hydra Merlin](../integrations/openusd-plugins.md#hydra-merlin) 0.18.8 are Validated in the configuration above, within its limits. All others are Unvalidated. The candidates, and what must be checked before claiming support, are in [OpenUSD plugins and renderers](../integrations/openusd-plugins.md).
+| Renderer | Without splats | With the USD 3DGS plugins 0.13.0 |
+| --- | --- | --- |
+| Storm | Validated, with the [known defects](#window-with-a-usd-scene) | Draws no splats, and says nothing about it |
+| [Hydra Merlin](../integrations/openusd-plugins.md#hydra-merlin) 0.18.8 | Validated | [Validated](#gaussian-splats), with wrong colors for trained splats |
+
+This is for the configuration above, within its limits. All other renderers and plugins are Unvalidated. What happens when a plugin is missing or does not fit is told [with the plugins](../integrations/openusd-plugins.md#usd-3dgs-plugins). The candidates, and what must be checked before claiming support, are in [OpenUSD plugins and renderers](../integrations/openusd-plugins.md).
 
 usdview workflows are tracked in [usdview parity](../requirements/usdview-parity.md).

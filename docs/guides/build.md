@@ -49,6 +49,18 @@ cmake --build --preset windows-release --target run
 
 To start `kumi-usd.exe` another way, also add `install/hydra-merlin/lib/usd/hdMerlin/resources` to `PXR_PLUGINPATH_NAME`, and pass `--renderer HdMerlinRendererPlugin`.
 
+## Gaussian splats
+
+The [USD 3DGS plugins](../integrations/openusd-plugins.md#usd-3dgs-plugins) are optional too. They open `.ply`, `.spz`, `.sog` and `.splat` files, and need Merlin to show them, because Storm does not draw splats. From the same developer prompt, after fetching OpenUSD:
+
+```powershell
+tools/setup-3dgs.ps1                           # Builds the pinned plugins into install/usd-3dgs-plugins.
+cmake --preset windows-release -DKUMIUSD_RUN_RENDERER=HdMerlinRendererPlugin -DKUMIUSD_RUN_STAGE=<file.ply>
+cmake --build --preset windows-release --target run
+```
+
+To start `kumi-usd.exe` another way, also add the four directories in `install/usd-3dgs-plugins/plugin/resources` to `PXR_PLUGINPATH_NAME`, separated by semicolons.
+
 ## Tests
 
 ```powershell
@@ -57,7 +69,7 @@ ctest --preset windows-release
 
 `workbench`, `inspection`, `automation`, `agent` and `ui` need no window or GPU; run them alone with `ctest --preset windows-release -L headless`. Add `-j 4` to run all tests at the same time.
 
-`native.storm_scene_window`, `native.merlin_scene_window` and `native.renderer_controls` open a window, so they need a desktop session, a Vulkan 1.3 device and the Khronos validation layer. They fail, rather than skip, when validation is not active. They ignore the mouse and keyboard, so the desktop can be used meanwhile. The Storm test fails now and then because of a [known defect](../reports/2026-12-27-storm-blank-viewport.md). `native.renderer_controls` uses a small renderer that is built with the tests, and the other two switch to it and back. The Merlin test is listed as disabled if Merlin was not installed when CMake configured.
+`native.storm_scene_window`, `native.merlin_scene_window`, `native.renderer_controls` and `native.gaussian_splats` open a window, so they need a desktop session, a Vulkan 1.3 device and the Khronos validation layer. They fail, rather than skip, when validation is not active. They ignore the mouse and keyboard, so the desktop can be used meanwhile. The Storm test fails now and then because of a [known defect](../reports/2026-12-27-storm-blank-viewport.md). `native.renderer_controls` uses a small renderer that is built with the tests, and the first two switch to it and back. The Merlin test is listed as disabled if Merlin was not installed when CMake configured, and the test with splats if Merlin or the USD 3DGS plugins were not.
 
 ### Published scenes
 

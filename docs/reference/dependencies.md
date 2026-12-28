@@ -8,6 +8,7 @@ The versions marked *in the build* are used together by the current build. [Buil
 | [Kumihimo](https://github.com/animu-sphere/kumihimo) | UI runtime and Vulkan UI renderer | In the build: 0.11.7, built from source at the [pinned revision](#reference-revisions) |
 | [OpenUSD](https://github.com/PixarAnimationStudios/OpenUSD) | Stage, composition, Hydra, plugins | In the build: 26.08, from the [SDK package below](#openusd-sdk), [adopted](#decision-openusd-2608-and-its-abi) |
 | [Hydra Merlin](https://github.com/animu-sphere/hydra-merlin) | First renderer besides Storm, through [standard Hydra](../architecture/gpu-presentation.md#decision-standard-hydra-only) | Loaded at run time, optional: 0.18.8, built by [`tools/setup-merlin.ps1`](../../tools/setup-merlin.ps1) at the [pinned revision](#reference-revisions) |
+| [USD 3DGS plugins](https://github.com/animu-sphere/usd-3dgs-plugins) | [File formats for Gaussian splats](../integrations/openusd-plugins.md#usd-3dgs-plugins) | Loaded at run time, optional: 0.13.0, built by [`tools/setup-3dgs.ps1`](../../tools/setup-3dgs.ps1) at the [pinned revision](#reference-revisions) |
 | Vulkan | Graphics API of the first host | In the build: SDK 1.4.350.0. HgiVulkan creates a Vulkan 1.3 instance |
 | OpenGL | Named by the link interface of OpenUSD's `usdImagingGL` | From the Windows SDK. KumiUSD does not render with it |
 
@@ -30,7 +31,7 @@ KumiUSD adopts OpenUSD 26.08, and exactly the package above. The build accepts n
 
 **Why not 26.11.1**, the newest release on 2026-12-27. Merlin does not list it as validated, and it was not built or run here. It would also not remove the [costs found](../architecture/gpu-presentation.md#costs-found-so-far) in 26.08: the sources that cause them, `hgiVulkan`'s device, instance and shader compiler, `HdRendererPlugin` and Hydra's task controller scene index, are identical in [v26.08](https://github.com/PixarAnimationStudios/OpenUSD/tree/v26.08/pxr/imaging) and [v26.11.1](https://github.com/PixarAnimationStudios/OpenUSD/tree/v26.11.1/pxr/imaging).
 
-**Limits.** Storm is the only renderer in the package, so Storm and Merlin are the only renderers tried. No other compiled plugin, such as a file format or a resolver, has been loaded.
+**Limits.** Storm is the only renderer in the package, so Storm and Merlin are the only renderers tried. Of other compiled plugins, only the [file formats for Gaussian splats](../integrations/openusd-plugins.md#usd-3dgs-plugins) have been loaded, and no resolver. Built against the package, they load. So did their release binaries for another package of 26.08, in one trial, which does not make that supported. Binaries for 26.05 did not load.
 
 Reconsider this when Merlin validates a newer version and a package with `hgiVulkan` exists for it, or when a needed plugin or fix requires one. Then move the pin, rerun the tests, record new baselines, and recheck the statements tied to the [reference revisions](#reference-revisions).
 
@@ -38,7 +39,7 @@ Reconsider this when Merlin validates a newer version and a package with `hgiVul
 
 - **Vulkan version.** Merlin requires Vulkan 1.4 on its own device, but uses a Vulkan 1.3 device borrowed from Hgi through its bridge. Kumihimo needs a device with Vulkan 1.1 or newer, and the 1.3 SDK or newer to build.
 - **Shader compiler.** Kumihimo pins `slangc` 2026.8, and Merlin uses 2026.8.x. Vulkan SDK 1.4.350.0 contains 2026.8, which the build uses.
-- **ABI.** OpenUSD, its plugins and KumiUSD must agree on compiler, runtime library, build configuration and dependencies. The OpenUSD SDK contains Release libraries only, so the build rejects Debug. Only Release has been built; RelWithDebInfo is accepted but untried. Merlin, built with the same toolset against the same SDK, loads and renders in this combination.
+- **ABI.** OpenUSD, its plugins and KumiUSD must agree on compiler, runtime library, build configuration and dependencies. The OpenUSD SDK contains Release libraries only, so the build rejects Debug. Only Release has been built; RelWithDebInfo is accepted but untried. Merlin and the USD 3DGS plugins, built with the same toolset against the same SDK, load and work in this combination.
 
 ## Reference revisions
 

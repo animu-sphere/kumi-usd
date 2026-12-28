@@ -21,6 +21,12 @@ set(KUMIUSD_RUN_STAGE "${fixture}" CACHE FILEPATH "The stage that the run target
 # Merlin is optional: OpenUSD finds the plugin at run time if tools/setup-merlin.ps1 has installed it.
 set(merlin_plugin "${PROJECT_SOURCE_DIR}/install/hydra-merlin/lib/usd/hdMerlin/resources")
 list(APPEND runtime_path "PXR_PLUGINPATH_NAME=path_list_append:${merlin_plugin}")
+# So are the USD 3DGS plugins, which tools/setup-3dgs.ps1 installs. Each format has a plugin of its own.
+set(splat_plugins "${PROJECT_SOURCE_DIR}/install/usd-3dgs-plugins")
+foreach(format IN ITEMS ply spz sog splat)
+    list(APPEND runtime_path
+        "PXR_PLUGINPATH_NAME=path_list_append:${splat_plugins}/plugin/resources/gaussian-${format}")
+endforeach()
 set(KUMIUSD_RUN_RENDERER HdStormRendererPlugin CACHE STRING "The Hydra renderer that the run target uses")
 set(run_arguments ${runtime_path})
 list(TRANSFORM run_arguments PREPEND "--modify;")
@@ -34,16 +40,22 @@ if(BUILD_TESTING)
     add_test(NAME native.merlin_scene_window COMMAND kumi-usd --smoke --renderer HdMerlinRendererPlugin "${fixture}")
     # With a renderer of the tests, which can be paused and stopped.
     add_test(NAME native.renderer_controls COMMAND kumi-usd --smoke --renderer KumiTestRendererPlugin "${fixture}")
+    add_test(NAME native.gaussian_splats COMMAND kumi-usd --smoke --splats "${splat_plugins}/tests/fixtures"
+        --renderer HdMerlinRendererPlugin "${PROJECT_SOURCE_DIR}/tests/fixtures/splats.usda")
     add_dependencies(kumi-usd kumiusd_test_renderer)
     list(APPEND runtime_path "PXR_PLUGINPATH_NAME=path_list_append:$<TARGET_PROPERTY:kumiusd_test_renderer,BINARY_DIR>/plugin")
-    set_tests_properties(native.storm_scene_window native.merlin_scene_window native.renderer_controls PROPERTIES
+    set_tests_properties(native.storm_scene_window native.merlin_scene_window native.renderer_controls
+        native.gaussian_splats PROPERTIES
         ENVIRONMENT "HGIVULKAN_DEBUG=1;HGI_ENABLE_VULKAN=1"
         ENVIRONMENT_MODIFICATION "${runtime_path}"
         FAIL_REGULAR_EXPRESSION "OpenUSD error;VULKAN_ERROR;Coding Error" # Also catches errors raised while shutting down.
         LABELS native
         TIMEOUT 120)
-    # CTest lists it as disabled when Merlin was absent at configure time.
+    # CTest lists them as disabled when what they need was absent at configure time.
     if(NOT EXISTS "${merlin_plugin}/plugInfo.json")
-        set_tests_properties(native.merlin_scene_window PROPERTIES DISABLED TRUE)
+        set_tests_properties(native.merlin_scene_window native.gaussian_splats PROPERTIES DISABLED TRUE)
+    endif()
+    if(NOT EXISTS "${splat_plugins}/plugin/resources/gaussian-ply/plugInfo.json")
+        set_tests_properties(native.gaussian_splats PROPERTIES DISABLED TRUE)
     endif()
 endif()
