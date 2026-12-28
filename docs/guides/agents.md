@@ -10,14 +10,13 @@ An AI client that speaks the [Model Context Protocol](https://modelcontextprotoc
 {
   "mcpServers": {
     "kumi-usd": {
-      "command": "<repository>/build/windows-release/adapters/agent/kumi-usd-mcp.exe",
-      "env": { "PATH": "<SDK>/bin;<SDK>/lib;<Python directory>;C:/Windows/System32" }
+      "command": "<repository>/build/windows-release/adapters/agent/kumi-usd-mcp.exe"
     }
   }
 }
 ```
 
-The program needs OpenUSD's libraries, so `PATH` names the same directories as for [starting `kumi-usd.exe`](build.md#steps) without the `run` target. The client need not be started after the window.
+The client need not be started after the window, but KumiUSD's tools, `observe_*` and `command_*`, are listed only once it has reached one. If they are missing, allow agents in the window as below, and list the tools again or restart the client. The tools that begin with `ui_` are always listed, and find nothing: the user interface is hidden from agents.
 
 ## Allow it in the window
 

@@ -47,8 +47,6 @@ public:
     Agent& operator=(const Agent&) = delete;
 
     pxr::JsObject call(const std::string& operation, const pxr::JsObject& arguments);
-    // The same for a transport: an object with `operation` and `arguments` in one line, and the reply in another.
-    std::string call(const std::string& line);
 
     // For the person who decides. The request names the revision it was made at, so that approval holds only for the
     // stage that the agent and the person saw.

@@ -3,7 +3,7 @@
 // requests commands.
 #include "frame_report.hpp"
 #include "viewport.hpp"
-#include <agent/pipe.hpp>
+#include <agent/connection.hpp>
 #include <automation/agent.hpp>
 #include <automation/command_trace.hpp>
 #include <automation/json_line.hpp>
@@ -25,6 +25,7 @@
 #include <win32/presenter.hpp>
 #include <win32/window.hpp>
 #include <workbench/workbench.hpp>
+#include <kumihimo/agent_rpc/mcp.hpp>
 #include <kumihimo/default_fonts/font_roles.hpp>
 #include <kumihimo/fonts_builtin/builtin_font_shaper.hpp>
 #include <kumihimo/style/widget_tokens.hpp>
@@ -50,6 +51,7 @@
 #include <iomanip>
 #include <iostream>
 #include <iterator>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -482,7 +484,8 @@ public:
         if (now) {
             try {
                 // A posted message ends the wait of window.poll(), and also reaches a window that waits by itself.
-                connection.emplace(agents_name, [window = window.handle()] { PostMessageW(window, WM_NULL, 0, 0); });
+                connection.emplace(*runtime, agent, agents_name,
+                                   [window = window.handle()] { PostMessageW(window, WM_NULL, 0, 0); });
             } catch (const std::runtime_error& error) {
                 show_diagnostics({{usd::Diagnostic::Severity::error, error.what()}}, Origin::application);
             }
@@ -505,8 +508,10 @@ public:
     // Answers an agent that asked for something. Call when the workbench is settled, between frames.
     void answer_agents() {
         if (!connection) return;
-        if (const auto line = connection->take()) {
-            connection->answer(agent.call(*line));
+        try {
+            if (connection->answer()) show_agents();
+        } catch (const std::exception& error) { // The agent was told that its request failed.
+            show_diagnostics({{usd::Diagnostic::Severity::error, error.what()}}, Origin::application);
             show_agents();
         }
     }
@@ -879,7 +884,7 @@ public:
     bool switch_listening = false;                         // A person asked for it.
     std::vector<std::pair<std::uint64_t, bool>> decisions; // By a person about waiting requests, not carried out yet.
     automation::Agent agent{workbench, observer};          // All that connect are one.
-    std::optional<agent::PipeServer> connection;           // While agents can connect.
+    std::optional<agent::Connection> connection;           // While agents can connect.
 
 private:
     using Why = inspection::Unavailable::Why;
@@ -2681,26 +2686,38 @@ void check_agent(Application& app) {
         app.answer_agents();
         if (app.changed) app.frame();
     };
-    const auto call = [&](const char* operation, const JsObject& arguments = {}) {
-        const auto line = automation::write_line(JsObject{{"operation", JsValue(operation)}, {"arguments", arguments}});
-        auto reply = std::async(std::launch::async, [&] { return agent::ask(name, line); });
+    const auto call = [&](const char* tool, const JsObject& arguments = {}) {
+        // What kumi-usd-mcp does for a client.
+        const auto line = automation::write_line(JsObject{
+            {"jsonrpc", JsValue("2.0")},
+            {"id", JsValue(1)},
+            {"method", JsValue("tools/call")},
+            {"params", JsObject{{"name", JsValue(tool)},
+                                {"arguments", arguments},
+                                {"_meta", JsObject{{"io.modelcontextprotocol/protocolVersion",
+                                                    JsValue(std::string(kumihimo::agent_rpc::mcp::protocol_version))},
+                                                   {"io.modelcontextprotocol/clientCapabilities", JsObject{}}}}}}});
+        auto reply = std::async(std::launch::async, [&] {
+            std::istringstream in(line + '\n');
+            std::ostringstream out;
+            kumihimo::agent_rpc::mcp::relay(agent::address(name), in, out);
+            return out.str();
+        });
         while (reply.wait_for(std::chrono::milliseconds(1)) != std::future_status::ready) idle();
-        const auto [status, answer] = reply.get();
-        expect(status == agent::Reply::Status::answered, "the window answers an agent");
-        return automation::read_line(answer);
+        return automation::read_line(reply.get()).at("result").GetJsObject().at("structuredContent").GetJsObject();
     };
-    const auto outcome = [](const JsObject& reply) {
-        return reply.contains("result") ? reply.at("result").GetJsObject().at("outcome").GetString() : std::string();
+    const auto told = [](const JsObject& reply, const char* member) {
+        return reply.contains(member) ? reply.at(member).GetString() : std::string();
     };
-    expect(agent::ask(name, "{}").status == agent::Reply::Status::not_running, "no agent can connect at first");
+    expect(told(call("observe_session"), "reason") == "not_running", "no agent can connect at first");
     choose(app, "menus-agent", "listen");
     expect(app.connection && app.frame(), "the menu lets agents connect");
-    expect(call("observe.session").contains("error"), "an agent may do nothing at first");
+    expect(told(call("observe_session"), "reason") == "not_permitted", "an agent may do nothing at first");
     const auto time = app.workbench.time();
     const auto to = [](double value) {
         return JsObject{{"command", JsValue("time.set")}, {"arguments", JsObject{{"time", JsValue(value)}}}};
     };
-    expect(outcome(call("command.run", to(time + 1))) == "refused" && app.workbench.time() == time,
+    expect(told(call("command_run", to(time + 1)), "outcome") == "refused" && app.workbench.time() == time,
            "an agent without permission changes nothing");
     for (const char* id : {"agent-reads", "agent-view-state-option-ask"}) {
         click(app, id);
@@ -2710,20 +2727,22 @@ void check_agent(Application& app) {
     expect(app.workbench.permissions() ==
                workbench::Permissions{.read = true, .view_state = workbench::Permission::ask},
            "a person grants permissions");
-    expect(call("observe.session").contains("result") && call("observe.presentation").contains("result"),
+    expect(call("observe_session").contains("time") && !call("observe_presentation").contains("reason"),
            "an agent observes the window");
-    expect(outcome(call("command.run", to(time + 1))) == "waiting" && app.workbench.time() == time,
+    expect(call("ui_query").at("nodes").GetJsArray().empty() &&
+               told(call("ui_act", {{"command", JsValue("app.quit")}}), "status").empty() && !app.window.closed(),
+           "an agent neither sees nor operates the user interface");
+    expect(told(call("command_run", to(time + 1)), "outcome") == "waiting" && app.workbench.time() == time,
            "a request waits for a person");
     std::this_thread::sleep_for(ui::AgentPanel::reading_time);
     expect(app.frame(), "a request presents");
     click(app, "agent-approve");
     app.dispatch_input();
     expect(app.agent.waiting().empty() && app.workbench.time() == time + 1, "an approved request runs");
-    expect(outcome(call("command.result", {{"request", JsValue(1)}})) == "succeeded",
+    expect(told(call("command_result", {{"request", JsValue(1)}}), "outcome") == "succeeded",
            "an agent learns that its request ran");
     choose(app, "menus-agent", "listen");
-    expect(!app.connection && agent::ask(name, "{}").status == agent::Reply::Status::not_running,
-           "the menu ends connections");
+    expect(!app.connection && told(call("observe_session"), "reason") == "not_running", "the menu ends connections");
     app.workbench.grant({});
     require(app.workbench, workbench::SetTime{time});
     app.show_agents();

@@ -1,19 +1,23 @@
-// Speaks MCP with a session, by itself and through the pipe and the program that a client starts.
+// Works with a session as an MCP client does, through Kumihimo's server and the program that a client starts.
 #include "../workbench/fake_renderer.hpp"
-#include <agent/mcp.hpp>
-#include <agent/pipe.hpp>
+#include <agent/connection.hpp>
 #include <automation/agent.hpp>
 #include <automation/json_line.hpp>
+#include <kumihimo/agent_rpc/mcp.hpp>
+#include <kumihimo/default_fonts/font_roles.hpp>
+#include <kumihimo/fonts_builtin/builtin_font_shaper.hpp>
 #include <windows.h>
-#include <atomic>
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <future>
 #include <iostream>
 #include <set>
 #include <source_location>
+#include <sstream>
 #include <stdexcept>
 #include <thread>
 #include <vector>
@@ -23,253 +27,262 @@ using namespace kumiusd;
 using automation::read_line;
 using automation::write_line;
 using workbench::Permission;
+namespace authoring = kumihimo::authoring;
 
 namespace {
 
 void check(bool condition, std::source_location where = std::source_location::current()) {
     if (!condition) throw std::runtime_error("Check failed at line " + std::to_string(where.line()));
 }
+template<class T> T take(kumihimo::Result<T> result) {
+    if (!result) throw std::runtime_error(result.diagnostics.front().message);
+    return std::move(*result.value);
+}
 
 JsObject member(const JsObject& object, const char* name) { return object.at(name).GetJsObject(); }
 std::string text(const JsObject& object, const char* name) { return object.at(name).GetString(); }
-
-struct Session {
-    explicit Session(const std::string& fixture) {
-        workbench.use(&renderer);
-        check(workbench.execute({workbench::OpenStage{fixture}}).outcome == workbench::Outcome::succeeded);
-        workbench.camera();
-    }
-    FakeRenderer renderer;
-    workbench::Workbench workbench;
-    inspection::DiagnosticLog log;
-    inspection::Observer observer{workbench, log};
-    automation::Agent agent{workbench, observer};
-};
-
-const JsObject modern_meta{{"io.modelcontextprotocol/protocolVersion", JsValue("2026-07-28")},
-                           {"io.modelcontextprotocol/clientCapabilities", JsObject{}}};
-
-JsObject message(const char* method, JsObject params = {}, bool modern = true) {
-    if (modern) params["_meta"] = modern_meta;
-    return {{"jsonrpc", JsValue("2.0")}, {"id", JsValue(7)}, {"method", JsValue(method)}, {"params", params}};
-}
-JsObject tool_call(const char* name, JsObject arguments = {}) {
-    return message("tools/call", {{"name", JsValue(name)}, {"arguments", std::move(arguments)}});
-}
-
-JsObject ask(agent::McpServer& server, const JsObject& request) {
-    const auto line = server.answer(write_line(request));
-    check(line && line->find('\n') == std::string::npos);
-    auto answer = read_line(*line);
-    check(text(answer, "jsonrpc") == "2.0" && answer.at("id") == JsValue(std::uint64_t(7)));
-    return answer;
-}
-int code_of(const JsObject& answer) { return int(member(answer, "error").at("code").GetInt64()); }
-
-void speaks_the_protocol() {
-    std::vector<std::string> called;
-    const agent::McpServer::Call call = [&](const std::string& operation, const JsObject&) {
-        called.push_back(operation);
-        if (operation == "observe.stage") return JsObject{{"error", JsObject{{"why", JsValue("missing")}}}};
-        if (operation == "command.run") return JsObject{{"result", JsObject{{"outcome", JsValue("refused")}}}};
-        return JsObject{{"result", JsObject{{"text", JsValue("a\nb \xe5\xa0\xb4")}}}};
-    };
-    agent::McpServer server(call);
-    // Without a handshake.
-    const auto discovered = member(ask(server, message("server/discover")), "result");
-    check(text(discovered, "resultType") == "complete" && discovered.contains("ttlMs") &&
-          text(discovered, "cacheScope") == "private" && member(discovered, "capabilities").contains("tools") &&
-          discovered.at("supportedVersions").GetJsArray() == JsArray{JsValue("2026-07-28")} &&
-          member(discovered, "_meta").contains("io.modelcontextprotocol/serverInfo"));
-    const auto listed = member(ask(server, message("tools/list")), "result");
-    std::set<std::string> names;
-    for (const auto& each : listed.at("tools").GetJsArray()) {
-        const auto& tool = each.GetJsObject();
-        const auto name = text(tool, "name");
-        check(name.size() <= 64 && name.find_first_not_of("abcdefghijklmnopqrstuvwxyz_") == std::string::npos);
-        check(names.insert(name).second && text(member(tool, "inputSchema"), "type") == "object");
-        check(member(tool, "annotations").at("readOnlyHint").GetBool() ==
-              (name != "command_run" && name != "command_withdraw"));
-    }
-    check(names.size() == 14);
-
-    const auto good = member(ask(server, tool_call("observe_session")), "result");
-    check(!good.at("isError").GetBool() && text(member(good, "structuredContent"), "text") == "a\nb \xe5\xa0\xb4");
-    const auto content = good.at("content").GetJsArray();
-    check(content.size() == 1 &&
-          read_line(text(content[0].GetJsObject(), "text")) == member(good, "structuredContent"));
-    check(member(ask(server, tool_call("observe_stage")), "result").at("isError").GetBool());
-    check(member(ask(server, tool_call("command_run")), "result").at("isError").GetBool());
-    check(called == std::vector<std::string>{"observe.session", "observe.stage", "command.run"});
-
-    check(code_of(ask(server, tool_call("observe.session"))) == -32602);
-    check(code_of(ask(server, message("resources/list"))) == -32601);
-    check(code_of(ask(server, message("tools/list", {}, false))) == -32602); // Neither a version nor a handshake.
-    auto newer = message("tools/list");
-    newer["params"] = JsObject{{"_meta", JsObject{{"io.modelcontextprotocol/protocolVersion", JsValue("2099-01-01")},
-                                                  {"io.modelcontextprotocol/clientCapabilities", JsObject{}}}}};
-    const auto unsupported = ask(server, newer);
-    check(code_of(unsupported) == -32022 && member(member(unsupported, "error"), "data").contains("supported"));
-    auto incomplete = message("tools/list");
-    incomplete["params"] =
-        JsObject{{"_meta", JsObject{{"io.modelcontextprotocol/protocolVersion", JsValue("2026-07-28")}}}};
-    check(code_of(ask(server, incomplete)) == -32602);
-
-    // With one, as older clients.
-    agent::McpServer older(call);
-    for (const auto& [wanted, given] : {std::pair("2025-06-18", "2025-06-18"), std::pair("2024-11-05", "2025-11-25")}) {
-        const auto begun =
-            member(ask(older, message("initialize", {{"protocolVersion", JsValue(wanted)}}, false)), "result");
-        check(text(begun, "protocolVersion") == given && begun.contains("serverInfo") && !begun.contains("resultType"));
-    }
-    check(!older.answer(R"({"jsonrpc":"2.0","method":"notifications/initialized"})"));
-    check(member(ask(older, message("tools/list", {}, false)), "result").size() == 1);
-    check(member(ask(older, message("ping", {}, false)), "result").empty());
-
-    // What is no request gets an error, and nothing worse.
-    const auto code = [&](const std::string& line) { return code_of(read_line(*server.answer(line))); };
-    check(code("hello") == -32700 && code("[]") == -32700 && code(std::string(1'000'000, '[')) == -32700);
-    check(code(R"({"jsonrpc":"2.0","id":null,"method":"ping"})") == -32600);
-    check(code(R"({"jsonrpc":"2.0","id":1})") == -32600);
-    check(code(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":[]})") == -32602);
-}
-
-// The tools take what their schemas say, and what an agent does through them is what it may do.
-void offers_the_operations(const std::string& fixture) {
-    Session session(fixture);
-    agent::McpServer server([&](const std::string& operation, const JsObject& arguments) {
-        return session.agent.call(operation, arguments);
-    });
-    const auto call = [&](const char* tool, JsObject arguments = {}) {
-        return member(ask(server, tool_call(tool, std::move(arguments))), "result");
-    };
-    check(call("observe_session").at("isError").GetBool());
-    session.workbench.grant({.read = true, .view_state = Permission::allow, .edit = Permission::ask});
-    const auto listed = member(ask(server, message("tools/list")), "result");
-    for (const auto& each : listed.at("tools").GetJsArray()) {
-        const auto& tool = each.GetJsObject();
-        JsObject arguments;
-        for (const auto& [name, schema] : member(member(tool, "inputSchema"), "properties")) {
-            const auto type = text(schema.GetJsObject(), "type");
-            arguments[name] = type == "string"    ? JsValue(name == "command" ? "time.step" : "/World/Object")
-                              : type == "boolean" ? JsValue(true)
-                              : type == "object"  ? JsValue(JsObject{})
-                                                  : JsValue(1);
-        }
-        const auto content = member(call(text(tool, "name").c_str(), arguments), "structuredContent");
-        // It may find nothing or refuse, but it understood every argument.
-        check(!content.contains("why") || text(content, "why") != "invalid" ||
-              text(content, "reason").find("argument") == std::string::npos);
-    }
-    check(!call("observe_prims").at("isError").GetBool());
-    check(!call("observe_value", {{"path", JsValue("/World/Object.points")}}).at("isError").GetBool());
-    check(!call("command_run", {{"command", JsValue("time.set")}, {"arguments", JsObject{{"time", JsValue(5)}}}})
-               .at("isError")
-               .GetBool() &&
-          session.workbench.time() == 5);
-    const auto waits = call("command_run", {{"command", JsValue("variant.set")}});
-    check(!waits.at("isError").GetBool() && text(member(waits, "structuredContent"), "outcome") == "waiting");
-}
 
 std::string unique_name() {
     static int count = 0;
     return "test-" + std::to_string(GetCurrentProcessId()) + "-" + std::to_string(++count);
 }
 
-void connects() {
-    using Status = agent::Reply::Status;
-    const auto name = unique_name();
-    check(agent::ask(name, "a").status == Status::not_running &&
-          agent::ask("no name", "a").status == Status::not_running);
-    std::atomic<int> woken = 0;
-    std::optional<agent::PipeServer> server;
-    server.emplace(name, [&] { ++woken; });
+// An application with a stage, and a UI with a button that approves.
+struct Application {
+    explicit Application(const std::string& fixture) {
+        workbench.use(&renderer);
+        check(workbench.execute({workbench::OpenStage{fixture}}).outcome == workbench::Outcome::succeeded);
+        workbench.camera();
+        take(kumihimo::default_fonts::register_default_fonts(fonts));
+        runtime.emplace(authoring::RuntimeOptions{.viewport = {200, 100}, .text = &fonts, .composes_from_state = true});
+        const auto approve = take(runtime->command(
+            authoring::Command("test.approve", "Approve").run([this](authoring::Change&) { approved = true; })));
+        auto view = take(authoring::Runtime::load_view(
+            R"(view Main { command test.approve  Button { id: "approve"  label: "Approve"  on activate: test.approve } })",
+            "test.kumihimo"));
+        view.command("test.approve", approve);
+        take(runtime->mount(view));
+    }
+    void listen() {
+        connection.emplace(*runtime, agent, name, [] {});
+    }
+    // Answers until something is done, as the application's loop does.
+    template<class T> T serve_until(std::future<T> done) {
+        while (done.wait_for(std::chrono::milliseconds(1)) != std::future_status::ready)
+            if (connection) connection->answer();
+        return done.get();
+    }
+
+    FakeRenderer renderer;
+    workbench::Workbench workbench;
+    inspection::DiagnosticLog log;
+    inspection::Observer observer{workbench, log};
+    automation::Agent agent{workbench, observer};
+    kumihimo::BuiltinFontShaper fonts;
+    std::optional<authoring::Runtime> runtime;
+    bool approved = false;
+    std::string name = unique_name();
+    std::optional<agent::Connection> connection;
+};
+
+const JsObject modern_meta{
+    {"io.modelcontextprotocol/protocolVersion", JsValue(std::string(kumihimo::agent_rpc::mcp::protocol_version))},
+    {"io.modelcontextprotocol/clientCapabilities", JsObject{}}};
+
+JsObject message(const char* method, JsObject params = {}, bool modern = true) {
+    if (modern) params["_meta"] = modern_meta;
+    return {{"jsonrpc", JsValue("2.0")}, {"id", JsValue(7)}, {"method", JsValue(method)}, {"params", params}};
+}
+JsObject tool_call(const std::string& name, JsObject arguments = {}, bool modern = true) {
+    return message("tools/call", {{"name", JsValue(name)}, {"arguments", std::move(arguments)}}, modern);
+}
+
+// One message through what the program does, in this process.
+std::string relay(const std::string& name, const JsObject& request) {
+    std::istringstream in(write_line(request) + '\n');
+    std::ostringstream out;
+    check(kumihimo::agent_rpc::mcp::relay(agent::address(name), in, out).empty());
+    return out.str();
+}
+JsObject ask(Application& app, const JsObject& request) {
+    const auto answer = read_line(
+        app.serve_until(std::async(std::launch::async, [name = app.name, request] { return relay(name, request); })));
+    check(answer.at("id").GetInt64() == 7);
+    return answer;
+}
+JsObject call(Application& app, const std::string& tool, JsObject arguments = {}) {
+    return member(ask(app, tool_call(tool, std::move(arguments))), "result");
+}
+bool failed(const JsObject& result) { return result.at("isError").GetBool(); }
+JsObject content(const JsObject& result) { return member(result, "structuredContent"); }
+
+// The tools take what their schemas say, and what an agent does through them is what it may do.
+void offers_the_operations(const std::string& fixture) {
+    Application app(fixture);
+    app.listen();
+    auto refused = call(app, "observe_session");
+    check(failed(refused) && text(content(refused), "reason") == "not_permitted");
+    refused =
+        call(app, "command_run", {{"command", JsValue("time.set")}, {"arguments", JsObject{{"time", JsValue(5)}}}});
+    check(text(content(refused), "outcome") == "refused" && app.workbench.time() != 5);
+
+    app.workbench.grant({.read = true, .view_state = Permission::allow, .edit = Permission::ask});
+    std::set<std::string> names;
+    const auto listed = member(ask(app, message("tools/list")), "result");
+    for (const auto& each : listed.at("tools").GetJsArray()) {
+        const auto& tool = each.GetJsObject();
+        const auto name = text(tool, "name");
+        if (name.starts_with("ui_")) {
+            check(name != "ui_act" && name != "ui_capture");
+            continue;
+        }
+        check(names.insert(name).second && !text(tool, "title").empty());
+        check(member(tool, "annotations").at("readOnlyHint").GetBool() ==
+              (name != "command_run" && name != "command_withdraw"));
+        JsObject arguments;
+        for (const auto& [argument, schema] : member(member(tool, "inputSchema"), "properties")) {
+            const auto type = text(schema.GetJsObject(), "type");
+            arguments[argument] = type == "string"    ? JsValue(argument == "command" ? "time.step" : "/World/Object")
+                                  : type == "boolean" ? JsValue(true)
+                                  : type == "object"  ? JsValue(JsObject{})
+                                                      : JsValue(1);
+        }
+        const auto result = call(app, name, arguments);
+        // It may find nothing or refuse, but it understood every argument.
+        check(!failed(result) || text(content(result), "reason") != "invalid" ||
+              write_line(content(result)).find("argument") == std::string::npos);
+    }
+    check(names.size() == 14);
+
+    check(!failed(call(app, "observe_prims")));
+    // A client that shows a model only text gives it the same.
+    const auto value = call(app, "observe_value", {{"path", JsValue("/World/Object.points")}});
+    const auto items = value.at("content").GetJsArray();
+    check(!failed(value) && items.size() == 1 && read_line(text(items[0].GetJsObject(), "text")) == content(value));
+    // Whole numbers and others arrive as they were.
+    for (const double time : {5., 6.5}) {
+        const auto ran = call(app, "command_run",
+                              {{"command", JsValue("time.set")}, {"arguments", JsObject{{"time", JsValue(time)}}}});
+        check(text(content(ran), "outcome") == "succeeded" && app.workbench.time() == time);
+    }
+    const auto unknown = call(app, "observe_session", {{"all", JsValue(true)}});
+    check(failed(unknown) && text(content(unknown), "reason") == "invalid");
+    const auto waits = call(app, "command_run", {{"command", JsValue("variant.set")}});
+    check(!failed(waits) && text(content(waits), "outcome") == "waiting" && app.agent.waiting().size() == 1);
+}
+
+// An agent that could press Approve would need no person, and one that could read the UI no permission to read.
+void hides_the_interface(const std::string& fixture) {
+    Application app(fixture);
+    app.listen();
+    app.workbench.grant({.read = true,
+                         .view_state = Permission::allow,
+                         .edit = Permission::allow,
+                         .external_access = Permission::allow});
+    check(content(call(app, "ui_query")).at("nodes").GetJsArray().empty());
+    check(write_line(content(call(app, "ui_schema"))).find("pprove") == std::string::npos);
+    const JsObject target{{"id", JsValue("approve")}};
+    check(failed(call(app, "ui_act", {{"command", JsValue("test.approve")}})));
+    check(failed(call(app, "ui_act", {{"target", target}, {"action", JsValue("activate")}})));
+    // The program does not stay for the answer to a wait alone, but answers come in order.
+    std::istringstream waited(app.serve_until(std::async(std::launch::async, [&] {
+        std::istringstream in(write_line(tool_call("ui_wait", {{"query", target}, {"timeout_ms", JsValue(60000)}})) +
+                              '\n' + write_line(tool_call("observe_stage")) + '\n');
+        std::ostringstream out;
+        check(kumihimo::agent_rpc::mcp::relay(agent::address(app.name), in, out).empty());
+        return out.str();
+    })));
+    std::string line;
+    check(std::getline(waited, line) && text(content(member(read_line(line), "result")), "reason") == "busy");
+    check(std::getline(waited, line) && !failed(member(read_line(line), "result")));
+    check(failed(call(app, "ui_capture")));
+    const auto verified =
+        call(app, "ui_verify",
+             {{"invariants",
+               JsArray{JsObject{{"name", JsValue("there")}, {"check", JsValue("visible")}, {"target", target}}}}});
+    const auto results = content(verified).at("results").GetJsArray();
+    check(results.size() == 1 && text(results[0].GetJsObject(), "status") != "passed");
+    check(!app.approved);
+}
+
+void connects(const std::string& fixture) {
+    Application app(fixture);
+    app.workbench.grant({.read = true, .view_state = Permission::allow});
+    check(agent::valid_name("default") && !agent::valid_name("") && !agent::valid_name("no name") &&
+          !agent::valid_name(std::string(64, 'a')));
+    check(text(content(call(app, "observe_stage")), "reason") == "not_running");
+    app.listen();
     bool taken = false;
     try {
-        agent::PipeServer(name, [] {});
+        agent::Connection(*app.runtime, app.agent, app.name, [] {});
     } catch (const std::runtime_error&) {
         taken = true;
     }
     check(taken);
 
-    // Several clients at a time, each with an answer of its own, also one that fills the pipe many times.
-    std::vector<std::thread> clients;
-    std::atomic<int> right = 0;
-    for (int i = 0; i < 8; ++i)
-        clients.emplace_back([&, i] {
-            const std::string line(i == 0 ? 900'000 : 10, char('a' + i));
-            const auto reply = agent::ask(name, line);
-            if (reply.status == Status::answered && reply.line == line + line + line) ++right;
-        });
-    for (int answered = 0; answered < 8;) {
-        if (const auto line = server->take()) {
-            server->answer(*line + *line + *line);
-            ++answered;
-        } else {
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        }
-    }
-    for (auto& client : clients) client.join();
-    check(right == 8 && woken == 8);
+    // Several clients at a time, each with an answer of its own.
+    app.serve_until(std::async(std::launch::async, [&] {
+        std::vector<std::future<std::string>> clients;
+        for (int i = 0; i < 4; ++i)
+            clients.push_back(std::async(std::launch::async, [&, i] {
+                return relay(app.name, tool_call("observe_prims", {{"count", JsValue(i + 1)}}));
+            }));
+        for (auto& client : clients) check(!failed(member(read_line(client.get()), "result")));
+    }));
 
-    // A request that is too long reaches nobody, and the next one is served.
-    check(agent::ask(name, std::string(agent::request_limit + 1, 'a')).status == Status::lost && woken == 8);
-    // The application can go away while a client waits, and come back.
-    std::thread waiting([&] { right = agent::ask(name, "b").status == Status::lost ? 1 : 0; });
-    while (woken < 9) std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    server.reset();
-    waiting.join();
-    check(right == 1 && agent::ask(name, "c").status == Status::not_running);
-    server.emplace(name, [] {});
+    // What waits when a person ends the connection does not run, not even with the next one.
+    const auto time = app.workbench.time();
+    auto left = std::async(std::launch::async, [&] {
+        return relay(app.name, tool_call("command_run", {{"command", JsValue("time.set")},
+                                                         {"arguments", JsObject{{"time", JsValue(time + 1)}}}}));
+    });
+    check(left.wait_for(std::chrono::milliseconds(300)) == std::future_status::timeout);
+    app.connection.reset();
+    check(failed(member(read_line(left.get()), "result")));
+    app.listen();
+    check(!failed(call(app, "observe_stage")) && app.workbench.time() == time);
 }
 
 // As a client does it: starts the program, writes lines to it and reads lines.
 void serves_a_client(const std::string& fixture, const std::filesystem::path& program) {
-    Session session(fixture);
-    session.workbench.grant({.read = true, .view_state = Permission::allow});
-    const auto name = unique_name();
-    const auto directory = std::filesystem::temp_directory_path() / ("kumi-usd-" + name);
+    Application app(fixture);
+    app.workbench.grant({.read = true, .view_state = Permission::allow});
+    const auto directory = std::filesystem::temp_directory_path() / ("kumi-usd-" + app.name);
     std::filesystem::create_directory(directory);
-    const auto run = [&](const std::vector<JsObject>& messages, bool listens) {
+    const auto run = [&](const std::vector<JsObject>& messages) {
         {
             std::ofstream input(directory / "in", std::ios::binary);
             for (const auto& each : messages) input << write_line(each) << "\r\n";
         }
-        std::atomic<int> status = -1;
-        std::optional<agent::PipeServer> server;
-        if (listens) server.emplace(name, [] {});
-        std::thread client([&] {
+        const auto status = app.serve_until(std::async(std::launch::async, [&] {
             const auto quoted = [](const std::filesystem::path& path) { return L"\"" + path.wstring() + L"\""; };
-            status = _wsystem((L"\"" + quoted(program) + L" " + std::wstring(name.begin(), name.end()) + L" < " +
-                               quoted(directory / "in") + L" > " + quoted(directory / "out") + L"\"")
-                                  .c_str());
-        });
-        while (status == -1) {
-            if (server)
-                if (const auto line = server->take()) server->answer(session.agent.call(*line));
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        }
-        client.join();
+            return _wsystem((L"\"" + quoted(program) + L" " + std::wstring(app.name.begin(), app.name.end()) + L" < " +
+                             quoted(directory / "in") + L" > " + quoted(directory / "out") + L"\"")
+                                .c_str());
+        }));
         check(status == 0);
         std::vector<JsObject> answers;
         std::ifstream output(directory / "out", std::ios::binary);
         for (std::string line; std::getline(output, line);) answers.push_back(read_line(line));
         return answers;
     };
+    // Without the application, the program still answers.
+    const auto alone = run({message("server/discover"), tool_call("observe_stage")});
+    check(alone.size() == 2 &&
+          text(member(alone[0], "result"), "instructions").find("Let Agents Connect") != std::string::npos);
+    check(text(content(member(alone[1], "result")), "reason") == "not_running");
+
+    app.listen();
     const JsObject initialized{{"jsonrpc", JsValue("2.0")}, {"method", JsValue("notifications/initialized")}};
-    const auto answers = run(
-        {message("initialize", {{"protocolVersion", JsValue("2025-11-25")}}, false), initialized,
-         message("tools/list", {}, false), tool_call("observe_stage"),
-         tool_call("command_run", {{"command", JsValue("time.set")}, {"arguments", JsObject{{"time", JsValue(9)}}}}),
-         tool_call("observe_session")},
-        true);
-    check(answers.size() == 5 && session.workbench.time() == 9);
-    check(member(member(answers[4], "result"), "structuredContent").at("time").GetReal() == 9);
-    // Without the application, the program still answers and says what to do.
-    const auto alone = run({message("tools/list"), tool_call("observe_stage")}, false);
-    check(alone.size() == 2 && alone[0].contains("result"));
-    const auto told = member(alone[1], "result");
-    check(told.at("isError").GetBool() && text(member(told, "structuredContent"), "why") == "not_running");
+    const auto answers =
+        run({message("initialize", {{"protocolVersion", JsValue("2025-11-25")}}, false), initialized,
+             message("tools/list", {}, false), tool_call("observe_stage", {}, false),
+             tool_call("command_run", {{"command", JsValue("time.set")}, {"arguments", JsObject{{"time", JsValue(9)}}}},
+                       false),
+             tool_call("observe_session", {}, false)});
+    check(answers.size() == 5 && app.workbench.time() == 9);
+    check(write_line(answers[1]).find("\"observe_stage\"") != std::string::npos);
+    check(content(member(answers[4], "result")).at("time").GetInt64() == 9);
     std::filesystem::remove_all(directory);
 }
 
@@ -278,9 +291,9 @@ void serves_a_client(const std::string& fixture, const std::filesystem::path& pr
 int main(int argc, char** argv) {
     try {
         if (argc != 3) throw std::runtime_error("Usage: agent_test <tests/fixtures/flat_shapes.usda> <kumi-usd-mcp>");
-        speaks_the_protocol();
         offers_the_operations(argv[1]);
-        connects();
+        hides_the_interface(argv[1]);
+        connects(argv[1]);
         serves_a_client(argv[1], argv[2]);
         std::cout << "Agent test passed\n";
     } catch (const std::exception& error) {
