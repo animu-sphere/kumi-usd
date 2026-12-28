@@ -5,8 +5,11 @@ view Window {
     input properties: element
     // More about the selected prim or property.
     input inspector: element
-    // The size of the rendered image, in pixels.
-    input caption: string
+    // The heads-up display, by lines in each corner of the view; empty to show nothing there.
+    input hud_subtree: string
+    input hud_renderer: string
+    input hud_view: string
+    input hud_figures: string
     // About the prim under the pointer, by lines; empty to show nothing.
     input prim_info: string
     // The presentation path, CPU times and GPU times.
@@ -43,8 +46,8 @@ view Window {
     binding top_height: float
     binding prims_width: float
     binding properties_width: float
-    // Text takes this color unless a panel gives it another. What is around the scene and the caption over it leave the
-    // pointer to the camera.
+    // Text takes this color unless a panel gives it another. What is around the scene and over it leaves the pointer
+    // to the camera.
     Column {
         id: workbench
         background: #1F1F1F
@@ -121,26 +124,72 @@ view Window {
                         height: 0
                         grow: 1
                         pointer_through: true
-                        Text {
-                            id: caption
-                            text: caption
-                            margin: 8
-                            color: #FFFFFF
-                            pointer_through: true
-                            stack_horizontal: start
-                            stack_vertical: start
-                        }
-                        if prim_info != "" {
+                        if hud_subtree != "" {
                             Text {
-                                id: "prim-info"
-                                text: prim_info
+                                id: "hud-subtree"
+                                text: hud_subtree
                                 margin: 8
-                                padding: 8
+                                padding: 4 8
                                 background: #1F1F1FD9
                                 color: #FFFFFF
                                 pointer_through: true
                                 stack_horizontal: start
+                                stack_vertical: start
+                            }
+                        }
+                        if hud_renderer != "" {
+                            Text {
+                                id: "hud-renderer"
+                                text: hud_renderer
+                                margin: 8
+                                padding: 4 8
+                                background: #1F1F1FD9
+                                color: #FFFFFF
+                                pointer_through: true
+                                stack_horizontal: end
+                                stack_vertical: start
+                            }
+                        }
+                        if hud_view != "" {
+                            Text {
+                                id: "hud-view"
+                                text: hud_view
+                                margin: 8
+                                padding: 4 8
+                                background: #1F1F1FD9
+                                color: #FFFFFF
+                                pointer_through: true
+                                stack_horizontal: end
                                 stack_vertical: end
+                            }
+                        }
+                        Column {
+                            id: "view-bottom-left"
+                            margin: 8
+                            gap: 4
+                            align: start
+                            pointer_through: true
+                            stack_horizontal: start
+                            stack_vertical: end
+                            if prim_info != "" {
+                                Text {
+                                    id: "prim-info"
+                                    text: prim_info
+                                    padding: 8
+                                    background: #1F1F1FD9
+                                    color: #FFFFFF
+                                    pointer_through: true
+                                }
+                            }
+                            if hud_figures != "" {
+                                Text {
+                                    id: "hud-figures"
+                                    text: hud_figures
+                                    padding: 4 8
+                                    background: #1F1F1FD9
+                                    color: #FFFFFF
+                                    pointer_through: true
+                                }
                             }
                         }
                     }

@@ -35,6 +35,11 @@ view ViewMenu {
     input dome_light: bool
     input dome_visible: bool
     input prim_info: bool
+    input hud: bool
+    input hud_subtree: bool
+    input hud_camera: bool
+    input hud_performance: bool
+    input hud_gpu: bool
     command view.toggle(setting: string)
     command pick.info
     // The camera prims of the stage, and the path of the one in use. That is empty for the free camera.
@@ -102,6 +107,17 @@ view ViewMenu {
                     MenuItem { key: render  label: "Render"  checked: renders  on activate: view.toggle(setting: "renders") }
                 }
                 MenuSeparator { }
+                MenuItem {
+                    key: hud
+                    label: "Heads-Up Display"
+                    on activate: menu.view_submenu(name: "hud")
+                    MenuItem { key: shown  label: "Show HUD"  shortcut: "Ctrl+D"  checked: hud  on activate: view.toggle(setting: "hud") }
+                    MenuSeparator { }
+                    MenuItem { key: subtree  label: "Subtree Info (Slow)"  checked: hud_subtree  on activate: view.toggle(setting: "hud_subtree") }
+                    MenuItem { key: camera  label: "Camera/Complexity"  checked: hud_camera  on activate: view.toggle(setting: "hud_camera") }
+                    MenuItem { key: performance  label: "Performance"  checked: hud_performance  on activate: view.toggle(setting: "hud_performance") }
+                    MenuItem { key: gpu  label: "GPU Stats"  checked: hud_gpu  on activate: view.toggle(setting: "hud_gpu") }
+                }
                 MenuItem { key: info  label: "Show Rollover Prim Info"  shortcut: "Shift+I"  checked: prim_info  on activate: pick.info }
                 MenuSeparator { }
                 MenuItem {

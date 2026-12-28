@@ -31,7 +31,7 @@ public:
     // Shows the workbench's current state. False if the menu already did.
     bool show(const workbench::Workbench&);
     // Submits what a key asks for: Ctrl with a digit chooses a shading mode, with = or + raises the complexity and
-    // with - lowers it, and with B shows bounding boxes or hides them. Give it every event after the runtime, with what
+    // with - lowers it, with B shows bounding boxes or hides them, and with D the heads-up display. Give it every event after the runtime, with what
     // the runtime made of it.
     void handle(const kumihimo::InputEvent&, const kumihimo::authoring::RuntimeUpdate&, const workbench::Workbench&);
 

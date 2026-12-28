@@ -38,6 +38,16 @@ struct BoundingBoxes {
     bool operator==(const BoundingBoxes&) const = default;
 };
 
+// What is told over the view, besides the renderer, which is always named while anything is shown.
+struct HeadsUp {
+    bool shown = true;
+    bool performance = true; // Times of the frames.
+    bool camera = true;      // With the complexity.
+    bool gpu = false;        // Its times and memory.
+    bool subtree = false;    // Counts of what is selected, which are slow on a large stage.
+    bool operator==(const HeadsUp&) const = default;
+};
+
 enum class Background { black, dark_grey, light_grey, white };
 pxr::GfVec4f color(Background); // Linear.
 
@@ -49,6 +59,7 @@ struct DisplaySettings {
     Lights lights;
     BoundingBoxes boxes;
     Background background = Background::dark_grey;
+    HeadsUp heads_up;
     bool operator==(const DisplaySettings&) const = default;
 };
 

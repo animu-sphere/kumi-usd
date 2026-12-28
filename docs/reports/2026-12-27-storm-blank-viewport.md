@@ -44,6 +44,10 @@ What brought the scene back differed between the two failures that were followed
 | Storm test on 2026-12-28 with Kumihimo 0.11.5, one after the other | 1 of 19, with the second of the messages above |
 | Storm test on 2026-12-28, four at a time | 1 of 8 with Kumihimo 0.11.4, 0 of 8 with 0.11.5 |
 | Storm test on 2026-12-28, three builds and the Merlin test started together, 18 times | 12 of 18 before the move to Kumihimo 0.11.5, 5 of 18 with only the new version, 6 of 18 with the changes that followed |
+| Storm test on 2026-12-28 with the heads-up display added, one after the other | 0 of 4 |
+| The same beside the other three tests | 2 of 3 |
+| Storm, Merlin and `ui` tests together, before and after the heads-up display in turn | 0 of 10 before, 2 of 10 after |
+| Two Storm tests and one Merlin test of each of these two builds, all six together, 12 times | 1 of 24 before, 1 of 24 after |
 | One renderer, variant hidden and reset 300 times, four processes | 0 of 2,400 switches |
 | Two stages opened in turn, then the variant switched; up to 150 rounds, eight processes in two batches | 2 processes, in rounds 6 and 37. The other six were stopped by a time limit, their rounds not recorded |
 | Only the renderer opened again for the same stage, seven processes | 0 of 443 |
@@ -66,7 +70,8 @@ To provoke this, about 0.4 s of GPU work was submitted just before two updates o
 
 ## Not checked
 
-- Merlin was run less often. Its test failed in 2 of the 18 rounds of the last row, but the messages were not kept. It then passed 54 of 54 under similar load, so the cause of the two is unknown.
+- Whether the heads-up display makes the failures more frequent. The rows above disagree. It is hidden in the part of the test that fails, and the build before it fails too.
+- Merlin was run less often. Its test failed in 2 of the 18 rounds of the last row, but the messages were not kept. It then passed 54 of 54 under similar load, so the cause of the two is unknown. One of 22 further runs on 2026-12-28 failed because of [validation errors in the highlight](../architecture/gpu-presentation.md#decision-picking-reads-the-gpu-on-demand), which is another defect.
 - Other GPUs, drivers and OpenUSD versions, OpenGL, and usdview with the same stage.
 - Whether validation or its timing matters.
 - A capture of a failing frame, which would show whether the vertices, the transforms, the camera or the draw arguments are wrong.

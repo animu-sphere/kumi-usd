@@ -8,6 +8,7 @@
 #include <workbench/prim_rows.hpp>
 #include <workbench/property_rows.hpp>
 #include <workbench/stage_bounds.hpp>
+#include <workbench/subtree_counts.hpp>
 #include <workbench/value_rows.hpp>
 #pragma warning(push, 0)
 #include <pxr/usd/sdf/path.h>
@@ -218,11 +219,16 @@ struct SetBackground {
     static constexpr Kind kind = Kind::view_state;
     Background background = Background::dark_grey;
 };
+struct ShowHeadsUp {
+    static constexpr std::string_view id = "view.hud";
+    static constexpr Kind kind = Kind::view_state;
+    HeadsUp heads_up;
+};
 using Command =
     std::variant<OpenStage, ReopenStage, ReloadLayers, LoadPrims, SetVariant, SelectPrims, SetPickMode, ShowPrimInfo,
                  SelectProperty, ExpandPrim, SearchPrims, ShowPrimKinds, SliceValue, SetTime, SetPlaying, StepTime,
                  SetPlaybackRange, UseCamera, OrbitCamera, PanCamera, ZoomCamera, FrameSelection, ResetCamera,
-                 SetShading, SetComplexity, ShowPurposes, SetLights, ShowBoundingBoxes, SetBackground>;
+                 SetShading, SetComplexity, ShowPurposes, SetLights, ShowBoundingBoxes, SetBackground, ShowHeadsUp>;
 
 std::string_view id(const Command&);
 Kind kind(const Command&);
@@ -315,6 +321,11 @@ public:
     // the settings say so. Measured again only after a change of the stage, the time, the selection or the purposes. Call
     // settle() first.
     std::vector<pxr::GfBBox3d> selection_boxes() const;
+    // What is in the selected prims and below them or, without a selection, in the whole stage, at the current time.
+    // Counted when first asked for, which visits all of it, and again only after a change of the stage, the selection
+    // or, if the counts depend on it, the time. While time passes, they stay those of an earlier time. Also needs a
+    // stage. Call settle() first.
+    std::shared_ptr<const SubtreeCounts> subtree_counts() const;
     double time() const { return session_.time; }
     bool playing() const { return session_.playing; }
     // What playback repeats: the stage's own range, unless a command set another. These also need a stage.
@@ -365,6 +376,7 @@ private:
     Result run(const SetLights&);
     Result run(const ShowBoundingBoxes&);
     Result run(const SetBackground&);
+    Result run(const ShowHeadsUp&);
     // Drops what was read from the stage and may differ after the changes.
     void drop_outdated(const usd::StageChanges&);
     // Forgets the prims that no longer exist.
@@ -414,6 +426,13 @@ private:
         std::vector<pxr::GfBBox3d> boxes;
     };
     mutable std::optional<SelectionBoxes> selection_boxes_;
+    // The last counts, and what they were counted for.
+    struct CountedSubtrees {
+        Revision revision;
+        pxr::SdfPathVector selection;
+        std::shared_ptr<const SubtreeCounts> counts;
+    };
+    mutable std::optional<CountedSubtrees> subtree_counts_;
     std::vector<usd::Diagnostic> diagnostics_;
 };
 

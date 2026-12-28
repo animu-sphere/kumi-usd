@@ -96,6 +96,7 @@ void declares_commands() {
     check(id(SetLights{}) == "view.lights" && kind(SetLights{}) == Kind::view_state);
     check(id(ShowBoundingBoxes{}) == "view.boxes" && kind(ShowBoundingBoxes{}) == Kind::view_state);
     check(id(SetBackground{}) == "view.background" && kind(SetBackground{}) == Kind::view_state);
+    check(id(ShowHeadsUp{}) == "view.hud" && kind(ShowHeadsUp{}) == Kind::view_state);
     check(id(OrbitCamera{}) == "camera.orbit" && kind(OrbitCamera{}) == Kind::view_state);
     check(id(PanCamera{}) == "camera.pan" && kind(PanCamera{}) == Kind::view_state);
     check(id(ZoomCamera{}) == "camera.zoom" && kind(ZoomCamera{}) == Kind::view_state);
@@ -2279,13 +2280,114 @@ def Scope "Nothing" { }
     check_succeeds(workbench, {ShowPurposes{all}});
     check_succeeds(workbench, {SetLights{{false, true, true, false}}});
     check_succeeds(workbench, {SetBackground{Background::white}});
-    const DisplaySettings expected{Shading::geometry_flat,     Complexity::high,          all,
-                                   {false, true, true, false}, {.during_playback = true}, Background::white};
+    check_succeeds(workbench, {ShowHeadsUp{{.gpu = true}}});
+    const DisplaySettings expected{
+        Shading::geometry_flat,    Complexity::high,  all,          {false, true, true, false},
+        {.during_playback = true}, Background::white, {.gpu = true}};
     check(workbench.display() == expected && workbench.revision() == revision + 1); // The edit above.
     check_succeeds(workbench, {OpenStage{layer->GetIdentifier()}});
     check(workbench.display() == expected);
     check(refinement(Complexity::low) == 1 && refinement(Complexity::very_high) > refinement(Complexity::high));
     check(TfErrorMark().IsClean());
+}
+
+void counts_subtrees() {
+    const auto layer = SdfLayer::CreateAnonymous("counts.usda");
+    check(layer->ImportFromString(R"(#usda 1.0
+(
+    startTimeCode = 0
+    endTimeCode = 10
+)
+def Xform "Group"
+{
+    def Mesh "Two"
+    {
+        int[] faceVertexCounts.timeSamples = { 0: [3, 3], 10: [3] }
+        int[] faceVertexIndices.timeSamples = { 0: [0, 1, 2, 2, 1, 3], 10: [0, 1, 2] }
+        point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0), (1, 1, 0), (9, 9, 9)]
+    }
+    def "Plain"
+    {
+        def BasisCurves "Hair"
+        {
+            int[] curveVertexCounts = [4, 7]
+        }
+    }
+    def Mesh "Off" (
+        active = false
+    )
+    {
+    }
+    over "Undefined"
+    {
+    }
+}
+class Mesh "Shared"
+{
+    int[] faceVertexCounts = [3]
+    int[] faceVertexIndices = [0, 1, 2]
+}
+def "First" (
+    instanceable = true
+    references = </Instanced>
+)
+{
+}
+def "Instanced"
+{
+    def Mesh "Inside" (
+        inherits = </Shared>
+    )
+    {
+    }
+}
+def Mesh "Broken"
+{
+    int[] faceVertexCounts = [3]
+    int[] faceVertexIndices = [-5, 2147483647, -5]
+}
+def Mesh "Incomplete"
+{
+    int[] faceVertexCounts = [3]
+}
+)"));
+    const SdfPath group("/Group"), two("/Group/Two");
+    Workbench workbench;
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier()}});
+
+    // Without a selection, the whole stage. An instance hides what it shares.
+    const auto all = workbench.subtree_counts();
+    const std::map<std::string, std::size_t> types{{"", 3}, {"BasisCurves", 1}, {"Mesh", 4}, {"Xform", 1}};
+    check(all->prims == 9 && all->types == types && all->curve_points == 11);
+    check(all->vertices == 4 + 3 + 2 && all->faces == 2 + 1 + 1 && all->animated);
+    check(workbench.subtree_counts() == all);
+    check_succeeds(workbench, {SelectPrims{{SdfPath::AbsoluteRootPath()}}});
+    check(*workbench.subtree_counts() == *all);
+
+    // Each prim once, also if one of its ancestors is selected too.
+    check_succeeds(workbench, {SelectPrims{{two, group, SdfPath("/First/Inside")}}});
+    auto counts = workbench.subtree_counts();
+    check(counts->prims == 5 && counts->vertices == 7 && counts->faces == 3 && counts->curve_points == 11);
+
+    // They follow the time only if they depend on it and it does not pass, and the stage.
+    check_succeeds(workbench, {SelectPrims{{two}}});
+    check(workbench.subtree_counts()->vertices == 4);
+    check_succeeds(workbench, {SetPlaying{true}});
+    check_succeeds(workbench, {SetTime{10}});
+    check(workbench.subtree_counts()->time == 0 && workbench.subtree_counts()->vertices == 4);
+    check_succeeds(workbench, {SetPlaying{false}});
+    check(workbench.subtree_counts()->time == 10 && workbench.subtree_counts()->vertices == 3);
+    check_succeeds(workbench, {SelectPrims{{SdfPath("/Broken")}}});
+    counts = workbench.subtree_counts();
+    check(!counts->animated && counts->vertices == 2);
+    check_succeeds(workbench, {SetTime{0}});
+    check(workbench.subtree_counts() == counts);
+    workbench.stage()->DefinePrim(SdfPath("/Broken/New"));
+    workbench.settle();
+    check(workbench.subtree_counts()->prims == 2);
+    workbench.stage()->GetPrimAtPath(SdfPath("/Broken")).SetActive(false);
+    workbench.settle();
+    check(workbench.subtree_counts()->prims == 0 && TfErrorMark().IsClean());
 }
 
 } // namespace
@@ -2324,6 +2426,7 @@ int main(int argc, char** argv) {
         looks_through_scene_cameras(argv[1]);
         chooses_cameras();
         shows_the_stage_as_asked();
+        counts_subtrees();
         std::cout << "Workbench test passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

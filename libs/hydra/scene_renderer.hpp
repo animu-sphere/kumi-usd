@@ -12,6 +12,7 @@
 #pragma warning(pop)
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -23,6 +24,9 @@ namespace kumiusd::hydra {
 
 // Storm's plugin ID, the default renderer.
 const pxr::TfToken& storm();
+
+// The name of a renderer plugin for people, or its ID if it has none.
+std::string display_name(const pxr::TfToken& renderer);
 
 // What to render a stage from.
 struct View {
