@@ -124,7 +124,8 @@ void offers_the_operations(const std::string& fixture) {
     check(failed(refused) && text(content(refused), "reason") == "not_permitted");
     refused =
         call(app, "command_run", {{"command", JsValue("time.set")}, {"arguments", JsObject{{"time", JsValue(5)}}}});
-    check(text(content(refused), "outcome") == "refused" && app.workbench.time() != 5);
+    check(failed(refused) && text(content(refused), "outcome") == "refused" && content(refused).contains("revision") &&
+          app.workbench.time() != 5);
 
     app.workbench.grant({.read = true, .view_state = Permission::allow, .edit = Permission::ask});
     std::set<std::string> names;
@@ -132,10 +133,6 @@ void offers_the_operations(const std::string& fixture) {
     for (const auto& each : listed.at("tools").GetJsArray()) {
         const auto& tool = each.GetJsObject();
         const auto name = text(tool, "name");
-        if (name.starts_with("ui_")) {
-            check(name != "ui_act" && name != "ui_capture");
-            continue;
-        }
         check(names.insert(name).second && !text(tool, "title").empty());
         check(member(tool, "annotations").at("readOnlyHint").GetBool() ==
               (name != "command_run" && name != "command_withdraw"));
@@ -164,12 +161,21 @@ void offers_the_operations(const std::string& fixture) {
     for (const double time : {5., 6.5}) {
         const auto ran = call(app, "command_run",
                               {{"command", JsValue("time.set")}, {"arguments", JsObject{{"time", JsValue(time)}}}});
-        check(text(content(ran), "outcome") == "succeeded" && app.workbench.time() == time);
+        check(!failed(ran) && text(content(ran), "outcome") == "succeeded" && app.workbench.time() == time);
     }
     const auto unknown = call(app, "observe_session", {{"all", JsValue(true)}});
     check(failed(unknown) && text(content(unknown), "reason") == "invalid");
     const auto waits = call(app, "command_run", {{"command", JsValue("variant.set")}});
     check(!failed(waits) && text(content(waits), "outcome") == "waiting" && app.agent.waiting().size() == 1);
+    // What a person refuses did not succeed, but a request that is withdrawn did what was asked.
+    const JsObject first{{"request", content(waits).at("request")}};
+    check(!failed(call(app, "command_result", first)));
+    app.agent.decide(app.agent.waiting().front().id, false);
+    const auto declined = call(app, "command_result", first);
+    check(failed(declined) && text(content(declined), "outcome") == "refused");
+    const auto again = call(app, "command_run", {{"command", JsValue("variant.set")}});
+    const auto withdrawn = call(app, "command_withdraw", {{"request", content(again).at("request")}});
+    check(!failed(withdrawn) && text(content(withdrawn), "outcome") == "refused" && app.agent.waiting().empty());
 }
 
 // An agent that could press Approve would need no person, and one that could read the UI no permission to read.
@@ -268,10 +274,12 @@ void serves_a_client(const std::string& fixture, const std::filesystem::path& pr
         return answers;
     };
     // Without the application, the program still answers.
-    const auto alone = run({message("server/discover"), tool_call("observe_stage")});
-    check(alone.size() == 2 &&
+    const auto alone = run({message("server/discover"), tool_call("observe_stage"), message("tools/list")});
+    check(alone.size() == 3 &&
           text(member(alone[0], "result"), "instructions").find("Let Agents Connect") != std::string::npos);
     check(text(content(member(alone[1], "result")), "reason") == "not_running");
+    // A client that began before the window needs a tool whose call reaches it.
+    check(write_line(alone[2]).find("\"ui_query\"") != std::string::npos);
 
     app.listen();
     const JsObject initialized{{"jsonrpc", JsValue("2.0")}, {"method", JsValue("notifications/initialized")}};
@@ -282,7 +290,8 @@ void serves_a_client(const std::string& fixture, const std::filesystem::path& pr
                        false),
              tool_call("observe_session", {}, false)});
     check(answers.size() == 5 && app.workbench.time() == 9);
-    check(write_line(answers[1]).find("\"observe_stage\"") != std::string::npos);
+    const auto listed = write_line(answers[1]);
+    check(listed.find("\"observe_stage\"") != std::string::npos && listed.find("\"ui_query\"") == std::string::npos);
     check(content(member(answers[4], "result")).at("time").GetInt64() == 9);
     std::filesystem::remove_all(directory);
 }

@@ -143,6 +143,8 @@ On 2026-12-28, a person's input and an agent also [did the same 17 steps](../arc
 | Claude Code 2.1.358 with the model Claude Sonnet 5.6, on the Open Chess Set with Merlin | Tried once by hand on 2026-12-28, [as told below](#a-language-model-as-the-agent) |
 | Other clients and models | Not exercised |
 
+With Kumihimo 0.11.7, a script that began with a handshake (version 2025-11-25) before a window was open was told to list the tools again when it called `ui_query`, and then had KumiUSD's 19 tools and no `ui_*`. This was tried once by hand on 2026-12-28. The clients in the table were tried with 0.11.6 and not again.
+
 Also not exercised: another user's or an elevated process, production stages, and the size and time of replies on them.
 
 ### A language model as the agent
