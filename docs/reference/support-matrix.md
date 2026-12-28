@@ -62,7 +62,7 @@ Opening a stage from the menu, searching, selecting, inspecting, framing and res
 
 ## Prim tree
 
-The [prim tree](../architecture/stage-session.md#implemented-prim-tree) is Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window, on 2026-12-28. Expanding, selecting one or several prims by pointer and keyboard, searching, scrolling, and showing or hiding each kind of prims were exercised. In the window, only undefined prims were shown and hidden. Changing visibility and guides by a press in the columns was exercised, in the window only the visibility of one prim and its removal from the session. Scrolling sideways by a wheel event and by dragging the scrollbar is tested without a window, and was tried once in the window, which no test covers. The largest stage in the tests had 20,000 prims below one parent, and in the [measurements](../performance/baselines.md#2026-12-27-prim-tree-and-properties) 100,000. All input was injected.
+The [prim tree](../architecture/stage-session.md#implemented-prim-tree) is Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window, on 2026-12-28. Expanding, selecting one or several prims by pointer and keyboard, searching, scrolling, and showing or hiding each kind of prims were exercised. In the window, only undefined prims were shown and hidden. Changing visibility and guides by a press in the columns was exercised, in the window only the visibility of one prim and its removal from the session. Scrolling sideways by a wheel event and by dragging the scrollbar is tested without a window, and was tried once in the window, which no test covers. The same holds for resizing columns with the pointer. The largest stage in the tests had 20,000 prims below one parent, and in the [measurements](../performance/baselines.md#2026-12-27-prim-tree-and-properties) 100,000. All input was injected.
 
 Not exercised: production stages, a real wheel or keyboard, an IME, and pasting into the search, which has no clipboard yet.
 
@@ -161,7 +161,7 @@ On 2026-12-28, a person's input and an agent also [did the same 17 steps](../arc
 | Claude Code 2.1.358 with the model Claude Sonnet 5.6, on the Open Chess Set with Merlin | Tried once by hand on 2026-12-28, [as told below](#a-language-model-as-the-agent) |
 | Other clients and models | Not exercised |
 
-With Kumihimo 0.11.8, the test `agent` starts `kumi-usd-mcp` before anything listens, begins with a handshake (version 2025-11-25) and gets an empty list. Once agents can connect, it is told to list the tools again without a call, and then has KumiUSD's 19 tools. The clients in the table were tried with 0.11.6 and not again.
+With Kumihimo 0.11.9, the test `agent` starts `kumi-usd-mcp` before anything listens, begins with a handshake (version 2025-11-25) and gets an empty list. Once agents can connect, it is told to list the tools again without a call, and then has KumiUSD's 19 tools. The clients in the table were tried with 0.11.6 and not again.
 
 Also not exercised: another user's or an elevated process, production stages, and the size and time of replies on them.
 

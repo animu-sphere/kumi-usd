@@ -46,8 +46,10 @@ private:
     kumihimo::Signal<kumihimo::authoring::SharedRows<kumihimo::authoring::TreeTableRow>> items_;
     kumihimo::Signal<std::vector<std::string>> selected_; // Only keys of `items_`.
     kumihimo::Signal<kumihimo::TextEditState> search_;
-    kumihimo::Signal<std::string> summary_; // Of a search; empty without one.
-    kumihimo::Signal<float> width_;         // What the table needs so that the names fit.
+    kumihimo::Signal<std::string> summary_;                      // Of a search; empty without one.
+    float names_;                                                // The width that the names need.
+    kumihimo::Signal<kumihimo::authoring::ColumnWidths> widths_; // Of the columns that a person resized.
+    kumihimo::Signal<float> width_;                              // What the table needs for all columns.
 };
 
 } // namespace kumiusd::ui

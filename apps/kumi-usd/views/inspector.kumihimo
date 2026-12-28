@@ -65,6 +65,11 @@ view Inspector {
     // What an opinion is, by the kind of the selected object.
     input opinion: string
     input composition: data
+    // Of the columns that were resized.
+    binding value_widths: column_widths
+    binding metadata_widths: column_widths
+    binding layers_widths: column_widths
+    binding composition_widths: column_widths
     command inspector.scroll
     command variants.choose(set: string)
     Column {
@@ -101,6 +106,7 @@ view Inspector {
                         rows: value
                         virtual_rows: true
                         striped: true
+                        widths: bind(value_widths)
                         width: 0
                         grow: 1
                         if value_index {
@@ -186,6 +192,7 @@ view Inspector {
                         rows: metadata
                         virtual_rows: true
                         striped: true
+                        widths: bind(metadata_widths)
                         width: 0
                         grow: 1
                         TableColumn { key: name  label: "Field Name"  width: 2fr }
@@ -213,6 +220,7 @@ view Inspector {
                         rows: layers
                         virtual_rows: true
                         striped: true
+                        widths: bind(layers_widths)
                         width: 0
                         grow: 1
                         TableColumn { key: layer  label: "Layer"  width: 3fr }
@@ -246,6 +254,7 @@ view Inspector {
                         rows: composition
                         virtual_rows: true
                         striped: true
+                        widths: bind(composition_widths)
                         width: 0
                         grow: 1
                         TableColumn { key: layer  label: "Layer"  width: 4fr }

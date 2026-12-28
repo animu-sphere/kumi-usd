@@ -105,6 +105,8 @@ ScenePanel::ScenePanel(authoring::Runtime& runtime, authoring::LoadedView view)
         .list("selected_source", authoring::Value<Selected>(selected_source_));
     view_.value("chosen", chosen_).value("summary", summary_).value("note", note_).value("tree_note", tree_note_);
     view_.bind("indexed", indexed_);
+    for (const std::string table : {"prims", "sources", "value"})
+        view_.bind(table + "_widths", runtime.state("scene_" + table + "_widths", authoring::ColumnWidths{}));
     view_.data("prims", authoring::Value<Tree>(prim_items_))
         .data("sources", authoring::Value<Tree>(source_items_))
         .data("value", authoring::Value<Items>(value_items_));

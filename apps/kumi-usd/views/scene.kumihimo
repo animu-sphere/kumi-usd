@@ -25,6 +25,10 @@ view Scene {
     input note: string
     input value: data
     input indexed: bool
+    // Of the columns that were resized.
+    binding prims_widths: column_widths
+    binding sources_widths: column_widths
+    binding value_widths: column_widths
     command scene.index
     command scene.prim
     command scene.expand_prim
@@ -77,6 +81,7 @@ view Scene {
                 on toggle: scene.expand_prim
                 virtual_rows: true
                 striped: true
+                widths: bind(prims_widths)
                 width: 0
                 grow: 1
                 TableColumn { key: name  label: "Name"  width: 3fr }
@@ -93,6 +98,7 @@ view Scene {
                 on toggle: scene.expand_source
                 virtual_rows: true
                 striped: true
+                widths: bind(sources_widths)
                 width: 0
                 grow: 1
                 TableColumn { key: name  label: "Data Source"  width: 3fr }
@@ -119,6 +125,7 @@ view Scene {
                         rows: value
                         virtual_rows: true
                         striped: true
+                        widths: bind(value_widths)
                         width: 0
                         grow: 1
                         if indexed {

@@ -71,4 +71,10 @@ std::optional<kumihimo::Rect> content_box(const kumihimo::authoring::Runtime& ru
     return content;
 }
 
+bool resizes_column(const kumihimo::authoring::Runtime& runtime, kumihimo::Point pointer) {
+    auto control = runtime.captured();
+    if (!control) control = runtime.press_target(pointer);
+    return control && control->find("-resize-") != std::string::npos; // As Kumihimo names the borders of headers.
+}
+
 } // namespace kumiusd::ui

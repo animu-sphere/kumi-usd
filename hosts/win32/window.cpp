@@ -128,6 +128,11 @@ void Window::poll(bool wait) {
     if (failure_) std::rethrow_exception(std::exchange(failure_, nullptr));
 }
 
+void Window::show_resizing(bool resizing) {
+    if (resizing == std::exchange(resizing_, resizing)) return;
+    SetCursor(LoadCursorW(nullptr, resizing ? IDC_SIZEWE : IDC_ARROW));
+}
+
 float Window::scale() const { return float(GetDpiForWindow(handle_)) / USER_DEFAULT_SCREEN_DPI; }
 
 kumihimo::Point Window::logical(LPARAM position) const {
@@ -190,6 +195,10 @@ LRESULT Window::handle_message(UINT type, WPARAM w, LPARAM l) {
             }
             push(PointerMove{mouse, logical(l), mouse_modifiers(w)});
             return 0;
+        case WM_SETCURSOR:
+            if (LOWORD(l) != HTCLIENT) break;
+            SetCursor(LoadCursorW(nullptr, resizing_ ? IDC_SIZEWE : IDC_ARROW));
+            return TRUE;
         case WM_MOUSELEAVE:
             leaving_ = false;
             // While a button is down, the window still gets the pointer.
