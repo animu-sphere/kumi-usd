@@ -1,0 +1,7 @@
+[project]
+name = "kumi-usd"
+version = "0.0.0"
+
+[requires]
+platform = "cy2026"
+profile = "lookdev"

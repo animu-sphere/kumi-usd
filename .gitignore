@@ -5,7 +5,7 @@
 /dist/
 
 # Local CMake settings and exported compile commands.
-/CMakeUserPresets.json
+CMakeUserPresets.json
 /compile_commands.json
 
 # OpenStrata: the isolated SDK store and generated state. They record this workstation, not the project.

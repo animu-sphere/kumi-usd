@@ -8,8 +8,7 @@ M3, inspection and agents, is finished. Its exit criteria were checked on 2026-1
 
 ## Order of work
 
-1. **Role of OpenStrata.** Make the [open decision](backlog.md#open-decisions), before a package depends on it.
-2. **Package.** Build one that runs on a computer without the development tools, by steps that can be repeated, and check the [licenses](../reference/dependencies.md#licensing) of all that it contains.
+1. **Package.** Build one, [not as a Formation](../architecture/overview.md#decision-the-role-of-openstrata), that runs on a computer without the development tools, by steps that can be repeated, and check the [licenses](../reference/dependencies.md#licensing) of all that it contains.
 
 Beside these, workflows of usdview that are still missing are added one at a time. The [parity](../requirements/usdview-parity.md) page lists them.
 

@@ -239,7 +239,7 @@ Reconsider this only when both hold: a baseline shows that a real workload is li
 ### Costs found so far
 
 - It depends on installed `hgiVulkan` headers: the command queue, its `Flush`, and the texture's image and tracked layout.
-- `HGI_ENABLE_VULKAN=1` must be in the environment before the process starts. OpenUSD 26.08 [ignores the host's Hgi](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hd/rendererPlugin.cpp) when it checks whether a renderer is supported, and tests the platform's default instead, which on Windows is OpenGL. KumiUSD refuses to start without it.
+- `HGI_ENABLE_VULKAN=1` must be in the environment before the process starts. OpenUSD 26.08 [ignores the host's Hgi](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hd/rendererPlugin.cpp) when it checks whether a renderer is supported, and tests the platform's default instead, which on Windows is OpenGL. If the variable is not set, KumiUSD sets it and starts itself again, so there are two processes. It refuses to start if the variable turns Vulkan off.
 - HgiVulkan 26.08 [targets SPIR-V 1.6](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hgiVulkan/shaderCompiler.cpp) but does not enable `maintenance4`, so Storm's compute shaders raise the validation error `VUID-RuntimeSpirv-LocalSizeId-06434`. The test ignores exactly this one.
 
 ## Transfer paths
