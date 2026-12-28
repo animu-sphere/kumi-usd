@@ -104,23 +104,23 @@ MCP client ── standard streams ── kumi-usd-mcp ── named pipe ── 
 | Part | Code |
 | --- | --- |
 | Offers the operations, with their schemas, for as long as agents can connect | [`Connection`](../../adapters/agent/connection.hpp) |
-| The protocol, the named pipe and the queue between threads | Kumihimo's [`agent_rpc`](https://github.com/animu-sphere/kumihimo/blob/a823a80c4cc3028fe8329dc04befe78e3a82eeeb/docs/reference/agent-mcp.md) |
+| The protocol, the named pipe and the queue between threads | Kumihimo's [`agent_rpc`](https://github.com/animu-sphere/kumihimo/blob/b940d200911c6eddf2a4a5984f699857987f05f3/docs/reference/agent-mcp.md) |
 | The program that a client starts, which is Kumihimo's relay with instructions for this application | [`kumi-usd-mcp`](../../adapters/agent/main.cpp) |
 | What agents may do, and the request that waits | [`AgentPanel`](../../libs/ui/agent_panel.hpp) |
 
 - **Nobody can connect until a person allows it,** by Agent > Let Agents Connect or the option `--agent <name>`. The window then shows what agents may do, at first nothing, and a person changes that there.
 - **A person approves in the window.** The oldest request that waits is shown with its command, what kind it is, and all of its arguments. Characters that would hide or reorder others are spelled out, and arguments of more than 1,000 bytes are refused. An approval in the first half second after a request appears is ignored, so that a click for one request does not approve the next. The rest of the window works meanwhile.
 - **Each operation is one tool,** such as `observe_prims` for `observe.prims`. They are listed whatever agents may do, and a call that is not permitted says so. An error is marked with `isError`, and so is the result of a command that failed or was refused, which says so in its `outcome`. A request that was withdrawn is not, because that was asked for.
-- **The user interface is hidden from agents.** Kumihimo's own `ui_*` tools are not listed once the window is reached. Called all the same, they find nothing and operate nothing. An agent that could operate the UI would approve its own requests, and one that could read it would need no permission to read.
+- **The user interface is hidden from agents.** Kumihimo's own `ui_*` tools are never listed. Called all the same, they find nothing and operate nothing. An agent that could operate the UI would approve its own requests, and one that could read it would need no permission to read.
 - **The application does not know MCP.** It takes the operations of [`Agent::call`](#implemented-an-agent-in-process), one at a time and between frames, on the thread of the workbench. A waiting request wakes an idle window.
-- **The window can come and go.** `kumi-usd-mcp` connects when it is called, and leaves after a second without a call. Without a window a call gives `not_running`, and the instructions say what a person has to do. The tools of KumiUSD are listed only once it has reached the window, and until then Kumihimo's `ui_*` tools are. A client that began with a handshake is told to list them again when a call reaches the window. `kumi-usd-mcp` therefore keeps the `ui_*` tools, which [it could leave out](https://github.com/animu-sphere/kumihimo/issues/706): the list would be empty, and nothing could be called. They can go when a client is told [without a call](https://github.com/animu-sphere/kumihimo/issues/712).
+- **The window can come and go.** `kumi-usd-mcp` connects when it is called, and leaves after a second without a call. Without a window a call gives `not_running`, and the instructions say what a person has to do. The tools of KumiUSD are listed only while it reaches the window, and otherwise the list is empty. After an empty list it looks for the window each second. A client that began with a handshake is then told to list them again, [without a call](https://github.com/animu-sphere/kumihimo/issues/712).
 - **One client is served at a time.** Another one waits for up to 5 seconds, and is then told that the window is busy.
 - **What still waits when a person ends the connection does not run,** and neither does a call that the window did not take within 10 seconds.
 - **Only the same user can connect,** by the pipe's access list, and not from another computer. The program also refuses a pipe that somebody else made. Every program of the user can connect, so permissions are for all of them together, and they share the requests that wait.
 
 The protocol versions are 2026-07-28, and 2025-11-25 and 2025-06-18 for clients that begin with a handshake. There are no resources, prompts, progress, images or announced changes of the scene, and a client has to ask for the result of a request that waited. While a dialog of the system is open in the window, calls wait, and give up after 10 seconds.
 
-The test [`agent`](../../tests/agent/agent_test.cpp) covers the operations, the hidden UI, the connection and the program without a window. Kumihimo tests the protocol and the pipe. `ui` operates the panel, and the native tests connect to the window, grant and approve with the mouse.
+The test [`agent`](../../tests/agent/agent_test.cpp) covers the operations, the hidden UI, the connection, the program without a window, and a client that began before the window. Kumihimo tests the protocol and the pipe. `ui` operates the panel, and the native tests connect to the window, grant and approve with the mouse.
 
 ### A person and an agent on the same scene
 
@@ -137,7 +137,7 @@ No control offers a missing variant, so the person's request for it goes in behi
 
 - **MCP, because AI clients speak it.** A protocol of our own would need an adapter for each.
 - **A program between them, because clients start their servers.** They cannot connect to a window that is already open. If the client started KumiUSD itself, an agent could not work with what a person has open.
-- **Kumihimo's server, not our own.** It can offer an application's operations [since 0.11.6](https://github.com/animu-sphere/kumihimo/issues/696), and replaced a protocol and a pipe written here. This leaves the security of the connection and new versions of MCP to one place, and uses that part of Kumihimo in a real application. It costs a list of tools that is complete before a window is open. Since 0.11.7 an operation can [say that it failed](https://github.com/animu-sphere/kumihimo/issues/705), and a hidden UI [has no tools](https://github.com/animu-sphere/kumihimo/issues/706).
+- **Kumihimo's server, not our own.** It can offer an application's operations [since 0.11.6](https://github.com/animu-sphere/kumihimo/issues/696), and replaced a protocol and a pipe written here. This leaves the security of the connection and new versions of MCP to one place, and uses that part of Kumihimo in a real application. It costs a list of tools before a window is open. Since 0.11.7 an operation can [say that it failed](https://github.com/animu-sphere/kumihimo/issues/705), and a hidden UI [has no tools](https://github.com/animu-sphere/kumihimo/issues/706).
 - **A program of our own around its relay,** not `kumihimo_mcp`, because only the program can give a model instructions.
 - **A pipe, not a network port,** because Windows then checks the user.
 

@@ -18,7 +18,7 @@ An AI client that speaks the [Model Context Protocol](https://modelcontextprotoc
 
 With Claude Code, save this as a file and pass it with `--mcp-config <file>`. This client [was tried](../reference/support-matrix.md#a-language-model-as-the-agent).
 
-The client need not be started after the window, but KumiUSD's tools, `observe_*` and `command_*`, are listed only once it has reached one. Until then it lists tools that begin with `ui_`, which find nothing, because the user interface is hidden from agents. If KumiUSD's tools are missing, allow agents in the window as below, and let the agent call `ui_query` once, or restart the client.
+The client need not be started after the window, but KumiUSD's tools, `observe_*` and `command_*`, are listed only once a window allows agents, as below. Until then the list is empty. Within seconds of that, the client is told to list the tools again. If they are still missing, the client may not follow this: have it list them again, or restart it.
 
 ## Allow it in the window
 
