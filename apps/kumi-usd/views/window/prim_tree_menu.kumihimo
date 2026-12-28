@@ -1,0 +1,17 @@
+// The menu over the prim tree, which says what kinds of prims it shows. The names are those of the view.
+component PrimTreeMenu {
+    MenuBar {
+        id: "prim-menus"
+        label: "Prim tree menu"
+        open: open_prim_menu
+        MenuBarMenu {
+            key: show
+            label: "Show"
+            on activate: menu.show
+            MenuItem { key: inactive  label: "Inactive Prims"  checked: inactive_shown  on activate: prims.show_inactive }
+            MenuItem { key: prototypes  label: "Prototype Prims"  checked: prototypes_shown  on activate: prims.show_prototypes }
+            MenuItem { key: undefined  label: "Undefined Prims (Overs)"  checked: undefined_shown  on activate: prims.show_undefined }
+            MenuItem { key: abstract  label: "Abstract Prims (Classes)"  checked: abstract_shown  on activate: prims.show_abstract }
+        }
+    }
+}

@@ -1,7 +1,4 @@
-// Keeps the headers in view.
-style Tree {
-    part header_row { position: sticky  top: 0  z_index: 1  background: #1F1F1F }
-}
+import "components/table.kumihimo"
 
 // The prim tree with the columns of usdview, and its search box below. libs/ui supplies the names.
 view Prims {
@@ -35,7 +32,7 @@ view Prims {
                 TreeTable {
                     id: prims
                     label: "Prims"
-                    style: Tree
+                    style: StickyHeader
                     rows: tree
                     selection: selected
                     on select: prims.select

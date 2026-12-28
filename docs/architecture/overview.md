@@ -65,8 +65,8 @@ UI (Kumihimo panels, view models) → Workbench → USD / viewport
 
 - `usd` and `workbench` build and run without Kumihimo, a window or a GPU, so most behavior can be tested headlessly.
 - Backend-specific presentation code (Vulkan handles, barriers, renderer bridges) stays in `hosts/` and `adapters/`.
-- The window and its panels are written as [`.kumihimo` views](../../apps/kumi-usd/views/), which the build checks. C++ supplies their data and commands.
-- `apps/kumi-usd` is the composition root. CMake selects the implementations it links.
+- The window and its panels are written as [`.kumihimo` views](../../apps/kumi-usd/views/), which the build checks. C++ supplies their data and commands. The parts of a large view are components in files of their own, which use the names that the view declares.
+- `apps/kumi-usd` is the composition root. CMake selects the implementations it links. The [native tests](../../tests/native/) and [benchmarks](../../benchmarks/native/) that operate the window are compiled into it, and its command line starts them, so that they run the same application as a person.
 - Ordinary OpenUSD plugins are discovered at run time and do not get their own build options.
 
 ## Frame sequence
@@ -103,7 +103,7 @@ kumi-usd/
 │   └── agent/          # operations offered through Kumihimo's MCP server
 ├── resources/          # icons, themes, localization
 ├── tests/              # unit, integration, compatibility, scenarios, native, replay, fixtures
-├── benchmarks/         # presentation, rendering, stage_loading, interaction, bounds, usdview_comparison
+├── benchmarks/         # native, presentation, rendering, stage_loading, interaction, bounds, usdview_comparison
 ├── tools/  cmake/  packaging/  docs/
 └── .github/workflows/
 ```

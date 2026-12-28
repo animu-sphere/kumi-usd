@@ -1,0 +1,49 @@
+// A box to choose from for each variant set of the prim. The names are those of the view.
+component VariantBoxes {
+    Row {
+        id: "variants-area"
+        // The columns are those of the table below. More than two sets scroll, so that they leave room
+        // for it.
+        ScrollView {
+            id: variants
+            width: 0
+            grow: 1
+            gap: 4
+            max_height: 68
+            for set in variant_sets {
+                Row {
+                    key: set.name
+                    align: center
+                    min_height: 32
+                    Text { text: set.label  width: 0  grow: 2 }
+                    if set.note != "" {
+                        Text { id: set.id  text: set.note  width: 0  grow: 3 }
+                    } else {
+                        ComboBox {
+                            id: set.id
+                            label: set.label
+                            selection: set.choice
+                            on select: variants.choose(set: set.name)
+                            disabled: variants_locked
+                            width: 0
+                            grow: 3
+                            for variant in variants {
+                                if variant.set == set.name {
+                                    Option { key: variant.key  label: variant.label  disabled: variant.disabled }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if variants_scroll {
+            VerticalScrollbar {
+                id: "variants-scrollbar"
+                label: "Scroll variants"
+                target: variants
+                on activate: inspector.scroll
+            }
+        }
+    }
+}

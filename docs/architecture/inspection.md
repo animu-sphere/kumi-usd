@@ -35,7 +35,7 @@ Lists and trees are paged, and expensive values such as large arrays are summari
 | Part | Code |
 | --- | --- |
 | Reads the session, the stage and what is in it, the presentation and the diagnostics | [`Observer`](../../libs/inspection/observer.hpp) |
-| Says what a window can tell about its frames | [`Host`](../../libs/inspection/host.hpp), which the [application](../../apps/kumi-usd/main.cpp) implements |
+| Says what a window can tell about its frames | [`Host`](../../libs/inspection/host.hpp), which the [application](../../apps/kumi-usd/application.hpp) implements |
 | Keeps the last 1,000 messages that people were told | [`DiagnosticLog`](../../libs/inspection/diagnostic_log.hpp) |
 
 | Observation | Contents |
@@ -76,7 +76,7 @@ The window shows two things that are made separately: the UI, and the image of t
 | Check | Shows | Done by |
 | --- | --- | --- |
 | The UI without the image | Layout, semantics, input, and the commands that the UI requests | The test [`ui`](../../tests/ui/ui_test.cpp), without a window or GPU. Kumihimo's replay could be used here; no test does yet |
-| The image without the UI | That the renderer shows what the session says | The [native tests](../../apps/kumi-usd/main.cpp), which read the [image that a person would save](gpu-presentation.md#implemented-a-usd-scene-in-a-window), or sample the view in a captured window where no control covers it |
+| The image without the UI | That the renderer shows what the session says | The [native tests](../../tests/native/), which read the [image that a person would save](gpu-presentation.md#implemented-a-usd-scene-in-a-window), or sample the view in a captured window where no control covers it |
 | The join | That the window shows this image, in its place and unstretched | The native tests, which compare each pixel of the view in a captured window with its own in the image. The heads-up display is hidden for this |
 
 **A check of the scene** follows these rules:

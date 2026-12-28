@@ -1,0 +1,16 @@
+// What went wrong last, and how the frames reach the screen. The names are those of the view.
+component StatusBar {
+    Column {
+        id: status
+        padding: 8
+        gap: 4
+        if message != "" {
+            Text { id: "status-message"  text: message  color: #FFB4A8 }
+        }
+        if !viewer_only {
+            Text { id: "status-path"  text: path }
+            Text { id: "status-cpu"  text: cpu }
+            Text { id: "status-gpu"  text: gpu }
+        }
+    }
+}

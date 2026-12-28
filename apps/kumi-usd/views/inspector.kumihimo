@@ -1,7 +1,8 @@
-// Keeps the headers in view.
-style Rows {
-    part header_row { position: sticky  top: 0  z_index: 1  background: #1F1F1F }
-}
+import "inspector/composition_table.kumihimo"
+import "inspector/layer_table.kumihimo"
+import "inspector/metadata_table.kumihimo"
+import "inspector/value_table.kumihimo"
+import "inspector/variant_boxes.kumihimo"
 
 // The tables scroll by themselves, in the room that the tabs leave.
 style Sections {
@@ -95,180 +96,25 @@ view Inspector {
                 if has_curve {
                     HostElement { element: curve }
                 }
-                Row {
-                    id: "value-area"
-                    height: 0
-                    grow: 1
-                    Table {
-                        id: value
-                        label: "Value"
-                        style: Rows
-                        rows: value
-                        virtual_rows: true
-                        striped: true
-                        widths: bind(value_widths)
-                        width: 0
-                        grow: 1
-                        if value_index {
-                            TableColumn { key: index  label: "Index"  width: 1fr }
-                        }
-                        if value_knots {
-                            TableColumn { key: time  label: "Time"  width: 2fr }
-                        }
-                        TableColumn { key: value  label: value_label  width: 4fr }
-                        if value_knots {
-                            TableColumn { key: interpolation  label: "Interpolation"  width: 3fr }
-                            TableColumn { key: before  label: "Tangent Before"  width: 4fr }
-                            TableColumn { key: after  label: "Tangent After"  width: 4fr }
-                        }
-                    }
-                    VerticalScrollbar {
-                        id: "value-scrollbar"
-                        label: "Scroll value"
-                        target: value
-                        on activate: inspector.scroll
-                    }
-                }
+                ValueTable { }
             }
             Tab {
                 key: metadata
                 label: "Meta Data"
                 if has_variants {
-                    Row {
-                        id: "variants-area"
-                        // The columns are those of the table below. More than two sets scroll, so that they leave room
-                        // for it.
-                        ScrollView {
-                            id: variants
-                            width: 0
-                            grow: 1
-                            gap: 4
-                            max_height: 68
-                            for set in variant_sets {
-                                Row {
-                                    key: set.name
-                                    align: center
-                                    min_height: 32
-                                    Text { text: set.label  width: 0  grow: 2 }
-                                    if set.note != "" {
-                                        Text { id: set.id  text: set.note  width: 0  grow: 3 }
-                                    } else {
-                                        ComboBox {
-                                            id: set.id
-                                            label: set.label
-                                            selection: set.choice
-                                            on select: variants.choose(set: set.name)
-                                            disabled: variants_locked
-                                            width: 0
-                                            grow: 3
-                                            for variant in variants {
-                                                if variant.set == set.name {
-                                                    Option { key: variant.key  label: variant.label  disabled: variant.disabled }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        if variants_scroll {
-                            VerticalScrollbar {
-                                id: "variants-scrollbar"
-                                label: "Scroll variants"
-                                target: variants
-                                on activate: inspector.scroll
-                            }
-                        }
-                    }
+                    VariantBoxes { }
                 }
-                Row {
-                    id: "metadata-area"
-                    height: 0
-                    grow: 1
-                    Table {
-                        id: metadata
-                        label: "Meta Data"
-                        style: Rows
-                        rows: metadata
-                        virtual_rows: true
-                        striped: true
-                        widths: bind(metadata_widths)
-                        width: 0
-                        grow: 1
-                        TableColumn { key: name  label: "Field Name"  width: 2fr }
-                        TableColumn { key: value  label: "Field Value"  width: 3fr }
-                    }
-                    VerticalScrollbar {
-                        id: "metadata-scrollbar"
-                        label: "Scroll metadata"
-                        target: metadata
-                        on activate: inspector.scroll
-                    }
-                }
+                MetadataTable { }
             }
             Tab {
                 key: layers
                 label: "Layer Stack"
-                Row {
-                    id: "layers-area"
-                    height: 0
-                    grow: 1
-                    Table {
-                        id: layers
-                        label: "Layer Stack"
-                        style: Rows
-                        rows: layers
-                        virtual_rows: true
-                        striped: true
-                        widths: bind(layers_widths)
-                        width: 0
-                        grow: 1
-                        TableColumn { key: layer  label: "Layer"  width: 3fr }
-                        if layers_offset {
-                            TableColumn { key: offset  label: "Layer Offset"  width: 2fr }
-                        }
-                        if layers_opinion {
-                            TableColumn { key: path  label: "Path"  width: 3fr }
-                            TableColumn { key: value  label: opinion  width: 4fr }
-                        }
-                    }
-                    VerticalScrollbar {
-                        id: "layers-scrollbar"
-                        label: "Scroll layers"
-                        target: layers
-                        on activate: inspector.scroll
-                    }
-                }
+                LayerTable { }
             }
             Tab {
                 key: composition
                 label: "Composition"
-                Row {
-                    id: "composition-area"
-                    height: 0
-                    grow: 1
-                    Table {
-                        id: composition
-                        label: "Composition"
-                        style: Rows
-                        rows: composition
-                        virtual_rows: true
-                        striped: true
-                        widths: bind(composition_widths)
-                        width: 0
-                        grow: 1
-                        TableColumn { key: layer  label: "Layer"  width: 4fr }
-                        TableColumn { key: arc  label: "Arc Type"  width: 2fr }
-                        TableColumn { key: path  label: "Arc Path"  width: 3fr }
-                        TableColumn { key: opinion  label: "Has Spec"  width: 2fr }
-                    }
-                    VerticalScrollbar {
-                        id: "composition-scrollbar"
-                        label: "Scroll composition"
-                        target: composition
-                        on activate: inspector.scroll
-                    }
-                }
+                CompositionTable { }
             }
         }
     }

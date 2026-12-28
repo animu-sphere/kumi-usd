@@ -1,4 +1,4 @@
-# The program's own checks, which operate its window. These need a desktop session, a Vulkan 1.3 device and the Khronos
+# The program's own checks, which operate its window. Their code is here, and compiled into the program. These need a desktop session, a Vulkan 1.3 device and the Khronos
 # validation layer.
 set(fixtures "${PROJECT_SOURCE_DIR}/tests/fixtures")
 set(directory WORKING_DIRECTORY "$<TARGET_FILE_DIR:kumi-usd>")

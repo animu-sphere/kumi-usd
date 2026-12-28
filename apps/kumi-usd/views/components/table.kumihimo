@@ -1,0 +1,4 @@
+// Keeps the headers of a table in view while its rows scroll.
+export style StickyHeader {
+    part header_row { position: sticky  top: 0  z_index: 1  background: #1F1F1F }
+}

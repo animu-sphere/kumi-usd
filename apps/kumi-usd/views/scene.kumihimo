@@ -1,7 +1,4 @@
-// Keeps the headers in view.
-style Rows {
-    part header_row { position: sticky  top: 0  z_index: 1  background: #1F1F1F }
-}
+import "components/table.kumihimo"
 
 // A scene index, indented below the one that it feeds.
 record SceneIndex {
@@ -74,7 +71,7 @@ view Scene {
             TreeTable {
                 id: "scene-prims"
                 label: "Hydra prims"
-                style: Rows
+                style: StickyHeader
                 rows: prims
                 selection: selected_prim
                 on select: scene.prim
@@ -91,7 +88,7 @@ view Scene {
             TreeTable {
                 id: "scene-sources"
                 label: "Data sources"
-                style: Rows
+                style: StickyHeader
                 rows: sources
                 selection: selected_source
                 on select: scene.source
@@ -121,7 +118,7 @@ view Scene {
                     Table {
                         id: "scene-value"
                         label: "Data source value"
-                        style: Rows
+                        style: StickyHeader
                         rows: value
                         virtual_rows: true
                         striped: true

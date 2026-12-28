@@ -1,0 +1,41 @@
+// The menus File, Edit, Window and Agent, laid out and named as in usdview. The names are those of the view.
+component ApplicationMenu {
+    MenuBar {
+        id: menus
+        label: "Application menu"
+        open: open_menu
+        MenuBarMenu {
+            key: file
+            label: "File"
+            on activate: menu.file
+            MenuItem { key: open  label: "Open"  shortcut: "Ctrl+O"  on activate: stage.open }
+            MenuItem { key: reopen  label: "Reopen Stage"  shortcut: "Ctrl+Shift+R"  on activate: stage.reopen }
+            MenuItem { key: reload  label: "Reload All Layers"  shortcut: "Ctrl+R"  on activate: stage.reload }
+            MenuSeparator { }
+            MenuItem { key: quit  label: "Quit"  shortcut: "Ctrl+Q"  on activate: app.quit }
+        }
+        MenuBarMenu {
+            key: edit
+            label: "Edit"
+            on activate: menu.edit
+            MenuItem { key: remove_visibility  label: "Remove Session Visibility"  on activate: prims.remove_visibility }
+            MenuItem { key: load  label: "Load"  on activate: prims.load }
+            MenuItem { key: unload  label: "Unload"  on activate: prims.unload }
+        }
+        MenuBarMenu {
+            key: window
+            label: "Window"
+            on activate: menu.window
+            MenuItem { key: viewer  label: "Toggle Viewer-Only Mode"  shortcut: "F11"  checked: viewer_only  on activate: window.viewer }
+            MenuSeparator { }
+            MenuItem { key: flags  label: "Debug Flags"  on activate: window.debug_flags }
+            MenuItem { key: scene  label: "Hydra Scene Debugger"  checked: scene_open  on activate: window.scene }
+        }
+        MenuBarMenu {
+            key: agent
+            label: "Agent"
+            on activate: menu.agent
+            MenuItem { key: listen  label: "Let Agents Connect"  checked: listening  on activate: agent.listen }
+        }
+    }
+}

@@ -1,7 +1,4 @@
-// Keeps the headers in view.
-style Properties {
-    part header_row { position: sticky  top: 0  z_index: 1  background: #1F1F1F }
-}
+import "components/table.kumihimo"
 
 // The properties of the selected prim, one of which can be selected to inspect it. libs/ui supplies the names.
 view Properties {
@@ -26,7 +23,7 @@ view Properties {
             Table {
                 id: properties
                 label: "Properties"
-                style: Properties
+                style: StickyHeader
                 rows: rows
                 selected: bind(selected)
                 virtual_rows: true

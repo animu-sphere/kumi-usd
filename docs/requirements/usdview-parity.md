@@ -10,46 +10,46 @@ The tests `workbench` and `ui` need no window or GPU. The native tests operate t
 
 | Area | usdview workflow | Milestone | Status |
 | --- | --- | --- | --- |
-| Stage | Open from the command line or a file dialog; reopen | M1 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
-| Stage | Reload all layers | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
-| Stage | Load and unload payloads; open with payloads unloaded; population mask | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
+| Stage | Open from the command line or a file dialog; reopen | M1 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [native](../../tests/native/stage.cpp) |
+| Stage | Reload all layers | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [native](../../tests/native/stage.cpp) |
+| Stage | Load and unload payloads; open with payloads unloaded; population mask | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [native](../../tests/native/stage.cpp) |
 | Stage | Save overrides; save flattened | Unscheduled | |
-| Prim tree | Browse, expand and collapse, select, search | M1 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
-| Prim tree | Show or hide inactive, prototype, undefined and abstract prims | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
-| Prim tree | See visibility, guides and draw mode in columns; change visibility and guides there; remove session visibility | M4 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
+| Prim tree | Browse, expand and collapse, select, search | M1 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/panels.cpp) |
+| Prim tree | Show or hide inactive, prototype, undefined and abstract prims | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/window.cpp) |
+| Prim tree | See visibility, guides and draw mode in columns; change visibility and guides there; remove session visibility | M4 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/stage.cpp) |
 | Prim tree | Scroll sideways when the names need more room than the pane has | M4 | Works: [`ui`](../../tests/ui/ui_test.cpp) |
 | Prim tree | Resize the columns | M4 | Works: [`ui`](../../tests/ui/ui_test.cpp) |
 | Prim tree | Activate and deactivate; Make Visible, Make Invisible and Vis Only; change the draw mode | Unscheduled | |
 | Prim tree | Expand to a level, expand or collapse all; show display names | Unscheduled | |
 | Prim tree | Select the stage root, the enclosing model, or a bound material or its binding | Unscheduled | |
 | Prim tree | Reset all session visibility | Unscheduled | |
-| Properties | List attributes and relationships with values at the current time | M1 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
-| Properties | Metadata, layer stack and composition of the selection | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
+| Properties | List attributes and relationships with values at the current time | M1 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/panels.cpp) |
+| Properties | Metadata, layer stack and composition of the selection | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/panels.cpp) |
 | Properties | Large array and spline values | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp) |
-| Variants | See and switch variant selections | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
-| Viewport | Free camera; frame the selection; reset view | M1 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
-| Viewport | View through a scene camera | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
-| Viewport | Adjust the free camera: field of view, near and far clipping planes; compute the planes or not | M4 | Works, with [other planes at first](../architecture/stage-session.md#implemented-camera): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
-| Viewport | Lock the free camera's aspect ratio; camera masks, outline and reticles | M4 | Works, but [not in saved images](../architecture/stage-session.md#implemented-camera): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
+| Variants | See and switch variant selections | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/stage.cpp) |
+| Viewport | Free camera; frame the selection; reset view | M1 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/camera.cpp) |
+| Viewport | View through a scene camera | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/display.cpp) |
+| Viewport | Adjust the free camera: field of view, near and far clipping planes; compute the planes or not | M4 | Works, with [other planes at first](../architecture/stage-session.md#implemented-camera): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/camera.cpp) |
+| Viewport | Lock the free camera's aspect ratio; camera masks, outline and reticles | M4 | Works, but [not in saved images](../architecture/stage-session.md#implemented-camera): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/camera.cpp) |
 | Viewport | Colors of the camera mask and the reticles; saved images with these | Unscheduled | |
-| Viewport | Return to the view before framing (Toggle Framed View) | M4 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
+| Viewport | Return to the view before framing (Toggle Framed View) | M4 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/window.cpp) |
 | Viewport | Show camera guides (oracles) | Unscheduled | |
-| Viewport | Picking by prim, model, instance and prototype; selection highlight; rollover info | M2 | Works, except that [all instances of a point instancer are highlighted](../architecture/gpu-presentation.md#decision-picking-reads-the-gpu-on-demand), as in usdview: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
-| Viewport | Shading modes, complexity, purposes, lights, bounding boxes, background | M2 | Works, except for the mode Hidden Surface Wireframe, and with bounding boxes [only in Storm](../architecture/stage-session.md#implemented-display): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
+| Viewport | Picking by prim, model, instance and prototype; selection highlight; rollover info | M2 | Works, except that [all instances of a point instancer are highlighted](../architecture/gpu-presentation.md#decision-picking-reads-the-gpu-on-demand), as in usdview: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/picking.cpp) |
+| Viewport | Shading modes, complexity, purposes, lights, bounding boxes, background | M2 | Works, except for the mode Hidden Surface Wireframe, and with bounding boxes [only in Storm](../architecture/stage-session.md#implemented-display): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/display.cpp) |
 | Viewport | Hidden Surface Wireframe; scene materials on and off; backface culling; colors of the highlight and the default material | Unscheduled | |
 | Viewport | Color correction, including OpenColorIO | Unscheduled | |
-| Viewport | Save or copy the viewer image | M2 | Works: [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
+| Viewport | Save or copy the viewer image | M2 | Works: [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/display.cpp) |
 | Timeline | Change the step size; held or linear interpolation of the stage | Unscheduled | |
-| Timeline | Step, play and scrub; frame range | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
-| Rendering | Render through a standard renderer | M1 | Works: [native](../../apps/kumi-usd/main.cpp) |
-| Rendering | View AOVs; edit renderer settings; pause and stop | M3 | Works, with [limits of the renderers](../architecture/stage-session.md#implemented-renderer-controls): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
-| Rendering | Switch renderer | M4 | [Works](../architecture/stage-session.md#implemented-renderer-controls): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
+| Timeline | Step, play and scrub; frame range | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/panels.cpp) |
+| Rendering | Render through a standard renderer | M1 | Works: [native](../../tests/native/smoke.cpp) |
+| Rendering | View AOVs; edit renderer settings; pause and stop | M3 | Works, with [limits of the renderers](../architecture/stage-session.md#implemented-renderer-controls): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/renderer.cpp) |
+| Rendering | Switch renderer | M4 | [Works](../architecture/stage-session.md#implemented-renderer-controls): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/renderer.cpp) |
 | Rendering | View an AOV by a name that is typed; run a renderer's own commands | Unscheduled | |
-| Diagnostics | HUD, GPU statistics | M3 | Works, except that [no renderer here reports the primitives drawn](../architecture/gpu-presentation.md#what-the-heads-up-display-measures): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
-| Diagnostics | Hydra scene debugger, debug flags | M3 | Works, [without the log of notices](../architecture/stage-session.md#implemented-hydra-scene-debugger-and-debug-flags): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
+| Diagnostics | HUD, GPU statistics | M3 | Works, except that [no renderer here reports the primitives drawn](../architecture/gpu-presentation.md#what-the-heads-up-display-measures): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/window.cpp) |
+| Diagnostics | Hydra scene debugger, debug flags | M3 | Works, [without the log of notices](../architecture/stage-session.md#implemented-hydra-scene-debugger-and-debug-flags): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/window.cpp) |
 | Diagnostics | USD validation | Unscheduled | |
 | Extension | Python interpreter and usdview Python plugins | Unscheduled | |
-| Application | Show only the viewport (Toggle Viewer Mode) | M4 | Works: [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
+| Application | Show only the viewport (Toggle Viewer Mode) | M4 | Works: [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/window.cpp) |
 | Application | Saved preferences and layout | Unscheduled | |
 
 ## Rules
