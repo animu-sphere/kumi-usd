@@ -112,11 +112,11 @@ Not exercised: production stages, the time it takes to count a large one, render
 
 ## Renderer controls
 
-The [renderer controls](../architecture/stage-session.md#implemented-renderer-controls) are Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window with Storm and Merlin, on 2026-12-28. Depth and IDs were compared with calculated colors on two flat squares; the other outputs were only shown. One setting that is on or off and one number were changed with each renderer, and Merlin's exposure was seen in the pixels. All input was injected.
+The [renderer controls](../architecture/stage-session.md#implemented-renderer-controls) are Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window with Storm and Merlin, on 2026-12-28. Depth, IDs and Merlin's normals were compared with calculated colors on two flat squares that face the camera; the other outputs, such as Storm's normals, were only shown. One setting that is on or off and one number were changed with each renderer, and Merlin's exposure was seen in the pixels. All input was injected.
 
 Pausing and stopping is Validated only with a renderer made for the tests, in `native.renderer_controls`. Storm and Merlin do not support it, and no other renderer was tried.
 
-Not exercised: production stages, the time it takes to show the depth, the effect of the other settings, and a comparison with usdview's images.
+Not exercised: production stages, normals in other directions, the effect of the other settings, and a comparison with usdview's images.
 
 ## Snapshots
 
@@ -160,6 +160,6 @@ Not exercised: a real mouse and keyboard, production stages, and how smooth scru
 
 ## Renderers and plugins
 
-Storm and [Hydra Merlin](../integrations/openusd-plugins.md#hydra-merlin) 0.18.6 are Validated in the configuration above, within its limits. All others are Unvalidated. The candidates, and what must be checked before claiming support, are in [OpenUSD plugins and renderers](../integrations/openusd-plugins.md).
+Storm and [Hydra Merlin](../integrations/openusd-plugins.md#hydra-merlin) 0.18.7 are Validated in the configuration above, within its limits. All others are Unvalidated. The candidates, and what must be checked before claiming support, are in [OpenUSD plugins and renderers](../integrations/openusd-plugins.md).
 
 usdview workflows are tracked in [usdview parity](../requirements/usdview-parity.md).
