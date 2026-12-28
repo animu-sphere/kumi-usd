@@ -142,24 +142,6 @@ JsObject Agent::call(const std::string& operation, const JsObject& arguments) {
     return result;
 }
 
-std::string Agent::call(const std::string& line) {
-    std::string operation;
-    JsObject arguments;
-    try {
-        for (const auto& [name, value] : read_line(line)) {
-            if (name == "operation")
-                read(value, operation);
-            else if (name == "arguments")
-                arguments = object(value);
-            else
-                fail("A request has only an operation and its arguments");
-        }
-    } catch (const std::runtime_error& problem) {
-        return write_line(error("invalid", problem.what()));
-    }
-    return write_line(call(operation, arguments));
-}
-
 Result Agent::execute(const Request& request) {
     auto result = workbench_.execute(request);
     if (shower_) shower_(request.command, result);

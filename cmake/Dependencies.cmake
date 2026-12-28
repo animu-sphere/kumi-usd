@@ -25,7 +25,7 @@ endif()
 include(FetchContent)
 set(KUMIHIMO_BUILD_VULKAN ON CACHE BOOL "" FORCE)
 set(KUMIHIMO_BUILD_TOOLS ON CACHE BOOL "" FORCE) # kumihimo_view, which checks our views in the build.
-set(KUMIHIMO_BUILD_AGENT_RPC OFF CACHE BOOL "" FORCE)
+set(KUMIHIMO_BUILD_AGENT_RPC ON CACHE BOOL "" FORCE)
 FetchContent_Declare(kumihimo
     GIT_REPOSITORY https://github.com/animu-sphere/kumihimo.git
     GIT_TAG ${KUMIUSD_KUMIHIMO_REVISION}

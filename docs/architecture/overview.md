@@ -81,7 +81,7 @@ kumi-usd/
 ├── hosts/              # win32, headless; macos and linux later, once validated
 ├── adapters/
 │   ├── rendering/      # Hgi backends; optional native renderer bridges, if needed
-│   ├── agent/          # MCP server and its connection to the window
+│   ├── agent/          # operations offered through Kumihimo's MCP server
 │   └── openstrata/     # only if environment configuration is not enough
 ├── resources/          # icons, themes, localization
 ├── tests/              # unit, integration, compatibility, scenarios, native, replay, fixtures

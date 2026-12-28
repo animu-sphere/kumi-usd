@@ -1,11 +1,8 @@
-# The pipe between an application and the program that an MCP client starts. That program needs only OpenUSD's `js`.
-add_library(kumiusd_agent_pipe STATIC pipe.cpp)
-target_include_directories(kumiusd_agent_pipe PUBLIC "${PROJECT_SOURCE_DIR}/adapters")
-target_link_libraries(kumiusd_agent_pipe PRIVATE advapi32 kumiusd_options)
+# Offers the operations of the agent through Kumihimo's server.
+add_library(kumiusd_agent STATIC connection.cpp)
+target_include_directories(kumiusd_agent PUBLIC "${PROJECT_SOURCE_DIR}/adapters")
+target_link_libraries(kumiusd_agent PUBLIC kumiusd_automation kumihimo::agent_rpc PRIVATE kumiusd_options)
 
-add_library(kumiusd_agent_mcp STATIC mcp.cpp)
-target_include_directories(kumiusd_agent_mcp PUBLIC "${PROJECT_SOURCE_DIR}/adapters" "${PROJECT_SOURCE_DIR}/libs")
-target_link_libraries(kumiusd_agent_mcp PUBLIC js PRIVATE kumiusd_options)
-
+# What an MCP client starts. It needs no OpenUSD, so that it runs without its libraries in PATH.
 add_executable(kumi-usd-mcp main.cpp)
-target_link_libraries(kumi-usd-mcp PRIVATE kumiusd_agent_mcp kumiusd_agent_pipe kumiusd_options)
+target_link_libraries(kumi-usd-mcp PRIVATE kumihimo::agent_rpc kumiusd_options)

@@ -126,12 +126,12 @@ Not exercised: production stages, the time that observing takes, and what an obs
 
 ## Agents
 
-The [agent interface](../architecture/automation.md#implemented-an-agent-in-process) and [MCP](../architecture/automation.md#implemented-mcp-for-the-open-window) are Validated on 2026-12-28: by the tests `automation`, `agent` and `ui` without a window or GPU, and by the native tests above in the window with Storm and Merlin. Every operation, each permission, approval, denial, withdrawal, outdated requests, the limits, asset text in every observation, the trace of all this, the protocol, several clients at a time, and a window that closes and opens again were exercised.
+The [agent interface](../architecture/automation.md#implemented-an-agent-in-process) and [MCP](../architecture/automation.md#implemented-mcp-for-the-open-window) are Validated on 2026-12-28: by the tests `automation`, `agent` and `ui` without a window or GPU, and by the native tests above in the window with Storm and Merlin. Every operation, each permission, approval, denial, withdrawal, outdated requests, the limits, asset text in every observation, the trace of all this, the hidden user interface, several clients at a time, and a connection that ends and begins again were exercised. The protocol and the pipe are Kumihimo's, which tests them.
 
 | Client | Status |
 | --- | --- |
-| MCP's Python SDK 2.4.1, with version 2026-07-28 | Tried once by hand: connected, listed the tools and called one, without a window |
-| The same, with version 2025-11-25 | Tried once by hand: the same, and calls to a window that opened meanwhile and permitted nothing |
+| MCP's Python SDK 2.4.1, with version 2026-07-28 | Tried once by hand: connected and called without a window, then listed the tools of a window that opened meanwhile and permitted nothing, and called two |
+| The same, with version 2025-11-25 | Tried once by hand: the same |
 | Other clients, and any language model | Not exercised |
 
 Also not exercised: another user's or an elevated process, production stages, and the size and time of replies.
