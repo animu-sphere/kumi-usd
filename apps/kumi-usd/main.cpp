@@ -2131,6 +2131,13 @@ def Mesh "Near" (inherits = </Square>)
     // Merlin's normals have their axes as colors, from -1 to 1. Both squares face along Z, and the background has none.
     if (!storm) {
         choose(app, menu, "outputs", "normal");
+        app.settle();
+        expect(app.frame(), "the normals present");
+        const auto transfers = merlin_transfers(app);
+        for (int i = 0; i < 10; ++i) expect(app.frame(), "the normals present again");
+        const auto after = merlin_transfers(app);
+        expect(after.mode == "gpu-copy" && after.copies > transfers.copies && after.cpu == transfers.cpu,
+               "Merlin's normals do not pass through the CPU");
         image = still_image(app);
         const Color facing{128, 128, 255};
         expect(close(at(image, -0.5, 0), facing) && close(at(image, 0.5, 0), facing) &&

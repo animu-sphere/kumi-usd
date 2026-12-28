@@ -19,7 +19,7 @@ Merlin is loaded as an ordinary plugin, through `PlugRegistry` and standard Hydr
 
 KumiUSD sets Merlin's `merlin:toneMapping` to `none`, because its viewport expects linear color. Merlin's color output has 8 bits per channel and is linear, so dark tones have fewer steps than with Storm.
 
-Found while integrating Merlin, and fixed since. KumiUSD now pins 0.18.7:
+Found while integrating Merlin, and fixed since. KumiUSD now pins 0.18.8:
 
 | Finding | Upstream | Fixed in |
 | --- | --- | --- |
@@ -29,8 +29,7 @@ Found while integrating Merlin, and fixed since. KumiUSD now pins 0.18.7:
 | The wait for its own rendering, and its GPU time, could not be read through standard Hydra | [#228](https://github.com/animu-sphere/hydra-merlin/issues/228) | 0.18.5 |
 | Reading depth and IDs back, for a pick or a highlight, took 50 to 200 ms | [#231](https://github.com/animu-sphere/hydra-merlin/issues/231) | 0.18.6 |
 | Normals were not offered as an AOV | [#233](https://github.com/animu-sphere/hydra-merlin/issues/233) | 0.18.7 |
-
-Asked for, and open: normals that reach Hydra by a copy on the GPU ([#235](https://github.com/animu-sphere/hydra-merlin/issues/235)). 0.18.7 [reads them back](../architecture/gpu-presentation.md#outputs-other-than-color) in every frame that shows them.
+| Normals were read back to the CPU in every frame that showed them | [#235](https://github.com/animu-sphere/hydra-merlin/issues/235) | 0.18.8 |
 
 When a material has both a universal and a MaterialX surface, Merlin uses the universal one.
 

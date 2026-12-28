@@ -30,7 +30,7 @@ For scale, an uncompressed RGBA8 color buffer at 3840×2160 and 60 FPS is about 
 
 ## What exists upstream
 
-**Hydra Merlin** implements the CPU fallback and GPU copy through Hgi on Vulkan and Metal ([presentation policy](https://github.com/animu-sphere/hydra-merlin/blob/603dcdf3e5b552aeaa954b52397e81228b11d28d/docs/design/hgi-host-presentation.md)). With a native bridge, ordinary frames avoid color readback and upload, and non-color AOVs are downloaded only when a CPU consumer asks for them.
+**Hydra Merlin** implements the CPU fallback and GPU copy through Hgi on Vulkan and Metal ([presentation policy](https://github.com/animu-sphere/hydra-merlin/blob/0791ffbf34f448d914d5d87038681da16277532e/docs/design/hgi-host-presentation.md)). With a native bridge, ordinary frames avoid color readback and upload, and non-color AOVs are downloaded only when a CPU consumer asks for them.
 
 Merlin rejects direct sharing with Hgi on its validated OpenUSD 26.05 and 26.08 packages, because public Hgi can neither import a renderer-owned texture nor report when the host has finished using it. This finding covers those packages, not every OpenUSD version. It also concerns handing an image *to Hgi*. An image can go from Merlin's native API straight to Kumihimo, without Hgi, but [not through Merlin's Hydra plugin](#decision-no-direct-sharing-in-m0).
 
@@ -84,7 +84,7 @@ This is the part of the design that exists. It uses the chosen option above: Ope
 - Another stage gets a new instance of the renderer. The old one goes at once, also while frames are in flight: those sample the slots' own images, and Hgi keeps what its commands use.
 - The window draws only when something changed, the stage's time advances or the renderer has not converged, and nothing while minimized. Each drawn frame renders the scene again, even if only the UI changed.
 
-The tests `native.storm_scene_window` and `native.merlin_scene_window` run with synchronization validation on a [fixture](../../tests/fixtures/flat_shapes.usda) whose pixels can be calculated. They compare captured pixels with the expected colors after animated frames, three resizes and a restore from minimized, check the free camera and moving it, that every pixel of the view shows its own pixel of the image at several heights of the panes, that a change on the stage and another stage are shown and that a still scene converges, and check that ordinary frames cause no capture readback, no wait for an idle device and one copy each by KumiUSD, and that each has its GPU times. With Merlin, the test also requires the `gpu-copy` mode without fallback, the expected number of copies and bytes, and no CPU upload, download or readback, and that Merlin's times belong to the right frame and fit inside KumiUSD's.
+The tests `native.storm_scene_window` and `native.merlin_scene_window` run with synchronization validation on a [fixture](../../tests/fixtures/flat_shapes.usda) whose pixels can be calculated. They compare captured pixels with the expected colors after animated frames, three resizes and a restore from minimized, check the free camera and moving it, that every pixel of the view shows its own pixel of the image at several heights of the panes, that a change on the stage and another stage are shown and that a still scene converges, and check that ordinary frames cause no capture readback, no wait for an idle device and one copy each by KumiUSD, and that each has its GPU times. With Merlin, the test also requires the `gpu-copy` mode without fallback, the expected number of copies and bytes, and no CPU upload, download or readback, also while the normals are shown, and that Merlin's times belong to the right frame and fit inside KumiUSD's.
 
 ### Outputs other than color
 
@@ -92,10 +92,10 @@ The view can show [another output of the renderer](stage-session.md#implemented-
 
 - **The values are not encoded as sRGB.** OpenUSD's [color correction](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdx/colorCorrectionTask.cpp) leaves these outputs alone, so usdview shows them as they are too.
 - **Depth is read back in every frame that shows it.** The task finds the nearest and farthest depth on the CPU. With Merlin 0.18.7 such a frame took about 25 ms at 1280×720 and 107 ms at 2560×1440 on the flat scene, instead of 1 ms with color.
-- **Merlin's normals pass through the CPU in every frame that shows them,** because Merlin 0.18.7 decodes them there ([hydra-merlin#235](https://github.com/animu-sphere/hydra-merlin/issues/235)). Such a frame took about 5 and 17 ms on the flat scene, and 12 and 29 ms on the spheres, instead of 1 and 8 ms with color. Color and the IDs are not read back.
+- **Merlin's normals stay on the GPU,** since 0.18.8 decodes them there. A frame that shows them takes as long as one with color: about 1.3 and 1.4 ms on the flat scene at 1280×720 and 2560×1440, and 7.5 and 8.1 ms on the spheres. The IDs are not read back either.
 - **The IDs are rendered once before the first other output.** The task [keeps the sampler that it made first](../reports/2026-12-28-openusd-defects.md#hdxvisualizeaovtask-filters-integer-ids-after-it-has-shown-depth), and one made for depth is not valid for IDs.
 
-These times are medians of two runs of 200 frames on 2026-12-28, on the machine and scenes of the [picking baseline](../performance/baselines.md#2026-12-28-picking), by a temporary change of the benchmark. The raw data was not kept, so they are no baseline. Storm was not measured.
+These times, with the depth's from Merlin 0.18.7 and the normals' from 0.18.8, are medians of two runs of 200 frames on 2026-12-28, on the machine and scenes of the [picking baseline](../performance/baselines.md#2026-12-28-picking), by a temporary change of the benchmark. The raw data was not kept, so they are no baseline. Storm was not measured.
 
 The native tests ignore two reports of the validation layers here, and nothing else:
 
@@ -134,7 +134,7 @@ The [heads-up display](stage-session.md#implemented-heads-up-display) names the 
 
 **What the renderers report** through standard Hydra:
 
-| | Storm in OpenUSD 26.08 | Merlin 0.18.7 |
+| | Storm in OpenUSD 26.08 | Merlin 0.18.8 |
 | --- | --- | --- |
 | GPU time of its own | No | Yes |
 | GPU memory | Yes. [`GetRenderStats`](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdSt/renderDelegate.cpp) adds the textures to a total that [already has them](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdSt/resourceRegistry.cpp). KumiUSD takes them off once; usdview shows the higher total | No |
