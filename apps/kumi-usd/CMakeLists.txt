@@ -12,6 +12,11 @@ add_custom_command(TARGET kumi-usd POST_BUILD
         "$<TARGET_FILE_DIR:kumi-usd>/shaders"
     VERBATIM)
 
+# The program finds its views and shaders beside itself. OpenUSD, the renderers and the plugins are not installed.
+install(TARGETS kumi-usd kumi-usd-mcp RUNTIME DESTINATION bin)
+install(DIRECTORY "$<TARGET_FILE_DIR:kumi-usd>/views" "$<TARGET_FILE_DIR:kumi-usd>/shaders" DESTINATION bin)
+install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" "${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md" DESTINATION share/kumi-usd)
+
 set(runtime_path)
 foreach(directory IN LISTS KUMIUSD_RUNTIME_PATH)
     list(APPEND runtime_path "PATH=path_list_prepend:${directory}")
@@ -30,7 +35,7 @@ endforeach()
 set(KUMIUSD_RUN_RENDERER HdStormRendererPlugin CACHE STRING "The Hydra renderer that the run target uses")
 set(run_arguments ${runtime_path})
 list(TRANSFORM run_arguments PREPEND "--modify;")
-add_custom_target(run COMMAND ${CMAKE_COMMAND} -E env ${run_arguments} HGI_ENABLE_VULKAN=1
+add_custom_target(run COMMAND ${CMAKE_COMMAND} -E env ${run_arguments}
         $<TARGET_FILE:kumi-usd> --renderer ${KUMIUSD_RUN_RENDERER} "${KUMIUSD_RUN_STAGE}"
     USES_TERMINAL COMMAND_EXPAND_LISTS VERBATIM)
 
@@ -46,7 +51,7 @@ if(BUILD_TESTING)
     list(APPEND runtime_path "PXR_PLUGINPATH_NAME=path_list_append:$<TARGET_PROPERTY:kumiusd_test_renderer,BINARY_DIR>/plugin")
     set_tests_properties(native.storm_scene_window native.merlin_scene_window native.renderer_controls
         native.gaussian_splats PROPERTIES
-        ENVIRONMENT "HGIVULKAN_DEBUG=1;HGI_ENABLE_VULKAN=1"
+        ENVIRONMENT HGIVULKAN_DEBUG=1
         ENVIRONMENT_MODIFICATION "${runtime_path}"
         FAIL_REGULAR_EXPRESSION "OpenUSD error;VULKAN_ERROR;Coding Error" # Also catches errors raised while shutting down.
         LABELS native

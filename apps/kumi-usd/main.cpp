@@ -4293,10 +4293,43 @@ Options parse(const std::vector<std::string>& arguments) {
     return options;
 }
 
+// OpenUSD reads HGI_ENABLE_VULKAN while its libraries load, before any code here runs. If nobody set it, this starts the
+// program again with it, so that whatever starts KumiUSD need not know of it, and gives back the exit code.
+std::optional<int> restart_with_vulkan() {
+    constexpr auto name = L"HGI_ENABLE_VULKAN";
+    if (GetEnvironmentVariableW(name, nullptr, 0) != 0 || GetLastError() != ERROR_ENVVAR_NOT_FOUND) return {};
+    const auto check = [](bool done) {
+        if (!done) throw std::runtime_error("Cannot restart KumiUSD with HGI_ENABLE_VULKAN=1");
+    };
+    check(SetEnvironmentVariableW(name, L"1"));
+    std::wstring path(32768, L'\0');
+    path.resize(GetModuleFileNameW(nullptr, path.data(), DWORD(path.size())));
+    std::wstring command_line = GetCommandLineW();
+    // The job ends the second process if the first one is ended.
+    const HANDLE job = CreateJobObjectW(nullptr, nullptr);
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    check(job && SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits)));
+    STARTUPINFOW startup{sizeof(startup)};
+    PROCESS_INFORMATION process{};
+    check(CreateProcessW(path.c_str(), command_line.data(), nullptr, nullptr, TRUE, CREATE_SUSPENDED, nullptr, nullptr,
+                         &startup, &process));
+    if (!AssignProcessToJobObject(job, process.hProcess)) {
+        TerminateProcess(process.hProcess, 1);
+        check(false);
+    }
+    ResumeThread(process.hThread);
+    WaitForSingleObject(process.hProcess, INFINITE);
+    DWORD code = 1;
+    GetExitCodeProcess(process.hProcess, &code);
+    return int(code);
+}
+
 } // namespace
 
 int wmain(int argc, wchar_t** argv) {
     try {
+        if (const auto code = restart_with_vulkan()) return *code;
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         std::vector<std::string> arguments;
         for (int i = 1; i < argc; ++i) arguments.push_back(utf8(argv[i]));

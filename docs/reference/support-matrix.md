@@ -118,6 +118,16 @@ Limits: trained splats look [washed out](../integrations/openusd-plugins.md#usd-
 
 Not exercised: a comparison of a capture with its photos or another viewer, view-dependent color against calculated values, unpacked SOG files, SPZ versions 1 and 3, payloads and instances of splats, outputs other than color, frame times and larger captures.
 
+## OpenStrata Formation
+
+Starting KumiUSD as a component of a [Formation](../integrations/openusd-plugins.md#start-kumiusd-from-another-project), with `ost` 0.23.21, was run by hand on 2026-12-28, in the [configuration above](#window-with-a-usd-scene) with the validation layer 1.3.290. The components were KumiUSD, Merlin 0.18.8 and the USD 3DGS plugins 0.13.0, each packed on the same computer:
+
+- `ost formation run` passed the checks of `native.gaussian_splats`.
+- The checks of `native.storm_scene_window` and `native.merlin_scene_window` passed in the environment that `ost formation env` gives. The renderer made for the tests, which they need, was added to it.
+- The published package of Merlin 0.16.6, built for a runtime without Vulkan, was refused before KumiUSD started.
+
+Not exercised: another computer, components from a registry, and other renderers and plugins.
+
 ## Display and images
 
 [The display settings](../architecture/stage-session.md#implemented-display), the [choice of a camera](../architecture/stage-session.md#implemented-camera), and saving and copying the image are Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window with Storm and Merlin, on 2026-12-28. The scene was a small stage with flat meshes and one red distant light. A saved PNG was read again and compared with the view. The native tests replace the save dialog and the clipboard. Both were tried once by a script on Windows, with the dialog's suggestion accepted, along with JPEG files and a path with Japanese characters. All input was injected.

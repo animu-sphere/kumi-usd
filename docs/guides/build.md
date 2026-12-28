@@ -33,7 +33,7 @@ kumi-usd [--camera <prim path>] [--unloaded] [--mask <prim path>[,<prim path>...
 kumi-usd --repeat <file from --trace> [--renderer <plugin ID>] <stage>
 ```
 
-Without `--camera`, a free camera frames the whole stage. `--unloaded` leaves out payloads, and `--mask` all prims but these, their ancestors and their descendants ([loading](../architecture/stage-session.md#implemented-loading)). The File menu opens another stage, and reopens or reloads the current one from disk; the Edit menu loads and unloads the payloads of the selected prims ([menus and shortcuts](../architecture/commands.md#menus-and-shortcuts)). Space plays and stops, and Left and Right [step through the frames](../architecture/stage-session.md#implemented-timeline). `--agent` [lets agents connect](agents.md) from the start. `--trace` records the commands of the session, and `--repeat` [repeats them](../architecture/automation.md#implemented-command-trace). Click to [select in the view](../architecture/stage-session.md#implemented-picking), and move the camera with [Alt and the mouse](../architecture/stage-session.md#implemented-camera). The menus over the viewport choose [how it shows the stage](../architecture/stage-session.md#implemented-display). The default renderer is Storm, `HdStormRendererPlugin`, and the Renderer menu [switches to others](../architecture/stage-session.md#implemented-renderer-controls). The `run` target sets up the environment. Git Bash rewrites arguments that start with `/`, such as prim paths, unless `MSYS_NO_PATHCONV=1` is set. To start `kumi-usd.exe` another way, first add the SDK's `bin` and `lib` directories and the Python directory to `PATH`, and set `HGI_ENABLE_VULKAN=1` ([why](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window)).
+Without `--camera`, a free camera frames the whole stage. `--unloaded` leaves out payloads, and `--mask` all prims but these, their ancestors and their descendants ([loading](../architecture/stage-session.md#implemented-loading)). The File menu opens another stage, and reopens or reloads the current one from disk; the Edit menu loads and unloads the payloads of the selected prims ([menus and shortcuts](../architecture/commands.md#menus-and-shortcuts)). Space plays and stops, and Left and Right [step through the frames](../architecture/stage-session.md#implemented-timeline). `--agent` [lets agents connect](agents.md) from the start. `--trace` records the commands of the session, and `--repeat` [repeats them](../architecture/automation.md#implemented-command-trace). Click to [select in the view](../architecture/stage-session.md#implemented-picking), and move the camera with [Alt and the mouse](../architecture/stage-session.md#implemented-camera). The menus over the viewport choose [how it shows the stage](../architecture/stage-session.md#implemented-display). The default renderer is Storm, `HdStormRendererPlugin`, and the Renderer menu [switches to others](../architecture/stage-session.md#implemented-renderer-controls). The `run` target sets up the environment. Git Bash rewrites arguments that start with `/`, such as prim paths, unless `MSYS_NO_PATHCONV=1` is set. To start `kumi-usd.exe` another way, first add the SDK's `bin` and `lib` directories and the Python directory to `PATH`.
 
 To build against a local Kumihimo checkout, configure with `-DFETCHCONTENT_SOURCE_DIR_KUMIHIMO=<path>`.
 
@@ -60,6 +60,29 @@ cmake --build --preset windows-release --target run
 ```
 
 To start `kumi-usd.exe` another way, also add the four directories in `install/usd-3dgs-plugins/plugin/resources` to `PXR_PLUGINPATH_NAME`, separated by semicolons.
+
+## OpenStrata component
+
+To [start KumiUSD from another project](../integrations/openusd-plugins.md#start-kumiusd-from-another-project), pack it as an OpenStrata component. From the same developer prompt, after fetching OpenUSD:
+
+```powershell
+$env:OST_HOME = "$PWD/.ost"                    # The store that has the OpenUSD SDK.
+ost build
+ost package
+ost artifact import (Get-ChildItem dist/kumi-usd -Recurse -Filter manifest.json)   # Prints the digest.
+```
+
+This builds in a directory of its own under `build/`. To pack Merlin and the USD 3DGS plugins for the same runtime, run these in a checkout of each at the [pinned revision](../reference/dependencies.md#reference-revisions), with the same `OST_HOME`, and import the results in the same way:
+
+```powershell
+ost build --profile lookdev --intent hydra-usd            # Merlin
+ost package --profile lookdev --intent hydra-usd
+
+foreach ($format in 'ply', 'spz', 'sog', 'splat') {       # USD 3DGS plugins
+    ost plugin build plugins/gaussian-$format --profile lookdev
+}
+ost plugin package --workspace --product --profile lookdev   # The product is in dist/products.
+```
 
 ## Tests
 

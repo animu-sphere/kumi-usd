@@ -53,6 +53,47 @@ Known limits:
 - **Hints.** OpenUSD 26.08 does not deliver a splat's hints for projection and sorting to a renderer. Merlin says so for each prim on the standard error stream, and uses `perspective` and `zDepth`.
 - **`.json`.** The SOG plugin also claims this extension, for unpacked SOG files, so the file dialog lists it.
 
+## Start KumiUSD from another project
+
+A renderer or plugin repository can open its assets in KumiUSD without building against it, with an OpenStrata [Formation](https://github.com/animu-sphere/open-strata/blob/v0.23.21/docs/guides/compose-a-formation.md). [This is its role](../architecture/overview.md#decision-the-role-of-openstrata). [Pack the components](../guides/build.md#openstrata-component), and name them in a `formation.toml`:
+
+```toml
+schema = "openstrata.formation/v1alpha1"
+
+[formation]
+name = "splats-in-kumi-usd"
+
+[runtime]  # The OpenUSD SDK of KumiUSD
+artifact = "sha256:03c5a8edcf9f362bebf9d84afd53f4e8e84b24edfa333ad375b0871a1feae463"
+
+[[components]]
+id = "kumi-usd"
+kind = "renderer"  # OpenStrata has no kind for applications yet
+artifact = "sha256:<digest>"
+
+[[components]]
+id = "merlin"
+kind = "renderer"
+artifact = "sha256:<digest>"
+
+[[components]]
+id = "usd-3dgs-plugins"
+kind = "plugin"
+artifact = "sha256:<digest>"
+
+[command]
+program = "kumi-usd"
+args = ["--renderer", "HdMerlinRendererPlugin", "scene.ply"]
+```
+
+```powershell
+ost formation lock
+ost formation run
+ost formation run -- kumi-usd other.usda   # Another command with the same components
+```
+
+A component that was built for another runtime is refused before KumiUSD starts, with the two digests. Python 3.13 must be installed, because the runtime does not contain it.
+
 ## Candidates
 
 Listing a project here is not a claim of support.

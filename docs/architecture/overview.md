@@ -20,7 +20,7 @@
 | Hydra | Delivering the scene to renderers; the renderer extension contract |
 | Hydra renderers (Merlin, Toon, Lotus, Storm and others) | Rendering, and the render products and diagnostics they support |
 | USD plugins | Reading external formats; extensions such as schemas and resolvers |
-| OpenStrata | Candidate for building and distributing SDK and runtime environments |
+| OpenStrata | The OpenUSD SDK, and combining KumiUSD with separately built renderers and plugins ([decision](#decision-the-role-of-openstrata)) |
 | Graphics host (part of KumiUSD) | Window, OS input, use of the GPU device and queues, frame scheduling, presentation to the screen |
 
 ```text
@@ -37,6 +37,25 @@ KumiUSD application
 ```
 
 OpenUSD's HgiVulkan creates the GPU device, and the others [borrow it](gpu-presentation.md#constraints-to-satisfy).
+
+## Decision: the role of OpenStrata
+
+[OpenStrata](https://github.com/animu-sphere/open-strata) supplies and combines the parts around KumiUSD. KumiUSD does not know of it: no code, library or adapter refers to it, and plugins are still found through OpenUSD's `PlugRegistry`.
+
+| Task | How |
+| --- | --- |
+| OpenUSD SDK | An OpenStrata runtime, [pinned by digest](../reference/dependencies.md#openusd-sdk) |
+| Combining exact builds of KumiUSD, renderers and plugins | A Formation, OpenStrata's file that names a runtime, components and a command by digest. KumiUSD is one of the components, so a renderer's or plugin's repository [can start it](../integrations/openusd-plugins.md#start-kumiusd-from-another-project), as it can usdview |
+| Daily build and tests | CMake alone. `ost build` runs the same CMake project, and is needed only to pack KumiUSD as a component |
+| Package for people who only want to use KumiUSD | Not a Formation. It is to contain everything it needs, made from the same install rules and pinned parts |
+
+**Why a Formation.** It refuses parts that were built for another runtime before anything starts. OpenUSD itself would notice only while loading them, or not at all. It also records which builds ran. The alternative, a list of directories in `PXR_PLUGINPATH_NAME`, does neither.
+
+**Why not for the package.** A Formation needs `ost` and Python 3.13 on the computer. With OpenStrata 0.23.21 it also unpacks the runtime of 821 MB for each command, which took 12 seconds here ([open-strata#311](https://github.com/animu-sphere/open-strata/issues/311)).
+
+**Limits.** OpenStrata has no component kind for an application, so KumiUSD has to be declared as a `renderer` ([open-strata#310](https://github.com/animu-sphere/open-strata/issues/310)). The packages of Merlin and the USD 3DGS plugins that are published for OpenStrata were built for other runtimes, without Vulkan, so they have to be built for this one. KumiUSD's own package is not published yet.
+
+The [support matrix](../reference/support-matrix.md#openstrata-formation) has what was run.
 
 ## Dependency direction
 
@@ -81,8 +100,7 @@ kumi-usd/
 ├── hosts/              # win32, headless; macos and linux later, once validated
 ├── adapters/
 │   ├── rendering/      # Hgi backends; optional native renderer bridges, if needed
-│   ├── agent/          # operations offered through Kumihimo's MCP server
-│   └── openstrata/     # only if environment configuration is not enough
+│   └── agent/          # operations offered through Kumihimo's MCP server
 ├── resources/          # icons, themes, localization
 ├── tests/              # unit, integration, compatibility, scenarios, native, replay, fixtures
 ├── benchmarks/         # presentation, rendering, stage_loading, interaction, bounds, usdview_comparison

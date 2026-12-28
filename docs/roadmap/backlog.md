@@ -6,7 +6,6 @@ Work that is not started. [Current work](current.md) has the active milestone, M
 
 | Decision | Needed by | How to decide |
 | --- | --- | --- |
-| Role of OpenStrata | M4 | Find out what is usable in practice for environments and distribution |
 | macOS, Linux and Metal | Unscheduled | Validate after Windows with Vulkan works |
 
 Open design questions about [stage sessions](../architecture/stage-session.md#open-questions) and [commands](../architecture/commands.md#open-questions) are kept on those pages.
