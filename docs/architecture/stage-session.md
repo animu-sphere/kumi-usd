@@ -222,6 +222,31 @@ Not implemented: usdview's Hidden Surface Wireframe, which it draws with OpenGL 
 
 The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the settings, cameras and boxes, and [`ui`](../../tests/ui/ui_test.cpp) the menus and keys, without a window or GPU. The native tests check the pixels of a small stage with a light, a mesh for each purpose and one that subdivision rounds: Wireframe, WireframeOnSurface, Points, Geom Only and Smooth Shaded, the lowest and highest complexity, and all lights, purposes and backgrounds.
 
+## Implemented: heads-up display
+
+| Part | Code |
+| --- | --- |
+| Holds which groups are shown, with the other settings of the view | [`HeadsUp`](../../libs/workbench/display.hpp) |
+| Counts what is in the selected prims | [`count_subtrees`](../../libs/workbench/subtree_counts.hpp) |
+| Writes the lines of each corner | [`heads_up`](../../libs/ui/heads_up.hpp) |
+
+Display > Heads-Up Display turns each group on or off, and Ctrl+D all of them, as in usdview. The groups, their corners and what is on at first are also usdview's.
+
+| Corner | Shows | At first |
+| --- | --- | --- |
+| Top right | The renderer, its Hgi and the size of the image. Always, while the display is on | On |
+| Bottom right | The camera and the complexity | On |
+| Bottom left | Performance: [the times of the frames](gpu-presentation.md#what-the-heads-up-display-measures) | On |
+| Bottom left | GPU stats: GPU times and memory | Off |
+| Top left | Subtree info: the number of prims by type, and of curve points, vertices and faces | Off |
+
+- **The counts take in the selected prims and all below them,** each once, or without a selection the whole stage. As in usdview, they leave out inactive, unloaded, undefined and abstract prims and what instances share, and count only points that a face uses.
+- **They are counted only while they are shown,** and again only after a change of the stage, of the selection or, if a mesh or curve is animated in its topology, of the time. While time passes they stay, and name the time that they belong to. Counting visits every prim and reads every mesh, on the main thread. How long that takes on a large stage was not measured.
+- **Prims without a type are always counted.** usdview leaves them out when the stage's root is selected.
+- **Clicks and the camera go through the display** to the scene. Saved and copied images are without it.
+
+The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../../tests/ui/ui_test.cpp) cover the counts, the lines, the menu and the key without a window or GPU. The native tests check the measured figures, the corners and that the display costs ordinary frames nothing. They hide it where they compare pixels of the scene.
+
 ## Implemented: timeline
 
 | Part | Code |

@@ -1,6 +1,7 @@
 // Operates the panels as a person does, with pointer, wheel, key and text events, without a window or GPU.
 #include <ui/camera_input.hpp>
 #include <ui/dispatch.hpp>
+#include <ui/heads_up.hpp>
 #include <ui/inspector_panel.hpp>
 #include <ui/pick_input.hpp>
 #include <ui/prim_panel.hpp>
@@ -1139,6 +1140,12 @@ void operates_the_view_menu() {
         {{"lights", "scene", ""}, &workbench::Lights::scene},
         {{"lights", "camera", ""}, &workbench::Lights::camera},
         {{"lights", "dome", ""}, &workbench::Lights::dome}};
+    const std::vector<std::pair<Item, bool workbench::HeadsUp::*>> heads_up{
+        {{"display", "hud", "shown"}, &workbench::HeadsUp::shown},
+        {{"display", "hud", "subtree"}, &workbench::HeadsUp::subtree},
+        {{"display", "hud", "camera"}, &workbench::HeadsUp::camera},
+        {{"display", "hud", "performance"}, &workbench::HeadsUp::performance},
+        {{"display", "hud", "gpu"}, &workbench::HeadsUp::gpu}};
     const auto toggles = [&](const auto& items, auto group, const char* command) {
         for (const auto& [keys, member] : items) {
             const auto before = display();
@@ -1153,6 +1160,7 @@ void operates_the_view_menu() {
     toggles(purposes, &workbench::DisplaySettings::purposes, "view.purposes");
     toggles(boxes, &workbench::DisplaySettings::boxes, "view.boxes");
     toggles(lights, &workbench::DisplaySettings::lights, "view.lights");
+    toggles(heads_up, &workbench::DisplaySettings::heads_up, "view.hud");
     choose("display", "info");
     check(host.workbench.prim_info() && executed() == Ids{"pick.info"});
     choose("select", "models");
@@ -1215,6 +1223,8 @@ void operates_the_view_menu() {
     }
     press({Key::b, control});
     check(!display().boxes.shown);
+    press({Key::d, control});
+    check(!display().heads_up.shown);
     // Each way to type = or + raises the complexity. It stays at the ends.
     using workbench::Complexity;
     const Modifiers both{.shift = true, .control = true};
@@ -1234,12 +1244,71 @@ void operates_the_view_menu() {
     check(display().complexity == Complexity::high);
     executed();
     press({Key::b, {}});
+    press({Key::d, {}});
     press({Key::equal, {}});
     press({Key::minus, both});
     press({Key::digit0, {}});
     press({Key::digit5, control});
     press({.key = Key::b, .modifiers = control, .repeat = true});
     check(executed().empty());
+}
+
+void describes_the_view(const std::string& fixture) {
+    workbench::Workbench workbench;
+    const auto execute = [&](workbench::Command command) {
+        check(workbench.execute({std::move(command)}).outcome == workbench::Outcome::succeeded);
+    };
+    execute(workbench::OpenStage{fixture});
+    ui::RenderFigures figures{.renderer = "Storm", .hgi = "Vulkan", .width = 640, .height = 480};
+
+    // What was not measured or reported is said to be so.
+    auto text = ui::heads_up(workbench, figures);
+    check(text.renderer == "Hydra: Storm\nHgi: Vulkan\nSize: 640 x 480");
+    check(text.view == "Camera: Free\nComplexity: Low");
+    check(text.figures == "Render (CPU): not measured\nPlayback: stopped" && text.subtree.empty());
+    execute(workbench::ShowHeadsUp{{.performance = false, .gpu = true}});
+    check(
+        ui::heads_up(workbench, figures).figures ==
+        "GPU scene span: not measured\nGPU renderer: not measured\nGPU memory: not reported\nSamples done: not reported");
+
+    figures.render = 1.234;
+    figures.interval = 20;
+    figures.gpu_span = 2;
+    figures.gpu_renderer = 1.5;
+    figures.memory = {.total = 1234567, .topology = 999, .textures = 0};
+    figures.samples = "16";
+    check(ui::heads_up(workbench, figures).figures ==
+          "GPU scene span: 2.00 ms\nGPU renderer: 1.50 ms\nGPU memory: 1.23 MB\n  topology: 999 B\n  textures: 0 B\n"
+          "Samples done: 16");
+    execute(workbench::ShowHeadsUp{});
+    check(ui::heads_up(workbench, figures).figures == "Render (CPU): 1.23 ms\nPlayback: stopped");
+    execute(workbench::SetPlaying{true});
+    check(ui::heads_up(workbench, figures).figures == "Render (CPU): 1.23 ms\nPlayback: 20.00 ms (50.00 FPS)");
+    figures.interval.reset();
+    check(ui::heads_up(workbench, figures).figures == "Render (CPU): 1.23 ms\nPlayback: not measured");
+    execute(workbench::SetPlaying{false});
+
+    execute(workbench::UseCamera{SdfPath("/Camera")});
+    execute(workbench::SetComplexity{workbench::Complexity::very_high});
+    execute(workbench::SelectPrims{{SdfPath("/World/Object")}});
+    execute(workbench::ShowHeadsUp{{.subtree = true}});
+    text = ui::heads_up(workbench, figures);
+    check(text.view == "Camera: Camera\nComplexity: Very High");
+    check(text.subtree == "Prims: 1\nMesh: 1\nCVs: 0\nVerts: 4\nFaces: 1");
+    execute(workbench::ShowHeadsUp{{.shown = false, .gpu = true, .subtree = true}});
+    check(ui::heads_up(workbench, figures) == ui::HeadsUpText{});
+
+    // An asset can have any number of types.
+    const auto layer = SdfLayer::CreateAnonymous("types.usda");
+    for (int i = 10; i < 40; ++i) {
+        const auto prim = SdfCreatePrimInLayer(layer, SdfPath("/Prim" + std::to_string(i)));
+        prim->SetSpecifier(SdfSpecifierDef);
+        prim->SetTypeName("Type" + std::to_string(i));
+    }
+    execute(workbench::OpenStage{layer->GetIdentifier()});
+    execute(workbench::ShowHeadsUp{{.subtree = true}});
+    text = ui::heads_up(workbench, figures);
+    check(text.subtree.find("Type29: 1\nOther types: 10\nCVs") != std::string::npos);
 }
 
 } // namespace
@@ -1266,6 +1335,7 @@ int main(int argc, char** argv) {
         picks_in_the_scene(argv[1]);
         operates_the_timeline(argv[1]);
         operates_the_view_menu();
+        describes_the_view(argv[1]);
         std::cout << "UI test passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

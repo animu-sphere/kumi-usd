@@ -42,7 +42,7 @@ The window shows two things that are made separately: the UI, and the image of t
 | --- | --- | --- |
 | The UI without the image | Layout, semantics, input, and the commands that the UI requests | The test [`ui`](../../tests/ui/ui_test.cpp), without a window or GPU. Kumihimo's replay could be used here; no test does yet |
 | The image without the UI | That the renderer shows what the session says | The [native tests](../../apps/kumi-usd/main.cpp), which read the [image that a person would save](gpu-presentation.md#implemented-a-usd-scene-in-a-window), or sample the view in a captured window where no control covers it |
-| The join | That the window shows this image, in its place and unstretched | The native tests, which compare each pixel of the view in a captured window with its own in the image, except below the caption |
+| The join | That the window shows this image, in its place and unstretched | The native tests, which compare each pixel of the view in a captured window with its own in the image. The heads-up display is hidden for this |
 
 **A check of the scene** follows these rules:
 

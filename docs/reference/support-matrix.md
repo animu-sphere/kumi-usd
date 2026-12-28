@@ -9,7 +9,7 @@ This page is the answer to "what works now?". Plans are in the [roadmap](../road
 | Unvalidated | Intended or possible. Not implemented or tried; no claim is made |
 | Out of scope | Not planned |
 
-KumiUSD opens a USD stage from the command line or a file dialog, or again from disk, and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play, scrub and step through the stage's time range or a part of it, and it reports the presentation path, waits and GPU times. Prims can be browsed, searched by name and selected in a tree, and the properties of the selected prim are listed with their values at the current time. The value, metadata, layer stack and composition of the selected prim or property are shown. The camera can orbit, pan, zoom, frame the selection and return to the first view. A click in the view selects prims, models, instances or prototypes, and the selection is highlighted. The stage can be viewed through its cameras, with other shading modes, complexities, purposes, lights and backgrounds, and the image can be saved or copied.
+KumiUSD opens a USD stage from the command line or a file dialog, or again from disk, and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play, scrub and step through the stage's time range or a part of it, and it reports the presentation path, waits and GPU times. Prims can be browsed, searched by name and selected in a tree, and the properties of the selected prim are listed with their values at the current time. The value, metadata, layer stack and composition of the selected prim or property are shown. The camera can orbit, pan, zoom, frame the selection and return to the first view. A click in the view selects prims, models, instances or prototypes, and the selection is highlighted. The stage can be viewed through its cameras, with other shading modes, complexities, purposes, lights and backgrounds, and the image can be saved or copied. A heads-up display names the renderer, the camera and the measured frame times, and on request the GPU memory and what the selection contains.
 
 ## Platforms
 
@@ -103,6 +103,12 @@ Not exercised: a real mouse, production stages, nested point instancers in the w
 Bounding boxes are drawn with Storm only. Their look, and that of the lines and points, was checked by eye once, not against usdview.
 
 Not exercised in the window: Flat Shaded, Geom Smooth and Geom Flat, a dome light on a stage with Z up, and boxes while the stage plays. Not exercised at all: production stages, a stage's own dome light and textures, the time it takes to measure the boxes of a large selection or to read a large image, pasting into other applications, and replacing a file in the dialog.
+
+## Heads-up display
+
+The [heads-up display](../architecture/stage-session.md#implemented-heads-up-display) is Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window with Storm and Merlin, on 2026-12-28. Each group and its corner, Ctrl+D, figures that were not measured or reported, and counts of animated, broken and instanced prims were exercised. All input was injected.
+
+Not exercised: production stages, the time it takes to count a large one, renderers that report samples, and whether the memory that Storm reports is what the GPU uses.
 
 ## Timeline
 

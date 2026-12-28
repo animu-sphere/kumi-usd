@@ -92,6 +92,11 @@ const TfToken& storm() {
     return name;
 }
 
+std::string display_name(const TfToken& renderer) {
+    const auto name = UsdImagingGLEngine::GetRendererDisplayName(renderer);
+    return name.empty() ? renderer.GetString() : name;
+}
+
 struct SceneRenderer::Impl {
     Impl(Hgi& hgi, UsdStageRefPtr opened, const TfToken& renderer)
         : stage(std::move(opened)), engine(engine_parameters(hgi, renderer)) {}

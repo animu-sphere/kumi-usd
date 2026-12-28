@@ -30,6 +30,16 @@ struct RendererTimings {
     static std::optional<RendererTimings> read(const pxr::VtDictionary& statistics);
 };
 
+// What a renderer uses, by its own account.
+struct RendererUse {
+    // On the GPU, in bytes, with parts of it by their Hydra names. Empty if not reported.
+    std::optional<std::size_t> memory, primvars, topology, shaders, textures;
+    std::optional<std::string> samples; // Completed by a progressive renderer.
+
+    // Reads the statistics that OpenUSD names, which usdview shows too.
+    static RendererUse read(const pxr::VtDictionary& statistics);
+};
+
 // Names the path that the images take from the renderer to the UI, and any fallback.
 std::string describe_path(const std::string& renderer, const std::optional<RendererTransfers>&);
 
@@ -42,15 +52,24 @@ public:
         std::optional<RendererTimings> renderer;
     };
     void add(const win32::Presenter::Timings&, const Render&);
+    // Adds the time from one frame to the next while the stage plays.
+    void add_interval(double milliseconds) { intervals_.push_back(milliseconds); }
     std::size_t frames() const { return cpu_hydra_.size(); }
     // Two lines: CPU, then GPU. A time that no frame measured is given as "not measured".
     std::array<std::string, 2> describe() const;
+    // Of the same medians, those that the heads-up display shows too. Empty if no frame measured them.
+    std::optional<double> hydra() const;
+    std::optional<double> gpu_producer() const;
+    std::optional<double> gpu_renderer() const;
+    // The mean, so that its inverse is the rate of the frames.
+    std::optional<double> interval() const;
     void clear() { *this = {}; }
 
 private:
     using Samples = std::vector<double>;
     Samples cpu_hydra_, cpu_renderer_, cpu_fence_, cpu_swapchain_, cpu_idle_;
     Samples gpu_producer_, gpu_renderer_, gpu_copy_, gpu_swapchain_, gpu_ui_;
+    Samples intervals_;
 };
 
 } // namespace kumiusd

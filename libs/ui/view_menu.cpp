@@ -61,6 +61,11 @@ constexpr std::array switches{
     Switch{"camera_light", [](DisplaySettings& display) -> bool& { return display.lights.camera; }},
     Switch{"dome_light", [](DisplaySettings& display) -> bool& { return display.lights.dome; }},
     Switch{"dome_visible", [](DisplaySettings& display) -> bool& { return display.lights.dome_visible; }},
+    Switch{"hud", [](DisplaySettings& display) -> bool& { return display.heads_up.shown; }},
+    Switch{"hud_subtree", [](DisplaySettings& display) -> bool& { return display.heads_up.subtree; }},
+    Switch{"hud_camera", [](DisplaySettings& display) -> bool& { return display.heads_up.camera; }},
+    Switch{"hud_performance", [](DisplaySettings& display) -> bool& { return display.heads_up.performance; }},
+    Switch{"hud_gpu", [](DisplaySettings& display) -> bool& { return display.heads_up.gpu; }},
 };
 
 // The name of each camera, or its path if another has the same name.
@@ -194,6 +199,7 @@ void ViewMenu::toggle(const std::string& setting) {
     if (next.purposes != display_.purposes) submit_(workbench::ShowPurposes{next.purposes});
     if (next.boxes != display_.boxes) submit_(workbench::ShowBoundingBoxes{next.boxes});
     if (next.lights != display_.lights) submit_(workbench::SetLights{next.lights});
+    if (next.heads_up != display_.heads_up) submit_(workbench::ShowHeadsUp{next.heads_up});
 }
 
 // Stays at the ends, as in usdview.
@@ -214,6 +220,7 @@ void ViewMenu::handle(const kumihimo::InputEvent& event, const authoring::Runtim
     if (key->key == Key::equal || key->key == Key::plus) return step_complexity(1);
     if (key->key == Key::minus) return step_complexity(-1);
     if (key->key == Key::b) return toggle("boxes");
+    if (key->key == Key::d) return toggle("hud");
     // usdview's keys. Its 5 is not in use, and its 9 is a mode that KumiUSD does not have.
     constexpr std::array<std::pair<Key, Shading>, 8> modes{{{Key::digit0, Shading::wireframe},
                                                             {Key::digit1, Shading::wireframe_on_surface},

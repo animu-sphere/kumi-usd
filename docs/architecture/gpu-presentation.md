@@ -66,7 +66,7 @@ This is the part of the design that exists. It uses the chosen option above: Ope
 | Renders a stage with the chosen renderer plugin through `UsdImagingGLEngine`, from the [session's camera](stage-session.md#implemented-camera) | [`SceneRenderer`](../../libs/hydra/scene_renderer.hpp) |
 | Copies Hydra's color output on the GPU into an image the UI may sample | [`SampledImage`](../../adapters/rendering/hgi_vulkan/sampled_image.hpp) |
 | Joins these, with one image per frame slot | [`Viewport`](../../apps/kumi-usd/viewport.hpp) |
-| Reports the path and the frame times in the status bar | [`FrameReport`](../../apps/kumi-usd/frame_report.hpp) |
+| Reports the path and the frame times in the status bar and the heads-up display | [`FrameReport`](../../apps/kumi-usd/frame_report.hpp) |
 | Swapchain, frame slots, glyph upload, composition, capture, frame times | [`Presenter`](../../hosts/win32/presenter.hpp) |
 | Writes an image as PNG or JPEG, or puts it on the clipboard | [`save_image` and `copy_image`](../../hosts/win32/image_output.hpp) |
 | Window, and pointer, wheel, key and text input | [`Window`](../../hosts/win32/window.hpp) |
@@ -102,6 +102,33 @@ The application shows the path that images take, with any fallback, and medians 
 
 GPU times come from timestamps on the shared queue, and a time that was not measured is shown as such. Storm reports neither transfers nor times of its own, so they are shown as not reported and not measured.
 
+### What the heads-up display measures
+
+The [heads-up display](stage-session.md#implemented-heads-up-display) names the renderer, its Hgi and the size of the image in pixels, and shows these figures. They cover the same frames as the status bar and are updated with it. A figure that was not measured, or that the renderer does not report, is shown as such.
+
+| Figure | Meaning |
+| --- | --- |
+| Render (CPU) | The status bar's *CPU: Hydra*, a median. usdview times its whole paint call instead and also gives its inverse as FPS. KumiUSD gives none, because this is not the rate of the frames |
+| Playback | The mean time from one frame to the next while the stage plays, and its inverse, the rate at which frames are handed to the screen. Waits are included. It leaves out intervals with a dialog or the opening of a stage in them |
+| GPU scene span, GPU renderer | As in the status bar |
+| GPU memory | What the renderer reports under OpenUSD's names `gpuMemoryUsed`, `primvar`, `topology`, `drawingShader` and `textureMemory` |
+| Samples done | What a progressive renderer reports as `numCompletedSamples` |
+
+**The status bar keeps the path, the waits and the other GPU times,** which explain a figure of the heads-up display. The size moved from a caption of its own into the heads-up display.
+
+**What the renderers report** through standard Hydra:
+
+| | Storm in OpenUSD 26.08 | Merlin 0.18.6 |
+| --- | --- | --- |
+| GPU time of its own | No | Yes |
+| GPU memory | Yes. [`GetRenderStats`](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdSt/renderDelegate.cpp) adds the textures to a total that [already has them](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdSt/resourceRegistry.cpp). KumiUSD takes them off once; usdview shows the higher total | No |
+| Samples done | No | No |
+| Primitives drawn | No | No |
+
+usdview counts primitives with an OpenGL query. KumiUSD shows no such figure, because no renderer here reports one and the query does not apply to Vulkan.
+
+The heads-up display adds no readback and no wait to ordinary frames, which the native tests confirm by counters. Its texts change at most twice a second while nothing else does.
+
 ### Decision: the extra copies stay
 
 M0 keeps both kinds of extra copy.
@@ -130,6 +157,7 @@ The baselines have the conditions, for [Storm](../performance/baselines.md#2026-
 - The engine highlights only the prims that it knows below a selected one, so the selection is given to it again after each change of the stage, once it has taken in the change.
 - OpenUSD 26.08 ignores the index of a selected point instance and highlights the whole instancer, also in usdview.
 - With Storm, the validation layer 1.3.290 reports `SYNC-HAZARD-WRITE-AFTER-WRITE` when the buffer of the selection grows. HgiVulkan waits for the first copy with a timeline semaphore before it submits the second, and the layer 1.4.350 reports nothing. The native tests ignore exactly this report.
+- With renderers other than Storm, the native test can fail now and then with `VUID-VkGraphicsPipelineCreateInfo-layout-07987` for `OutlineFragment`; one of 22 runs with Merlin did. From the source of OpenUSD 26.08: `HdxColorizeSelectionTask` [never initializes `texelSize`](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdx/colorizeSelectionTask.h) and sets the shader's constants only if it changes. A new task that finds the right value left in its memory never sets them. This was not confirmed by a debugger, and the test does not ignore it.
 
 Reconsider this if picking is needed in every frame, or if the renderer offers a readback of a region.
 

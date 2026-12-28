@@ -89,7 +89,7 @@ def pixels(path):
 def difference(first, second):
     """The share of pixels whose channels differ by more than 2 and by more than 16 of 255.
 
-    Leaves out KumiUSD's caption, and the last row, because KumiUSD's view can end within it.
+    Leaves out the last row, because KumiUSD's view can end within it.
     """
     width, height, a = pixels(first)
     if (width, height) != pixels(second)[:2]:
@@ -97,7 +97,7 @@ def difference(first, second):
     b = pixels(second)[2]
     counted = above = far = 0
     for y in range(height - 1):
-        for x in range(200 if y < 40 else 0, width):
+        for x in range(width):
             at = (y * width + x) * 3
             worst = max(abs(a[at + channel] - b[at + channel]) for channel in range(3))
             counted += 1

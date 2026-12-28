@@ -412,6 +412,11 @@ Result Workbench::run(const SetBackground& command) {
     return succeeded();
 }
 
+Result Workbench::run(const ShowHeadsUp& command) {
+    display_.heads_up = command.heads_up;
+    return succeeded();
+}
+
 void Workbench::settle() {
     if (!session_.opened) return;
     const auto changes = session_.opened->take_changes();
@@ -561,6 +566,18 @@ std::vector<GfBBox3d> Workbench::selection_boxes() const {
     if (!result.empty() && !oriented) result.pop_back();
     if (!result.empty() && !aligned) result.erase(result.begin());
     return result;
+}
+
+std::shared_ptr<const SubtreeCounts> Workbench::subtree_counts() const {
+    const auto& last = subtree_counts_;
+    const bool same = last && last->revision == revision_ && last->selection == session_.selection;
+    if (!same || (last->counts->animated && last->counts->time != session_.time && !animating())) {
+        const auto& selection = session_.selection;
+        const auto roots = selection.empty() ? SdfPathVector{SdfPath::AbsoluteRootPath()} : selection;
+        subtree_counts_ = {revision_, selection,
+                           std::make_shared<const SubtreeCounts>(count_subtrees(stage(), roots, session_.time))};
+    }
+    return subtree_counts_->counts;
 }
 
 std::shared_ptr<const PrimRows> Workbench::prim_rows() const {

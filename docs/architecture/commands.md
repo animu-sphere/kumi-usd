@@ -86,6 +86,7 @@ The edit kind changes the stage but reaches nothing outside the session, because
 | `view.lights` | Turns the stage's lights, a light at the camera and a dome light on or off, and shows or hides dome textures | View state |
 | `view.boxes` | Chooses the bounding boxes around the selected prims | View state |
 | `view.background` | Chooses the background color | View state |
+| `view.hud` | Chooses the groups of the [heads-up display](stage-session.md#implemented-heads-up-display), or hides it | View state |
 
 Each is a type with its own arguments, and a request holds one of them. A request can name the revision it is based on, and is refused if the stage has changed since, even when that change is not settled yet. With [one session at a time](stage-session.md#implemented-one-session), a request does not name its session.
 
@@ -109,6 +110,7 @@ The window is laid out as usdview's, which has no toolbar: a menu bar for the wi
 | Display > Complexity | Ctrl+= and Ctrl++ raise it, Ctrl+- lowers it | `view.complexity` |
 | Display > Bounding Box | Ctrl+B shows or hides them | `view.boxes` |
 | Display > Display Purposes | | `view.purposes` |
+| Display > Heads-Up Display | Ctrl+D shows or hides it | `view.hud` |
 | Display > Show Rollover Prim Info | Shift+I | `pick.info` |
 | Display > Background Color | | `view.background` |
 | Display > Show Dome Light Textures | | `view.lights` |

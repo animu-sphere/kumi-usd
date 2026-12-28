@@ -1,6 +1,6 @@
 add_executable(kumi-usd main.cpp frame_report.cpp viewport.cpp)
 target_link_libraries(kumi-usd PRIVATE kumiusd_host_win32 kumiusd_hgi_vulkan kumiusd_hydra
-    kumiusd_ui hio kumihimo::fonts_builtin kumihimo::default_fonts kumiusd_options)
+    kumiusd_ui hd hio kumihimo::fonts_builtin kumihimo::default_fonts kumiusd_options)
 add_dependencies(kumi-usd kumihimo_vulkan_shaders)
 # Checks the views and writes them beside the program, which reads them when it starts.
 kumihimo_add_documents(kumi-usd ROOT views OUTPUT_DIRECTORY views

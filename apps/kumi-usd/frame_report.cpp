@@ -1,15 +1,26 @@
 #include "frame_report.hpp"
+#pragma warning(push, 0)
+#include <pxr/base/tf/stringUtils.h>
+#include <pxr/imaging/hd/tokens.h>
+#pragma warning(pop)
 #include <algorithm>
 #include <cstdio>
+#include <numeric>
 
 namespace kumiusd {
 
 namespace {
 
-std::string median(std::vector<double> samples) {
-    if (samples.empty()) return "not measured";
+std::optional<double> middle_of(std::vector<double> samples) {
+    if (samples.empty()) return std::nullopt;
     const auto middle = samples.begin() + std::ptrdiff_t(samples.size() / 2);
     std::nth_element(samples.begin(), middle, samples.end());
+    return *middle;
+}
+
+std::string median(const std::vector<double>& samples) {
+    const auto middle = middle_of(samples);
+    if (!middle) return "not measured";
     char text[32];
     std::snprintf(text, sizeof(text), "%.3f", *middle);
     return text;
@@ -47,6 +58,23 @@ std::optional<RendererTimings> RendererTimings::read(const pxr::VtDictionary& st
     return result;
 }
 
+RendererUse RendererUse::read(const pxr::VtDictionary& statistics) {
+    RendererUse result;
+    const auto bytes = [&](const pxr::TfToken& name, std::optional<std::size_t>& value) {
+        std::size_t found = 0;
+        if (get(statistics, name.GetText(), found)) value = found;
+    };
+    bytes(pxr::HdPerfTokens->gpuMemoryUsed, result.memory);
+    bytes(pxr::HdPerfTokens->textureMemory, result.textures);
+    bytes(pxr::HdTokens->primvar, result.primvars);
+    bytes(pxr::HdTokens->topology, result.topology);
+    bytes(pxr::HdTokens->drawingShader, result.shaders);
+    // Renderers count them in different types.
+    const auto samples = statistics.find(pxr::HdPerfTokens->numCompletedSamples.GetString());
+    if (samples != statistics.end()) result.samples = pxr::TfStringify(samples->second);
+    return result;
+}
+
 std::string describe_path(const std::string& renderer, const std::optional<RendererTransfers>& transfers) {
     auto text = "Path: " + renderer + " (";
     if (!transfers) {
@@ -75,6 +103,15 @@ void FrameReport::add(const win32::Presenter::Timings& timings, const Render& re
     add_measured(gpu_copy_, timings.gpu_copy);
     add_measured(gpu_swapchain_, timings.gpu_swapchain_wait);
     add_measured(gpu_ui_, timings.gpu_ui);
+}
+
+std::optional<double> FrameReport::hydra() const { return middle_of(cpu_hydra_); }
+std::optional<double> FrameReport::gpu_producer() const { return middle_of(gpu_producer_); }
+std::optional<double> FrameReport::gpu_renderer() const { return middle_of(gpu_renderer_); }
+
+std::optional<double> FrameReport::interval() const {
+    if (intervals_.empty()) return std::nullopt;
+    return std::accumulate(intervals_.begin(), intervals_.end(), 0.) / double(intervals_.size());
 }
 
 std::array<std::string, 2> FrameReport::describe() const {

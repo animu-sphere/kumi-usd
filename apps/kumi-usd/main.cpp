@@ -6,6 +6,7 @@
 #include <hgi_vulkan/device.hpp>
 #include <ui/camera_input.hpp>
 #include <ui/dispatch.hpp>
+#include <ui/heads_up.hpp>
 #include <ui/inspector_panel.hpp>
 #include <ui/pick_input.hpp>
 #include <ui/prim_panel.hpp>
@@ -23,6 +24,7 @@
 #include <kumihimo/ui/runtime.hpp>
 #pragma warning(push, 0)
 #include <pxr/base/tf/stringUtils.h>
+#include <pxr/imaging/hgi/hgi.h>
 #include <pxr/imaging/hio/image.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/attribute.h>
@@ -209,7 +211,9 @@ public:
                                                   .composes_from_state = true});
         open_menu = runtime->state("open-menu", std::string());
         open_prim_menu = runtime->state("open-prim-menu", std::string());
-        caption = runtime->state("caption", std::string());
+        for (std::size_t i = 0; i < hud.size(); ++i) hud[i] = runtime->state("hud-" + std::to_string(i), std::string());
+        figures.renderer = hydra::display_name(options.renderer);
+        figures.hgi = hgi.hgi().GetAPIName().GetString();
         message = runtime->state("message", std::string());
         status.emplace(Status{runtime->state("status-path", std::string("Path: not measured yet")),
                               runtime->state("status-cpu", std::string("CPU ms: not measured yet")),
@@ -285,7 +289,9 @@ public:
             });
         }
         prim_info = runtime->state("prim-info", std::string());
-        view.value("prim_info", *prim_info).value("caption", *caption).value("message", *message);
+        view.value("prim_info", *prim_info).value("message", *message);
+        view.value("hud_renderer", *hud[0]).value("hud_view", *hud[1]);
+        view.value("hud_figures", *hud[2]).value("hud_subtree", *hud[3]);
         view.value("path", (*status)[0]).value("cpu", (*status)[1]).value("gpu", (*status)[2]);
         view.element("prims", [this] { return prims->compose(); });
         view.element("properties", [this] { return properties->compose(); });
@@ -419,6 +425,7 @@ public:
             show_loadable();
             show_prim_kinds();
             show_time();
+            show_heads_up();
         } else {
             changed |= inspector->show(workbench); // Another of its tabs may be chosen, which requests no command.
         }
@@ -437,6 +444,7 @@ public:
         // While time passes, the values follow it at a pace that can be read and leaves the frames their time.
         if (!workbench.animating() || std::chrono::steady_clock::now() - time_shown >= std::chrono::milliseconds(100))
             show_time();
+        show_heads_up();
         if (const auto diagnostics = workbench.take_diagnostics(); !diagnostics.empty()) show_diagnostics(diagnostics);
     }
 
@@ -496,6 +504,20 @@ public:
         highlighted_revision = workbench.revision();
     }
 
+    // Shows what the workbench has and what was last measured over the view.
+    void show_heads_up() {
+        auto text = ui::heads_up(workbench, figures);
+        if (text == hud_shown) return;
+        hud_shown = std::move(text);
+        take(runtime->update([&](authoring::Change& change) {
+            change.set(*hud[0], hud_shown.renderer);
+            change.set(*hud[1], hud_shown.view);
+            change.set(*hud[2], hud_shown.figures);
+            change.set(*hud[3], hud_shown.subtree);
+        }));
+        changed = true;
+    }
+
     // Shows what depends on the time.
     void show_time() {
         changed |= properties->show(workbench);
@@ -511,11 +533,14 @@ public:
             viewport.open(rendered);
             highlighted.clear();
             renderer_frame = 0;
-            report.clear();
+            forget_figures();
         }
         highlight_selection();
         const auto started = presenter.begin();
-        if (!started) return false;
+        if (!started) {
+            last_played.reset();
+            return false;
+        }
         // The render time belongs to the same frame as the timings: the last one in this slot.
         auto& render = renders[started->slot];
         if (presenter.completed() && render) report.add(*presenter.completed(), *render);
@@ -526,9 +551,9 @@ public:
         if (runtime->viewport() != logical) take(runtime->resize(logical));
 
         request = viewport_request(scale);
-        const auto text = std::to_string(request.extent.width) + " x " + std::to_string(request.extent.height);
-        if (caption->read() != text)
-            take(runtime->update([&](authoring::Change& change) { change.set(*caption, text); }));
+        figures.width = request.extent.width;
+        figures.height = request.extent.height;
+        show_heads_up();
         if (request.visible) {
             const auto image =
                 viewport.render(presenter, *started, {request.extent.width, request.extent.height},
@@ -537,6 +562,11 @@ public:
             render = {viewport.cpu_render(), new_renderer_timings()};
         }
         presenter.end(runtime->frame(), logical, scale, capture);
+        // Only between two frames of one playback, which no dialog or opening of a stage came between.
+        const auto now = std::chrono::steady_clock::now();
+        if (workbench.animating() && last_played)
+            report.add_interval(std::chrono::duration<double, std::milli>(now - *last_played).count());
+        last_played = workbench.animating() ? std::optional(now) : std::nullopt;
         changed = request.visible && (!viewport.converged() || highlight_waits);
         return true;
     }
@@ -547,12 +577,32 @@ public:
         const auto statistics = viewport.statistics();
         const auto path = describe_path(renderer, RendererTransfers::read(statistics));
         reports_timings = RendererTimings::read(statistics).has_value();
+        figures.render = report.hydra();
+        figures.interval = report.interval();
+        figures.gpu_span = report.gpu_producer();
+        figures.gpu_renderer = report.gpu_renderer();
+        auto use = RendererUse::read(statistics);
+        // OpenUSD 26.08 adds Storm's textures to its total twice: HdStResourceRegistry::_TallyResourceAllocation() does,
+        // and then HdStRenderDelegate::GetRenderStats().
+        if (renderer == hydra::storm() && use.memory && use.textures)
+            *use.memory -= std::min(*use.memory, *use.textures);
+        figures.memory.reset();
+        if (use.memory) figures.memory = {*use.memory, use.primvars, use.topology, use.shaders, use.textures};
+        figures.samples = use.samples;
+        show_heads_up();
         take(runtime->update([&](authoring::Change& change) {
             change.set((*status)[0], path);
             change.set((*status)[1], times[0]);
             change.set((*status)[2], times[1]);
         }));
         report.clear();
+    }
+
+    // Of another stage.
+    void forget_figures() {
+        report.clear();
+        last_played.reset();
+        figures = {.renderer = figures.renderer, .hgi = figures.hgi};
     }
 
     void run() {
@@ -564,7 +614,9 @@ public:
             settle();
             const auto now = std::chrono::steady_clock::now();
             // The time does not catch up on a dialog or on the opening of a stage.
-            if (!std::exchange(blocked, false) && moving)
+            if (std::exchange(blocked, false))
+                last_played.reset();
+            else if (moving)
                 workbench.advance(std::chrono::duration<double>(now - last).count());
             last = now;
             changed |= window.take_exposed();
@@ -623,8 +675,11 @@ public:
     bool choosing = false;                                   // The user asked to open a stage.
     std::optional<ui::ViewMenu::ImageRequest> image_request; // And for the image in the view.
     bool blocked = false;                                    // Something held up the main loop since the last frame.
-    Text caption;
-    Text message; // What went wrong last.
+    std::array<Text, 4> hud;                                 // In the order of ui::HeadsUpText.
+    ui::HeadsUpText hud_shown;
+    ui::RenderFigures figures;                                        // As last reported.
+    std::optional<std::chrono::steady_clock::time_point> last_played; // When the last frame was shown, while playing.
+    Text message;                                                     // What went wrong last.
     std::optional<Status> status;
     FrameReport report; // Of the frames since the status was last shown.
     std::array<std::optional<FrameReport::Render>, win32::Presenter::frames_in_flight> renders; // Each slot's last.
@@ -729,6 +784,9 @@ Color viewport_pixel(const Application& app, const win32::Capture& capture, doub
     return {bytes[0], bytes[1], bytes[2]};
 }
 
+// For the checks that compare the view's pixels, which the heads-up display would cover in part.
+const workbench::ShowHeadsUp without_heads_up{{.shown = false}};
+
 // Compares the viewport's pixels in a capture with the fixture, and checks that the UI surrounds it. The camera has moved
 // by `pan` in the fixture's plane.
 void check_frame(Application& app, VkExtent2D size, std::array<double, 2> pan = {}) {
@@ -738,7 +796,7 @@ void check_frame(Application& app, VkExtent2D size, std::array<double, 2> pan = 
            "the swapchain follows the window's size");
     const auto aspect = double(app.request.extent.width) / app.request.extent.height;
     int checked = 0, object = 0;
-    // Samples stay clear of the caption at the top left and of the shapes' edges.
+    // Samples stay clear of the shapes' edges.
     for (const double v : {0.2, 0.35, 0.45, 0.65, 0.9})
         for (double u = 0.01; u < 0.995; u += 0.01) {
             const auto x = (2 * u - 1) * aspect + pan[0], y = 1 - 2 * v + pan[1];
@@ -868,6 +926,89 @@ void press(Application& app, WPARAM code, std::initializer_list<int> held) {
     SendMessageW(app.window.handle(), code == VK_F10 ? WM_SYSKEYDOWN : WM_KEYDOWN, code, 1);
     SetKeyboardState(std::array<BYTE, 256>{}.data());
     app.dispatch_input();
+}
+
+// The heads-up display is in the corners of the view, says what was measured, and costs ordinary frames no readback.
+void check_heads_up(Application& app, bool merlin) {
+    const auto shows = [&](const char* id, const std::string& text) {
+        const auto node = app.runtime->semantic(id);
+        return node && node.value->name.find(text) != std::string::npos;
+    };
+    const auto playing = app.workbench.playing();
+    const auto time = app.workbench.time();
+    require(app.workbench, workbench::ShowHeadsUp{{.gpu = true, .subtree = true}});
+    app.settle();
+    expect(app.frame(), "the heads-up display presents");
+    app.report.clear();
+    const auto before = app.presenter.counters();
+    const auto copies = app.viewport.copies().count;
+    for (int i = 0; i < 60; ++i) {
+        app.workbench.advance(1.0 / 60);
+        app.window.poll(false); // Without settling, which would also update the timeline's texts.
+        expect(app.frame(), "a frame below the heads-up display presents");
+        expect(app.presenter.completed()->cpu_idle_wait == 0, "the heads-up display does not wait for the device");
+    }
+    const auto& after = app.presenter.counters();
+    expect(after.frames == before.frames + 60 && after.capture_readbacks == before.capture_readbacks &&
+               app.viewport.copies().count == copies + 60,
+           "the heads-up display reads nothing back");
+    expect(after.glyph_uploads <= before.glyph_uploads + win32::Presenter::frames_in_flight,
+           "an unchanged heads-up display uploads no glyphs");
+    app.show_report();
+    win32::Capture capture;
+    expect(app.frame(&capture), "measured figures present");
+    for (const char* id : {"hud-renderer", "hud-view", "hud-figures", "hud-subtree"})
+        std::cout << take(app.runtime->semantic(id)).name << '\n';
+    const auto& extent = app.request.extent;
+    expect(shows("hud-renderer", merlin ? "Merlin" : "Hydra: Storm") && shows("hud-renderer", "Hgi: Vulkan") &&
+               shows("hud-renderer", std::to_string(extent.width) + " x " + std::to_string(extent.height)),
+           "the renderer, its Hgi and the size are named");
+    expect(shows("hud-view", "Camera: Camera\nComplexity: Low"), "the camera and complexity are named");
+    expect(shows("hud-figures", "Playback: ") && shows("hud-figures", " FPS)") &&
+               !shows("hud-figures", "Render (CPU): not") && !shows("hud-figures", "GPU scene span: not"),
+           "the frames are measured");
+    expect(shows("hud-figures", "GPU renderer: not measured") != merlin &&
+               shows("hud-figures", "GPU memory: not reported") == merlin &&
+               shows("hud-figures", "textures: ") != merlin,
+           "what the renderer reports is shown, and what it does not is said");
+    expect(shows("hud-subtree", "Mesh: ") && shows("hud-subtree", "Faces: "), "the whole stage is counted");
+
+    // Each is in its corner of the view.
+    const auto& view = app.request.content;
+    const auto box = [&](const char* id) {
+        return take(app.runtime->semantic(id)).visible_bounds(app.runtime->presentation().layout);
+    };
+    const auto near_edges = [&](const char* id, bool right, bool bottom) {
+        const auto [origin, size] = box(id);
+        const auto x = right ? view.origin.x + view.size.width - origin.x - size.width : origin.x - view.origin.x;
+        const auto y = bottom ? view.origin.y + view.size.height - origin.y - size.height : origin.y - view.origin.y;
+        return x >= 0 && x < 12 && y >= 0 && y < 12;
+    };
+    expect(near_edges("hud-subtree", false, false) && near_edges("hud-renderer", true, false) &&
+               near_edges("hud-figures", false, true) && near_edges("hud-view", true, true),
+           "the heads-up display is in the corners");
+    const auto [origin, size] = box("hud-view");
+    const auto u = (origin.x + 3 - view.origin.x) / view.size.width,
+               v = (origin.y + 3 - view.origin.y) / view.size.height;
+    expect(!close(viewport_pixel(app, capture, u, v),
+                  fixture_color((2 * u - 1) * extent.width / extent.height, 1 - 2 * v, app.workbench.time())),
+           "the heads-up display is drawn over the scene");
+
+    require(app.workbench, workbench::SetPlaying{false});
+    app.settle();
+    expect(shows("hud-figures", "Playback: stopped"), "a still stage has no playback rate");
+    press(app, 'D', {VK_CONTROL});
+    app.settle();
+    expect(app.frame() && !app.runtime->semantic("hud-renderer") && !app.runtime->semantic("hud-figures"),
+           "Ctrl+D hides the heads-up display");
+    press(app, 'D', {VK_CONTROL});
+    app.settle();
+    expect(app.frame() && shows("hud-figures", "Playback"), "Ctrl+D shows it again");
+    require(app.workbench, without_heads_up);
+    require(app.workbench, workbench::SetTime{time});
+    require(app.workbench, workbench::SetPlaying{playing});
+    app.settle();
+    app.show_time(); // Also while the stage plays, when it waits otherwise. The Play button toggles what it shows.
 }
 
 // The keyboard opens a menu, moves in it and closes it.
@@ -1092,10 +1233,14 @@ void check_camera(Application& app) {
     check_frame(app, initial_size, {-60 * unit, -20 * unit});
 
     const auto height = app.workbench.view_height(1);
-    auto at = center(app, "caption"); // Which leaves its input to the scene.
+    require(app.workbench, workbench::ShowHeadsUp{});
+    app.settle();
+    auto at = center(app, "hud-renderer"); // Which leaves its input to the scene.
     ClientToScreen(window, &at);
     SendMessageW(window, WM_MOUSEWHEEL, MAKEWPARAM(0, WHEEL_DELTA), MAKELPARAM(at.x, at.y));
     app.dispatch_input();
+    require(app.workbench, without_heads_up);
+    app.settle();
     expect(app.workbench.view_height(1) < height, "the wheel zooms in");
     alt(true);
     send(WM_RBUTTONDOWN, MK_RBUTTON, 0, 0);
@@ -1548,7 +1693,6 @@ def DistantLight "Light"
         std::size_t wrong = 0;
         for (auto row = top; row < bottom; ++row)
             for (auto column = left; column < right; ++column) {
-                if (row - top < 40 * scale && column - left < 200 * scale) continue; // The caption.
                 const auto* shown = &window.pixels[(std::size_t(row) * window.extent.width + column) * 4];
                 const auto* own = &drawn.pixels[(std::size_t(row - top) * drawn.extent.width + (column - left)) * 4];
                 wrong += !close({shown[0], shown[1], shown[2]}, {own[0], own[1], own[2]});
@@ -1571,7 +1715,8 @@ def DistantLight "Light"
     app.copy_image = copy_image;
 
     require(app.workbench, workbench::ShowPurposes{});
-    expect(app.workbench.display() == workbench::DisplaySettings{}, "the settings are as at first");
+    expect(app.workbench.display() == workbench::DisplaySettings{.heads_up = without_heads_up.heads_up},
+           "the settings are as at first");
     require(app.workbench, workbench::OpenStage{options.stage, pxr::SdfPath("/Camera")});
     require(app.workbench, workbench::SetPlaying{playing});
     app.settle();
@@ -1855,6 +2000,8 @@ void check_workflow(Application& app, const Options& options) {
 void check_free_camera(Options options) {
     options.camera = {};
     Application app(options);
+    require(app.workbench, without_heads_up);
+    app.settle();
     app.window.poll(false);
     win32::Capture capture;
     expect(app.frame(&capture), "the free camera's view presents");
@@ -1873,6 +2020,9 @@ void smoke(Options options) {
         std::cout << "Device: " << properties.deviceName << ", from HgiVulkan\nRenderer: " << options.renderer << '\n';
         expect_no_errors(app, "during startup");
         expect_validation(app);
+        expect(app.workbench.display().heads_up.shown, "the heads-up display is shown at first");
+        require(app.workbench, without_heads_up);
+        app.settle();
 
         app.window.poll(false);
         check_frame(app, initial_size);
@@ -1893,6 +2043,7 @@ void smoke(Options options) {
                "unchanged text uploads no glyphs");
         if (merlin) check_merlin_copies(app, *transfers, 60);
         check_report(app, merlin);
+        check_heads_up(app, merlin);
         check_playing(app);
         check_timeline(app);
         check_menus(app);
@@ -1965,6 +2116,7 @@ void fit_viewport(Application& app, const Options& options) {
 void benchmark(const Options& options) {
     constexpr int warmup = 60;
     Application app(options);
+    require(app.workbench, without_heads_up); // As in usdview. The last image shows the scene alone.
     fit_viewport(app, options);
 
     std::ofstream file(options.benchmark);
