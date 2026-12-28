@@ -67,7 +67,7 @@ The [package](../guides/build.md#package) distributes the following, and has the
 
 | Part | License | Where the text comes from |
 | --- | --- | --- |
-| OpenUSD, with what it bundles, such as libavif, libaom and OpenEXR | Tomorrow Open Source Technology License 1.0, and those that its file lists | Fetched from the tag, because the pinned SDK lacks it. Runtimes built with OpenStrata 0.23.22 or newer [include it](https://github.com/animu-sphere/open-strata/issues/312), but on 2026-12-29 none with Vulkan for Windows was published |
+| OpenUSD, with what it bundles, such as libavif, libaom and OpenEXR | Tomorrow Open Source Technology License 1.0, and those that its file lists | Fetched from the tag, because the pinned SDK lacks it. Runtimes built with OpenStrata 0.23.22 or newer [include it](https://github.com/animu-sphere/open-strata/issues/312), but on 2026-12-29 none with Vulkan for Windows was published ([open-strata#319](https://github.com/animu-sphere/open-strata/issues/319)). When the pin moves to one, the downloads can go |
 | OpenSubdiv, in OpenUSD and Merlin | Its own `LICENSE.txt` and `NOTICE.txt` | Fetched from the tag |
 | oneTBB | Apache 2.0 | Fetched from the tag |
 | MaterialX | Apache 2.0, and those in its `THIRD-PARTY.md` | The SDK |
