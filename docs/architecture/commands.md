@@ -49,7 +49,7 @@ Every command declares its kind, which determines the permissions it needs.
 
 The rules for agents are in [automation](automation.md#permissions).
 
-The edit kind changes the stage but reaches nothing outside the session, because [edits go to the session layer](stage-session.md#implemented-edits). Such a command needs no approval from a person who uses the UI. What an agent needs for it comes with [permissions](automation.md#permissions). Writing to a layer that has a file will be a decision of its own.
+The edit kind changes the stage but reaches nothing outside the session, because [edits go to the session layer](stage-session.md#implemented-edits). Such a command needs no approval from a person who uses the UI. An agent needs the [permission](automation.md#implemented-an-agent-in-process) for it. Writing to a layer that has a file will be a decision of its own.
 
 ## Implemented: commands
 
@@ -96,9 +96,9 @@ Each is a type with its own arguments, and a request holds one of them. A reques
 
 The command line's stage and camera, the file dialog, the menus, the [variants](stage-session.md#implemented-variants), the [timeline](stage-session.md#implemented-timeline) and their [shortcuts](#menus-and-shortcuts), the [prim tree](stage-session.md#implemented-prim-tree), the [property list](stage-session.md#implemented-properties) and the mouse in the viewport, for the [camera](stage-session.md#implemented-camera) and for [picking](stage-session.md#implemented-picking), go through these commands. The choice of the renderer on the command line does not yet.
 
-A request also states its source. It is recorded in the [command trace](automation.md#implemented-command-trace), and nothing depends on it yet.
+A request also states its source. It is recorded in the [command trace](automation.md#implemented-command-trace), and a request from an agent is refused without [permission or approval](automation.md#implemented-an-agent-in-process).
 
-Not implemented: permissions and approval, cancellation, and the read and save kinds. They come with their first use. Until then, reading goes [past the commands](inspection.md#implemented-snapshots).
+Not implemented: cancellation, and the read and save kinds. They come with their first use. Reading goes [past the commands](inspection.md#implemented-snapshots), and has its own permission for agents.
 
 ### Menus and shortcuts
 

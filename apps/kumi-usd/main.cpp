@@ -3,6 +3,7 @@
 // requests commands.
 #include "frame_report.hpp"
 #include "viewport.hpp"
+#include <automation/agent.hpp>
 #include <automation/command_trace.hpp>
 #include <hgi_vulkan/device.hpp>
 #include <inspection/observer.hpp>
@@ -2601,7 +2602,31 @@ void check_trace(Options options) {
         app.requested.push_back(workbench::SetRendererSettings{{{flag->key, !std::get<bool>(flag->value)}}});
         app.requested.push_back(workbench::SelectPrims{{pxr::SdfPath("/World/Ground")}});
         app.requested.push_back(workbench::FrameSelection{});
-        app.requested.push_back(workbench::OrbitCamera{20, 10});
+        app.execute_requested();
+        {
+            // An agent in process turns the camera, after a person has agreed, and reads what the window shows.
+            using pxr::JsObject, pxr::JsValue;
+            automation::Agent agent(app.workbench, app.observer);
+            const JsObject orbit{{"command", JsValue("camera.orbit")},
+                                 {"arguments", JsObject{{"left", JsValue(20)}, {"up", JsValue(10)}}}};
+            app.workbench.grant({.read = true, .view_state = workbench::Permission::ask});
+            const auto before = view_of(app.workbench);
+            agent.call("command.run", orbit);
+            expect(view_of(app.workbench) == before && agent.waiting().size() == 1, "an agent waits for approval");
+            expect(agent.decide(agent.waiting().front().id, true).outcome == workbench::Outcome::succeeded &&
+                       !(view_of(app.workbench) == before),
+                   "an approved agent turns the camera");
+            app.settle();
+            expect(app.frame(), "a frame after an agent's command presents");
+            const auto session = agent.call("observe.session", {});
+            const auto presentation = agent.call("observe.presentation", {});
+            expect(session.contains("result") && presentation.contains("result") &&
+                       session.at("result").GetJsObject().at("frame").GetJsObject().contains("id") &&
+                       !session.at("result").GetJsObject().at("renderer").GetJsObject().contains("unavailable") &&
+                       presentation.at("result").GetJsObject().at("frames").GetUInt64() > 0,
+                   "an agent reads what the window shows");
+            app.workbench.grant({});
+        }
         app.requested.push_back(workbench::SelectPrims{{pxr::SdfPath("/Nowhere")}});
         app.execute_requested();
         settings = app.workbench.renderer()->settings();
@@ -2617,7 +2642,8 @@ void check_trace(Options options) {
     const auto entries = automation::read_trace(trace);
     std::filesystem::remove(trace);
     expect(entries.size() == 9 && entries.front().request.source == Source::command_line && entries.front().input &&
-               entries.back().request.source == Source::person &&
+               entries.back().request.source == Source::person && entries[7].request.source == Source::agent &&
+               entries[7].request.approved && entries[7].permission == workbench::Permission::ask &&
                entries.back().result.outcome == workbench::Outcome::refused,
            "the trace has every command with its source and result");
     Application app(options);

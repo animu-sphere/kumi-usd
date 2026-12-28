@@ -13,6 +13,8 @@
 
 namespace kumiusd::automation {
 
+class Agent;
+
 // The files that a stage's layers were read from, to tell whether another stage has the same ones wherever they are.
 struct Input {
     // Of a longer file, only this many bytes and its size count.
@@ -30,7 +32,8 @@ struct TraceEntry {
     workbench::Revision before = 0; // The stage's revision when the command ran, or was refused.
     double time = 0;                // The session's then. 0 without a stage.
     workbench::Result result;
-    std::optional<Input> input; // After a command that read files.
+    std::optional<Input> input;                      // After a command that read files.
+    std::optional<workbench::Permission> permission; // Of an agent, for this command.
 };
 
 // One line of JSON each. Reading throws std::runtime_error if it is not one.
@@ -45,13 +48,15 @@ public:
     explicit TraceRecorder(const std::filesystem::path&);
     // Records from now on, for as long as this object exists.
     void record(workbench::Workbench&);
+    // Also records what an agent asks for, whether or not it becomes a command, but not the answers' content.
+    void record(Agent&);
     bool failed() const { return !file_; } // Something could not be written, so that the file is not complete.
 
 private:
     std::ofstream file_;
 };
 
-// All entries of a file or stream. A last line without its end is left out. Throws std::runtime_error, with the number
+// All commands of a file or stream, without what agents asked for. A last line without its end is left out. Throws std::runtime_error, with the number
 // of the line, if there is anything else than entries of the known version.
 std::vector<TraceEntry> read_trace(std::istream&);
 std::vector<TraceEntry> read_trace(const std::filesystem::path&);
@@ -66,6 +71,7 @@ struct Difference {
 //
 // `stage` is opened instead of the first one, unless it is empty. `after` is called after each command. Changes that
 // something else than commands made are not repeated, and are told as differences.
+// An agent's commands get the permission that they had, and the workbench keeps its own for others.
 std::vector<Difference> repeat(const std::vector<TraceEntry>&, workbench::Workbench&, const std::string& stage = {},
                                const std::function<void(const TraceEntry&)>& after = {});
 
