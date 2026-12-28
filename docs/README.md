@@ -18,7 +18,7 @@ Each fact has one owning page. Other pages link to it.
 | [Requirements](requirements/usdview-parity.md) | What users and KumiUSD need, and why | How it is implemented |
 | [Performance](performance/methodology.md) | How to measure, workloads, results | Design of the measured paths |
 | [Reference](reference/support-matrix.md) | Support status, dependency versions, licensing | Future plans |
-| [Guides](guides/build.md) | How to build, run and test | Version pins |
+| [Guides](guides/build.md) | How to build, run, test and connect an agent | Version pins |
 | [Integrations](integrations/openusd-plugins.md) | How plugins and renderers connect | Shared contracts |
 | [Reports](reports/2026-12-27-storm-blank-viewport.md) | What an investigation of a defect saw, tried and left open, as of its date | Support status |
 | [Roadmap](roadmap/current.md) | Unfinished work, exit criteria, open decisions | Completed work |
@@ -66,7 +66,7 @@ Architecture pages describe **intended design**, except for sections marked as i
 
 ### Guides
 
-[Build and run](guides/build.md)
+[Build and run](guides/build.md) · [Let an agent connect](guides/agents.md)
 
 ### Integrations
 

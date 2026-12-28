@@ -10,7 +10,6 @@ Milestones that are not started, in intended order. [Current work](current.md) h
 
 | Decision | Needed by | How to decide |
 | --- | --- | --- |
-| Agent transport | M3 | Implement the shared operation contract first, then choose among MCP, RPC and others |
 | Role of OpenStrata | M4 | Find out what is usable in practice for environments and distribution |
 | macOS, Linux and Metal | Unscheduled | Validate after Windows with Vulkan works |
 

@@ -1,5 +1,6 @@
 #include <automation/agent.hpp>
 #include <automation/command_text.hpp>
+#include <automation/json_line.hpp>
 #include <automation/json_values.hpp>
 #include <automation/observation_text.hpp>
 #include <algorithm>
@@ -90,6 +91,25 @@ const std::map<std::string, Observation, std::less<>> observations{
      }},
 };
 
+// Spells out what a text can use to look like another one: controls, characters without a shape, and those that change
+// the direction of others.
+std::string readable(const std::string& text) {
+    std::ostringstream result;
+    for (const auto character : TfUtf8CodePointView(text)) {
+        const auto code = character.AsUInt32();
+        const auto among = [&](std::uint32_t first, std::uint32_t last) { return code >= first && code <= last; };
+        if (among(0, 0x1f) || among(0x7f, 0xa0) || code == 0xad || code == 0x34f || code == 0x61c ||
+            among(0x115f, 0x1160) || among(0x17b4, 0x17b5) || among(0x180b, 0x180f) || among(0x2000, 0x200f) ||
+            among(0x2028, 0x202f) || among(0x205f, 0x206f) || code == 0x3000 || code == 0x3164 ||
+            among(0xfe00, 0xfe0f) || code == 0xfeff || code == 0xffa0 || among(0xfff0, 0xfffd) ||
+            among(0xe0000, 0xe0fff))
+            result << "\\u{" << std::hex << code << "}";
+        else
+            result << character;
+    }
+    return result.str();
+}
+
 JsObject list_commands(Permissions permissions) {
     constexpr std::array kinds{"view_state", "edit", "external_access"};
     constexpr std::array names{"refuse", "ask", "allow"};
@@ -107,6 +127,7 @@ JsObject list_commands(Permissions permissions) {
 Agent::Agent(Workbench& workbench, const Observer& observer) : workbench_(workbench), observer_(observer) {}
 
 Agent::~Agent() {
+    shower_ = {}; // The application is going away too.
     while (!waiting_.empty()) decide(waiting_.front().id, false);
 }
 
@@ -118,6 +139,30 @@ JsObject Agent::call(const std::string& operation, const JsObject& arguments) {
         result = error("invalid", problem.what());
     }
     if (listener_) listener_(operation, arguments, result);
+    return result;
+}
+
+std::string Agent::call(const std::string& line) {
+    std::string operation;
+    JsObject arguments;
+    try {
+        for (const auto& [name, value] : read_line(line)) {
+            if (name == "operation")
+                read(value, operation);
+            else if (name == "arguments")
+                arguments = object(value);
+            else
+                fail("A request has only an operation and its arguments");
+        }
+    } catch (const std::runtime_error& problem) {
+        return write_line(error("invalid", problem.what()));
+    }
+    return write_line(call(operation, arguments));
+}
+
+Result Agent::execute(const Request& request) {
+    auto result = workbench_.execute(request);
+    if (shower_) shower_(request.command, result);
     return result;
 }
 
@@ -158,14 +203,16 @@ JsObject Agent::run(const JsObject& arguments) {
     }
     Request request{read_command(id, of_command), revision, Source::agent};
     auto permissions = workbench_.permissions();
-    if (permissions.of(kind(request.command)) != Permission::ask) return reply(workbench_.execute(request));
+    if (permissions.of(kind(request.command)) != Permission::ask) return reply(execute(request));
     if (waiting_.size() == waiting_limit)
         return error("busy", "Too many requests wait for a person to decide. Try again after one of them has");
     if (!request.revision) {
         workbench_.settle();
         request.revision = workbench_.revision();
     }
-    waiting_.push_back({++last_, std::move(request)});
+    auto shown = readable(write_line(write_arguments(request.command)));
+    if (shown.size() > readable_limit) fail("The arguments are too long for a person to decide about them");
+    waiting_.push_back({++last_, std::move(request), std::move(shown)});
     return waits(last_);
 }
 
@@ -186,7 +233,7 @@ Result Agent::decide(std::uint64_t id, bool approved) {
         asking.of(kind(request.command)) = Permission::ask;
         workbench_.grant(asking);
     }
-    auto result = workbench_.execute(request);
+    auto result = execute(request);
     workbench_.grant(own);
     decided_.emplace_back(id, result);
     if (decided_.size() > kept_results) decided_.pop_front();

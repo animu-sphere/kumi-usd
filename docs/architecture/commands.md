@@ -102,7 +102,7 @@ Not implemented: cancellation, and the read and save kinds. They come with their
 
 ### Menus and shortcuts
 
-The window is laid out as usdview's, which has no toolbar: a menu bar for the window, the prim tree with a menu bar of its own at the top left, the viewport with its own menu bar at the top right, the properties at the bottom left, the [inspector](stage-session.md#implemented-inspector) at the bottom right, and below, the Play button beside the frame slider and its fields. The borders between the four can be moved. Menus and items are named and placed as in usdview, and only those that work are there.
+The window is laid out as usdview's, which has no toolbar: a menu bar for the window, the prim tree with a menu bar of its own at the top left, the viewport with its own menu bar at the top right, the properties at the bottom left, the [inspector](stage-session.md#implemented-inspector) at the bottom right, and below, the Play button beside the frame slider and its fields. The borders between the four can be moved. Menus and items are named and placed as in usdview, except the Agent menu, and only those that work are there.
 
 | Menu or button | Key | Command |
 | --- | --- | --- |
@@ -111,6 +111,7 @@ The window is laid out as usdview's, which has no toolbar: a menu bar for the wi
 | File > Reload All Layers | Ctrl+R | `stage.reload` |
 | File > Quit | Ctrl+Q | None; closes the window |
 | Edit > Load, Edit > Unload | | `prims.load`, for the selected prims |
+| Agent > Let Agents Connect | | None; [opens the window to agents](automation.md#implemented-mcp-for-the-open-window). usdview has no such menu |
 | Show > Inactive Prims, Prototype Prims, Undefined Prims, Abstract Prims | | `prims.show` |
 | Renderer > Hydra Settings | | `renderer.settings`, at once for one that is on or off, and after the dialog for the others |
 | Renderer > Hydra AOVs | | `view.aov` |

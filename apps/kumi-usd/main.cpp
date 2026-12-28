@@ -3,10 +3,13 @@
 // requests commands.
 #include "frame_report.hpp"
 #include "viewport.hpp"
+#include <agent/pipe.hpp>
 #include <automation/agent.hpp>
 #include <automation/command_trace.hpp>
+#include <automation/json_line.hpp>
 #include <hgi_vulkan/device.hpp>
 #include <inspection/observer.hpp>
+#include <ui/agent_panel.hpp>
 #include <ui/camera_input.hpp>
 #include <ui/dispatch.hpp>
 #include <ui/heads_up.hpp>
@@ -43,11 +46,13 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <future>
 #include <iomanip>
 #include <iostream>
 #include <iterator>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -125,9 +130,10 @@ struct Options {
     // A benchmark run writes its raw samples to this file and its last image beside it, as .ppm.
     std::filesystem::path benchmark;
     std::filesystem::path interaction_benchmark; // Also writes raw samples, of operating the panels.
-    std::filesystem::path trace;                 // Where to record the commands.
-    std::filesystem::path repeat;                // Such a record, to repeat before anything else.
-    std::filesystem::path pick_benchmark;        // And of picking and highlighting in the view.
+    std::string agents;                   // The name at which agents can connect from the start. Empty for no agents.
+    std::filesystem::path trace;          // Where to record the commands.
+    std::filesystem::path repeat;         // Such a record, to repeat before anything else.
+    std::filesystem::path pick_benchmark; // And of picking and highlighting in the view.
     int viewport_width = 1280, viewport_height = 720, frames = 300;
     bool vsync = true;
 };
@@ -258,6 +264,15 @@ public:
             *runtime, "viewport", [this] { return viewport.can_pick(); },
             [this](double x, double y) { return pick(x, y); },
             [this](workbench::Command command) { requested.push_back(std::move(command)); });
+        agent_panel.emplace(*runtime, load_view("agent.kumihimo"),
+                            [this](std::uint64_t id, bool approved) { decisions.emplace_back(id, approved); });
+        listening = runtime->state("listening", false);
+        if (!options.agents.empty()) agents_name = options.agents;
+        if (recorder) recorder->record(agent);
+        agent.show_with([this](const workbench::Command& command, const workbench::Result& result) {
+            show_result(command, result.diagnostics);
+            show_executed(true);
+        });
         auto view = load_view("window.kumihimo");
         top_height = runtime->state("top_height", 440.f);
         view.bind("top_height", *top_height);
@@ -298,6 +313,9 @@ public:
         };
         menu("menu.file", "File menu", "file", open_menu);
         menu("menu.edit", "Edit menu", "edit", open_menu);
+        menu("menu.agent", "Agent menu", "agent", open_menu);
+        item("agent.listen", "Let Agents Connect", [this] { switch_listening = true; });
+        view.bind("listening", *listening);
         menu("menu.show", "Show menu", "show", open_prim_menu);
         view.value("open_menu", *open_menu).value("open_prim_menu", *open_prim_menu);
         // Each shows or hides one kind of prims.
@@ -320,6 +338,7 @@ public:
         view.element("properties", [this] { return properties->compose(); });
         view.element("inspector", [this] { return inspector->compose(); });
         view.element("timeline", [this] { return timeline->compose(); });
+        view.element("agent", [this] { return agent_panel->compose(); });
         view.element("renderer_dialog", [this] { return renderer_dialog->compose(); });
         view.element("view_menu", [this] { return view_menu->compose(); });
         take(runtime->mount(view));
@@ -332,6 +351,7 @@ public:
         window.ignores_user = options.smoke;
         window.redraw = [this] { frame(); };
         show_title();
+        if (!options.agents.empty()) listen(true);
     }
 
     void dispatch_input() {
@@ -350,6 +370,7 @@ public:
             changed |= update.replaced;
             for (const auto& problem : update.diagnostics) std::cerr << problem.message << '\n';
             execute_requested(); // Before the next event, which may depend on the new state.
+            decide_for_agents();
         }
         if (std::exchange(choosing, false)) {
             blocked = true;
@@ -436,17 +457,68 @@ public:
     // Executes the commands that the UI requested, and shows the resulting state.
     void execute_requested() {
         const bool any = !requested.empty();
-        for (auto& command : std::exchange(requested, {})) {
-            const auto id = workbench::id(command);
-            const bool slow = workbench::kind(command) != workbench::Kind::view_state;
-            auto diagnostics = workbench.execute({std::move(command), {}, Source::person}).diagnostics;
-            for (auto& diagnostic : workbench.take_diagnostics()) diagnostics.push_back(std::move(diagnostic));
-            show_diagnostics(diagnostics, Origin::command, id);
-            blocked |= slow;
-            if (slow) show_title();
-            changed = true;
+        for (const auto& command : std::exchange(requested, {})) {
+            const auto result = workbench.execute({command, {}, Source::person});
+            show_result(command, result.diagnostics);
         }
         show_executed(any);
+    }
+
+    // Shows what a command that has just run said, and what is new after it.
+    void show_result(const workbench::Command& command, std::vector<usd::Diagnostic> diagnostics) {
+        const bool slow = workbench::kind(command) != workbench::Kind::view_state;
+        for (auto& diagnostic : workbench.take_diagnostics()) diagnostics.push_back(std::move(diagnostic));
+        show_diagnostics(diagnostics, Origin::command, workbench::id(command));
+        blocked |= slow;
+        if (slow) show_title();
+        changed = true;
+    }
+
+    // ---- Agents --------------------------------------------------------------------------------------------------
+
+    // Lets agents connect, or ends that. What they may do stays as a person chose it.
+    void listen(bool now) {
+        connection.reset();
+        if (now) {
+            try {
+                // A posted message ends the wait of window.poll(), and also reaches a window that waits by itself.
+                connection.emplace(agents_name, [window = window.handle()] { PostMessageW(window, WM_NULL, 0, 0); });
+            } catch (const std::runtime_error& error) {
+                show_diagnostics({{usd::Diagnostic::Severity::error, error.what()}}, Origin::application);
+            }
+        }
+        take(runtime->update([&](authoring::Change& change) { change.set(*listening, connection.has_value()); }));
+        changed = true;
+        show_agents();
+    }
+
+    // Carries out what a person chose in the window about agents.
+    void decide_for_agents() {
+        if (std::exchange(switch_listening, false)) listen(!connection);
+        if (const auto chosen = agent_panel->chosen()) workbench.grant(*chosen);
+        for (const auto& [id, approved] : std::exchange(decisions, {}))
+            if (std::ranges::find(agent.waiting(), id, &automation::Agent::Waiting::id) != agent.waiting().end())
+                agent.decide(id, approved);
+        show_agents();
+    }
+
+    // Answers an agent that asked for something. Call when the workbench is settled, between frames.
+    void answer_agents() {
+        if (!connection) return;
+        if (const auto line = connection->take()) {
+            connection->answer(agent.call(*line));
+            show_agents();
+        }
+    }
+
+    void show_agents() {
+        std::optional<ui::AgentPanel::Request> next;
+        if (const auto& waiting = agent.waiting(); !waiting.empty()) {
+            const auto& [id, asked, arguments] = waiting.front();
+            next = {id, std::string(workbench::id(asked.command)), workbench::kind(asked.command), arguments,
+                    waiting.size() - 1};
+        }
+        changed |= agent_panel->show(connection ? agents_name : std::string(), workbench.permissions(), next);
     }
 
     // Shows the state after commands, or after input that may have requested none.
@@ -674,6 +746,7 @@ public:
             window.poll(!moving && !changed); // An idle window sleeps until a message arrives.
             dispatch_input();
             settle();
+            answer_agents();
             const auto now = std::chrono::steady_clock::now();
             // The time does not catch up on a dialog or on the opening of a stage.
             if (std::exchange(blocked, false))
@@ -800,6 +873,13 @@ public:
     bool recording_failed = false;                // That was told.
     bool changed = true;
     const inspection::Observer observer{workbench, log, this};
+    std::optional<ui::AgentPanel> agent_panel;
+    std::optional<kumihimo::Signal<bool>> listening;       // As the menu shows it.
+    std::string agents_name = "default";                   // Where agents connect.
+    bool switch_listening = false;                         // A person asked for it.
+    std::vector<std::pair<std::uint64_t, bool>> decisions; // By a person about waiting requests, not carried out yet.
+    automation::Agent agent{workbench, observer};          // All that connect are one.
+    std::optional<agent::PipeServer> connection;           // While agents can connect.
 
 private:
     using Why = inspection::Unavailable::Why;
@@ -1773,6 +1853,9 @@ def DistantLight "Light"
     std::vector<win32::Capture> lines;
     for (const char key : {'0', '4'}) {
         press(app, key, {VK_CONTROL});
+        expect(app.workbench.display().shading ==
+                   (key == '0' ? workbench::Shading::wireframe : workbench::Shading::points),
+               "the keys for lines and points arrive");
         lines.push_back(image());
         expect(close(at(lines.back(), round, 0), dark), "lines and points leave the faces out");
         bool drawn = false;
@@ -2577,6 +2660,68 @@ void check_free_camera(Options options) {
 }
 
 // What a person did can be repeated by another run of the application, and leads to the same state.
+// An agent connects from outside, and a person grants and approves with the mouse.
+void check_agent(Application& app) {
+    using pxr::JsObject, pxr::JsValue;
+    const auto name = "test-" + std::to_string(GetCurrentProcessId());
+    app.agents_name = name;
+    const auto idle = [&] { // One turn of the main loop.
+        app.window.poll(false);
+        app.dispatch_input();
+        app.settle();
+        app.answer_agents();
+        if (app.changed) app.frame();
+    };
+    const auto call = [&](const char* operation, const JsObject& arguments = {}) {
+        const auto line = automation::write_line(JsObject{{"operation", JsValue(operation)}, {"arguments", arguments}});
+        auto reply = std::async(std::launch::async, [&] { return agent::ask(name, line); });
+        while (reply.wait_for(std::chrono::milliseconds(1)) != std::future_status::ready) idle();
+        const auto [status, answer] = reply.get();
+        expect(status == agent::Reply::Status::answered, "the window answers an agent");
+        return automation::read_line(answer);
+    };
+    const auto outcome = [](const JsObject& reply) {
+        return reply.contains("result") ? reply.at("result").GetJsObject().at("outcome").GetString() : std::string();
+    };
+    expect(agent::ask(name, "{}").status == agent::Reply::Status::not_running, "no agent can connect at first");
+    choose(app, "menus-agent", "listen");
+    expect(app.connection && app.frame(), "the menu lets agents connect");
+    expect(call("observe.session").contains("error"), "an agent may do nothing at first");
+    const auto time = app.workbench.time();
+    const auto to = [](double value) {
+        return JsObject{{"command", JsValue("time.set")}, {"arguments", JsObject{{"time", JsValue(value)}}}};
+    };
+    expect(outcome(call("command.run", to(time + 1))) == "refused" && app.workbench.time() == time,
+           "an agent without permission changes nothing");
+    for (const char* id : {"agent-reads", "agent-view-state-option-ask"}) {
+        click(app, id);
+        app.dispatch_input();
+        expect(app.frame(), "a frame after a permission presents");
+    }
+    expect(app.workbench.permissions() ==
+               workbench::Permissions{.read = true, .view_state = workbench::Permission::ask},
+           "a person grants permissions");
+    expect(call("observe.session").contains("result") && call("observe.presentation").contains("result"),
+           "an agent observes the window");
+    expect(outcome(call("command.run", to(time + 1))) == "waiting" && app.workbench.time() == time,
+           "a request waits for a person");
+    std::this_thread::sleep_for(ui::AgentPanel::reading_time);
+    expect(app.frame(), "a request presents");
+    click(app, "agent-approve");
+    app.dispatch_input();
+    expect(app.agent.waiting().empty() && app.workbench.time() == time + 1, "an approved request runs");
+    expect(outcome(call("command.result", {{"request", JsValue(1)}})) == "succeeded",
+           "an agent learns that its request ran");
+    choose(app, "menus-agent", "listen");
+    expect(!app.connection && agent::ask(name, "{}").status == agent::Reply::Status::not_running,
+           "the menu ends connections");
+    app.workbench.grant({});
+    require(app.workbench, workbench::SetTime{time});
+    app.show_agents();
+    app.settle();
+    expect(app.frame(), "a frame without agents presents");
+}
+
 void check_trace(Options options) {
     const auto trace = std::filesystem::temp_directory_path() /
                        (L"kumi-usd-trace-" + std::to_wstring(GetCurrentProcessId()) + L".jsonl");
@@ -2637,14 +2782,17 @@ void check_trace(Options options) {
         expect(!app.workbench.playing() && time > 0 && app.recorder && !app.recorder->failed(),
                "a session is recorded");
         expect_no_errors(app, "while commands are recorded");
+        check_agent(app);
+        expect_no_errors(app, "while an agent is connected");
     }
     options.trace.clear();
     const auto entries = automation::read_trace(trace);
     std::filesystem::remove(trace);
-    expect(entries.size() == 9 && entries.front().request.source == Source::command_line && entries.front().input &&
-               entries.back().request.source == Source::person && entries[7].request.source == Source::agent &&
+    expect(entries.size() == 12 && entries.front().request.source == Source::command_line && entries.front().input &&
+               entries[8].request.source == Source::person && entries[7].request.source == Source::agent &&
                entries[7].request.approved && entries[7].permission == workbench::Permission::ask &&
-               entries.back().result.outcome == workbench::Outcome::refused,
+               entries[8].result.outcome == workbench::Outcome::refused &&
+               entries[9].result.outcome == workbench::Outcome::refused,
            "the trace has every command with its source and result");
     Application app(options);
     expect(app.repeat(entries, options.stage).empty(), "repeated commands go as recorded");
@@ -3080,7 +3228,7 @@ void pick_benchmark(const Options& options) {
 Options parse(const std::vector<std::string>& arguments) {
     const std::runtime_error usage(
         "Usage: kumi-usd [--camera <prim path>] [--unloaded] [--mask <prim path>[,<prim path>...]]\n"
-        "                [--renderer <plugin ID>] [--trace <new file>] <stage>\n"
+        "                [--renderer <plugin ID>] [--trace <new file>] [--agent <name>] <stage>\n"
         "       kumi-usd --repeat <file from --trace> [--renderer <plugin ID>] <stage>\n"
         "       kumi-usd --smoke [--renderer <plugin ID>] <tests/fixtures/flat_shapes.usda>\n"
         "       kumi-usd --benchmark <output.json> [--viewport <width>x<height>] [--frames <count>] [--no-vsync]\n"
@@ -3116,6 +3264,8 @@ Options parse(const std::vector<std::string>& arguments) {
             options.pick_benchmark = path_of(arguments[++i]);
         } else if (argument == "--trace" && !last) {
             options.trace = path_of(arguments[++i]);
+        } else if (argument == "--agent" && !last && agent::valid_name(arguments[i + 1])) {
+            options.agents = arguments[++i];
         } else if (argument == "--repeat" && !last) {
             options.repeat = path_of(arguments[++i]);
         } else if (argument == "--viewport" && !last &&

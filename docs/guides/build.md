@@ -29,11 +29,11 @@ The `run` target opens a test fixture. To open another stage, configure with `-D
 
 ```text
 kumi-usd [--camera <prim path>] [--unloaded] [--mask <prim path>[,<prim path>...]] [--renderer <plugin ID>]
-         [--trace <new file>] <stage>
+         [--trace <new file>] [--agent <name>] <stage>
 kumi-usd --repeat <file from --trace> [--renderer <plugin ID>] <stage>
 ```
 
-Without `--camera`, a free camera frames the whole stage. `--unloaded` leaves out payloads, and `--mask` all prims but these, their ancestors and their descendants ([loading](../architecture/stage-session.md#implemented-loading)). The File menu opens another stage, and reopens or reloads the current one from disk; the Edit menu loads and unloads the payloads of the selected prims ([menus and shortcuts](../architecture/commands.md#menus-and-shortcuts)). Space plays and stops, and Left and Right [step through the frames](../architecture/stage-session.md#implemented-timeline). `--trace` records the commands of the session, and `--repeat` [repeats them](../architecture/automation.md#implemented-command-trace). Click to [select in the view](../architecture/stage-session.md#implemented-picking), and move the camera with [Alt and the mouse](../architecture/stage-session.md#implemented-camera). The menus over the viewport choose [how it shows the stage](../architecture/stage-session.md#implemented-display). The default renderer is Storm, `HdStormRendererPlugin`. The `run` target sets up the environment. Git Bash rewrites arguments that start with `/`, such as prim paths, unless `MSYS_NO_PATHCONV=1` is set. To start `kumi-usd.exe` another way, first add the SDK's `bin` and `lib` directories and the Python directory to `PATH`, and set `HGI_ENABLE_VULKAN=1` ([why](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window)).
+Without `--camera`, a free camera frames the whole stage. `--unloaded` leaves out payloads, and `--mask` all prims but these, their ancestors and their descendants ([loading](../architecture/stage-session.md#implemented-loading)). The File menu opens another stage, and reopens or reloads the current one from disk; the Edit menu loads and unloads the payloads of the selected prims ([menus and shortcuts](../architecture/commands.md#menus-and-shortcuts)). Space plays and stops, and Left and Right [step through the frames](../architecture/stage-session.md#implemented-timeline). `--agent` [lets agents connect](agents.md) from the start. `--trace` records the commands of the session, and `--repeat` [repeats them](../architecture/automation.md#implemented-command-trace). Click to [select in the view](../architecture/stage-session.md#implemented-picking), and move the camera with [Alt and the mouse](../architecture/stage-session.md#implemented-camera). The menus over the viewport choose [how it shows the stage](../architecture/stage-session.md#implemented-display). The default renderer is Storm, `HdStormRendererPlugin`. The `run` target sets up the environment. Git Bash rewrites arguments that start with `/`, such as prim paths, unless `MSYS_NO_PATHCONV=1` is set. To start `kumi-usd.exe` another way, first add the SDK's `bin` and `lib` directories and the Python directory to `PATH`, and set `HGI_ENABLE_VULKAN=1` ([why](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window)).
 
 To build against a local Kumihimo checkout, configure with `-DFETCHCONTENT_SOURCE_DIR_KUMIHIMO=<path>`.
 
@@ -55,7 +55,7 @@ To start `kumi-usd.exe` another way, also add `install/hydra-merlin/lib/usd/hdMe
 ctest --preset windows-release
 ```
 
-`workbench`, `inspection`, `automation` and `ui` need no window or GPU; run them alone with `ctest --preset windows-release -L headless`. Add `-j 4` to run all tests at the same time.
+`workbench`, `inspection`, `automation`, `agent` and `ui` need no window or GPU; run them alone with `ctest --preset windows-release -L headless`. Add `-j 4` to run all tests at the same time.
 
 `native.storm_scene_window`, `native.merlin_scene_window` and `native.renderer_controls` open a window, so they need a desktop session, a Vulkan 1.3 device and the Khronos validation layer. They fail, rather than skip, when validation is not active. They ignore the mouse and keyboard, so the desktop can be used meanwhile. The Storm test fails now and then because of a [known defect](../reports/2026-12-27-storm-blank-viewport.md). `native.renderer_controls` uses a small renderer that is built with the tests. The Merlin test is listed as disabled if Merlin was not installed when CMake configured.
 

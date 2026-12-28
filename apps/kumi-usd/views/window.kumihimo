@@ -22,6 +22,11 @@ view Window {
     input renderer_dialog: element
     // The Play button, the frame slider and the fields beside it.
     input timeline: element
+    // What agents may do, and what they ask for.
+    input agent: element
+    command menu.agent
+    command agent.listen
+    input listening: bool
     // What went wrong last; empty if nothing did.
     input message: string
     command stage.open
@@ -75,6 +80,12 @@ view Window {
                 on activate: menu.edit
                 MenuItem { key: load  label: "Load"  on activate: prims.load }
                 MenuItem { key: unload  label: "Unload"  on activate: prims.unload }
+            }
+            MenuBarMenu {
+                key: agent
+                label: "Agent"
+                on activate: menu.agent
+                MenuItem { key: listen  label: "Let Agents Connect"  checked: listening  on activate: agent.listen }
             }
         }
         VerticalSplitPane {
@@ -210,6 +221,7 @@ view Window {
             }
         }
         HostElement { element: timeline }
+        HostElement { element: agent }
         Column {
             id: status
             padding: 8

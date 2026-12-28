@@ -1,6 +1,6 @@
 # Architecture overview
 
-**Status:** intended design. What exists is [one window that shows a USD scene rendered by Storm or Merlin](gpu-presentation.md#implemented-a-usd-scene-in-a-window), a [stage session](stage-session.md#implemented-one-session) with its first [commands](commands.md#implemented-commands), a [prim tree](stage-session.md#implemented-prim-tree), a [property list](stage-session.md#implemented-properties), an [inspector](stage-session.md#implemented-inspector), a [camera](stage-session.md#implemented-camera), [picking](stage-session.md#implemented-picking), [settings for the view](stage-session.md#implemented-display), a [heads-up display](stage-session.md#implemented-heads-up-display), [controls for the renderer](stage-session.md#implemented-renderer-controls), [snapshots](inspection.md#implemented-snapshots) for programs, a [command trace](automation.md#implemented-command-trace), an [agent interface in process](automation.md#implemented-an-agent-in-process), a [timeline](stage-session.md#implemented-timeline), and [opening and reopening](stage-session.md#implemented-opening-and-reopening) stages in the window.
+**Status:** intended design. What exists is [one window that shows a USD scene rendered by Storm or Merlin](gpu-presentation.md#implemented-a-usd-scene-in-a-window), a [stage session](stage-session.md#implemented-one-session) with its first [commands](commands.md#implemented-commands), a [prim tree](stage-session.md#implemented-prim-tree), a [property list](stage-session.md#implemented-properties), an [inspector](stage-session.md#implemented-inspector), a [camera](stage-session.md#implemented-camera), [picking](stage-session.md#implemented-picking), [settings for the view](stage-session.md#implemented-display), a [heads-up display](stage-session.md#implemented-heads-up-display), [controls for the renderer](stage-session.md#implemented-renderer-controls), [snapshots](inspection.md#implemented-snapshots) for programs, a [command trace](automation.md#implemented-command-trace), an [agent interface](automation.md#implemented-an-agent-in-process) with [MCP](automation.md#implemented-mcp-for-the-open-window), a [timeline](stage-session.md#implemented-timeline), and [opening and reopening](stage-session.md#implemented-opening-and-reopening) stages in the window.
 
 ## Core invariants
 
@@ -81,7 +81,7 @@ kumi-usd/
 ├── hosts/              # win32, headless; macos and linux later, once validated
 ├── adapters/
 │   ├── rendering/      # Hgi backends; optional native renderer bridges, if needed
-│   ├── agent/          # optional RPC, MCP and similar
+│   ├── agent/          # MCP server and its connection to the window
 │   └── openstrata/     # only if environment configuration is not enough
 ├── resources/          # icons, themes, localization
 ├── tests/              # unit, integration, compatibility, scenarios, native, replay, fixtures

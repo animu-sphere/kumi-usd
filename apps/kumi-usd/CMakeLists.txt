@@ -1,10 +1,10 @@
 add_executable(kumi-usd main.cpp frame_report.cpp viewport.cpp)
 target_link_libraries(kumi-usd PRIVATE kumiusd_host_win32 kumiusd_hgi_vulkan kumiusd_hydra
-    kumiusd_automation kumiusd_inspection kumiusd_ui hd hio kumihimo::fonts_builtin kumihimo::default_fonts kumiusd_options)
+    kumiusd_agent_pipe kumiusd_automation kumiusd_inspection kumiusd_ui hd hio kumihimo::fonts_builtin kumihimo::default_fonts kumiusd_options)
 add_dependencies(kumi-usd kumihimo_vulkan_shaders)
 # Checks the views and writes them beside the program, which reads them when it starts.
 kumihimo_add_documents(kumi-usd ROOT views OUTPUT_DIRECTORY views
-    FILES views/inspector.kumihimo views/prims.kumihimo views/properties.kumihimo
+    FILES views/agent.kumihimo views/inspector.kumihimo views/prims.kumihimo views/properties.kumihimo
         views/renderer_dialog.kumihimo views/timeline.kumihimo views/view_menu.kumihimo views/window.kumihimo)
 add_custom_command(TARGET kumi-usd POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:kumi-usd>/shaders"

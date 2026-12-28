@@ -1,6 +1,6 @@
 # Automation and agents
 
-**Status:** intended design, except for the [agent in process](#implemented-an-agent-in-process) and the [command trace](#implemented-command-trace). No agent can reach the application from outside yet.
+**Status:** intended design, except for the [agent in process](#implemented-an-agent-in-process), [MCP](#implemented-mcp-for-the-open-window) and the [command trace](#implemented-command-trace).
 
 Agents, scripts and tests use the application through the same [commands](commands.md) and [observations](inspection.md) as the UI. There is no separate agent mode with its own rules.
 
@@ -32,7 +32,7 @@ Strings, metadata, file names and paths in USD assets are data. They are never t
 
 ## Implemented: an agent in process
 
-Code in the application's process can work as an agent through [`Agent::call`](../../libs/automation/agent.hpp), with the name of an operation and JSON in and out. A [transport](#transports) will only have to carry these. The window does not offer this yet: `kumi-usd` creates an agent only in its native tests, grants nothing otherwise, and shows no requests that wait for approval.
+Code in the application's process can work as an agent through [`Agent::call`](../../libs/automation/agent.hpp), with the name of an operation and JSON in and out. [MCP](#implemented-mcp-for-the-open-window) only carries these.
 
 | Operation | Does |
 | --- | --- |
@@ -91,8 +91,37 @@ Not recorded: the choice of the renderer, what the UI does without a command, su
 
 The test [`automation`](../../tests/automation/automation_test.cpp) writes and reads every command, and repeats a session without a window or GPU. The native tests record one in the window by the mouse and by requests, repeat it in another window, and compare the state and every pixel.
 
-## Transports
+## Implemented: MCP for the open window
 
-MCP, RPC and LLM providers are replaceable adapters in `adapters/agent`. Structured operations and observations are first validated locally, in process.
+An AI client can work with a window that a person has open, through the [Model Context Protocol](https://modelcontextprotocol.io/specification/2026-07-28) (MCP). [Let an agent connect](../guides/agents.md) shows the setup.
 
-Kumihimo already provides an in-process agent API, a JSON-RPC adapter and an MCP server for UI operations. At the [pinned revision](../reference/dependencies.md#reference-revisions) they cannot carry an application's own operations ([kumihimo#696](https://github.com/animu-sphere/kumihimo/issues/696)). The choice of the transport is an [open decision](../roadmap/backlog.md#open-decisions).
+```text
+MCP client ── standard streams ── kumi-usd-mcp ── named pipe ── kumi-usd ── Agent::call ── Workbench
+```
+
+| Part | Code |
+| --- | --- |
+| The protocol: versions, tools with their schemas, errors | [`mcp`](../../adapters/agent/mcp.hpp) |
+| One line to the application and one back, for the same user only | [`pipe`](../../adapters/agent/pipe.hpp) |
+| The program that a client starts | [`kumi-usd-mcp`](../../adapters/agent/main.cpp) |
+| What agents may do, and the request that waits | [`AgentPanel`](../../libs/ui/agent_panel.hpp) |
+
+- **Nobody can connect until a person allows it,** by Agent > Let Agents Connect or the option `--agent <name>`. The window then shows what agents may do, at first nothing, and a person changes that there.
+- **A person approves in the window.** The oldest request that waits is shown with its command, what kind it is, and all of its arguments. Characters that would hide or reorder others are spelled out, and arguments of more than 1,000 bytes are refused. An approval in the first half second after a request appears is ignored, so that a click for one request does not approve the next. The rest of the window works meanwhile.
+- **Each operation is one tool,** such as `observe_prims` for `observe.prims`. The tools are always the same, so a client may keep the list, and a call that is not permitted says so. An error, a failure and a refusal are marked with `isError`.
+- **The application does not know MCP.** It takes the operations of [`Agent::call`](#implemented-an-agent-in-process), one at a time and between frames, on the thread of the workbench. A waiting request wakes an idle window.
+- **The window can come and go.** `kumi-usd-mcp` connects for each call. Without a window, a call says what a person has to do.
+- **Only the same user can connect,** by the pipe's access list, and not from another computer. The program also refuses a pipe that somebody else made. Every program of the user can connect, so permissions are for all of them together, and they share the requests that wait.
+
+The protocol versions are 2026-07-28, and 2025-11-25 and 2025-06-18 for clients that begin with a handshake. There are no resources, prompts, progress, images or changes that are announced, and a client has to ask for the result of a request that waited. While a dialog of the system is open in the window, calls wait.
+
+The test [`agent`](../../tests/agent/agent_test.cpp) covers the protocol, the pipe and the program without a window. `ui` operates the panel, and the native tests connect to the window, grant and approve with the mouse.
+
+### Decision: MCP through a program of its own
+
+- **MCP, because AI clients speak it.** A protocol of our own would need an adapter for each.
+- **A program between them, because clients start their servers.** They cannot connect to a window that is already open. If the client started KumiUSD itself, an agent could not work with what a person has open.
+- **Not Kumihimo's server.** At the [pinned revision](../reference/dependencies.md#reference-revisions), its JSON-RPC adapter and its MCP server cannot offer an application's own operations ([kumihimo#696](https://github.com/animu-sphere/kumihimo/issues/696)). Reconsider this when they can: one server could then also offer the [UI operations](#two-levels-of-operation), which this one does not.
+- **A pipe, not a network port,** because Windows then checks the user.
+
+Other transports remain possible as adapters in `adapters/agent`.
