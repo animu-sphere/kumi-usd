@@ -53,7 +53,7 @@ The edit kind changes the stage but reaches nothing outside the session, because
 
 ## Implemented: commands
 
-[`Workbench::execute`](../../libs/workbench/workbench.hpp) runs these, and the test [`workbench`](../../tests/workbench/workbench_test.cpp) covers them.
+[`Workbench::execute`](../../libs/workbench/workbench.hpp) is the only way in, and [`commands/`](../../libs/workbench/commands/) has what each does. The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers them.
 
 | ID | Does | Kind |
 | --- | --- | --- |
