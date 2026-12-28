@@ -1,17 +1,45 @@
 # The target `package` makes a zip that holds all that KumiUSD needs besides Windows and a Vulkan driver. Its parts are
 # the install component `portable`, so that a plain install stays without them. docs/guides/build.md describes its use.
 set(sdk "${PXR_CMAKE_DIR}")
-set(merlin "${PROJECT_SOURCE_DIR}/install/hydra-merlin")
-set(splats "${PROJECT_SOURCE_DIR}/install/usd-3dgs-plugins")
+set(merlin "${KUMIUSD_MERLIN_DIR}")
+set(splats "${KUMIUSD_SPLATS_DIR}")
 set(portable COMPONENT portable EXCLUDE_FROM_ALL)
+# OpenUSD's libraries need Python's, but KumiUSD never starts Python, so its modules are left out.
+set(python "${Python3_RUNTIME_LIBRARY_DIRS}")
+set(python_library "${python}/python${Python3_VERSION_MAJOR}${Python3_VERSION_MINOR}.dll")
+set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
+include(InstallRequiredSystemLibraries) # Visual C++'s, of the toolset in use.
 
-# Before anything is copied: a missing directory would otherwise only be empty in the package.
+# Before anything is copied: a missing directory would otherwise only be empty in the package. These are looked for when
+# the package is made, because Merlin and the plugins can be installed after configuring.
+set(required
+    "${sdk}/lib/usd_hgiVulkan.dll" "${sdk}/lib/usd/plugInfo.json" "${sdk}/plugin/usd/plugInfo.json"
+    "${sdk}/LICENSE" "${sdk}/THIRD-PARTY.md" "${python_library}" "${python}/LICENSE.txt"
+    "${merlin}/lib/usd/hdMerlin/hdMerlin.dll" "${merlin}/lib/usd/hdMerlin/resources/plugInfo.json"
+    "${merlin}/share/merlin/licenses" "${splats}/share/doc/usd-3dgs-plugins")
+foreach(format IN LISTS KUMIUSD_SPLAT_FORMATS)
+    string(SUBSTRING ${format} 0 1 initial)
+    string(SUBSTRING ${format} 1 -1 rest)
+    string(TOUPPER ${initial} initial)
+    list(APPEND required "${splats}/lib/libGaussian${initial}${rest}FileFormat.dll"
+        "${splats}/plugin/resources/gaussian-${format}/plugInfo.json")
+endforeach()
 install(CODE "
-    foreach(part IN ITEMS \"${merlin}/lib/usd/hdMerlin/hdMerlin.dll\" \"${splats}/lib/libGaussianPlyFileFormat.dll\")
+    set(required [==[${required}]==])
+    set(missing)
+    foreach(part IN LISTS required)
         if(NOT EXISTS \"\${part}\")
-            message(FATAL_ERROR \"The package needs \${part}. Run tools/setup-merlin.ps1 and tools/setup-3dgs.ps1.\")
+            string(APPEND missing \"\\n  \${part}\")
         endif()
-    endforeach()" ${portable})
+    endforeach()
+    if(missing)
+        message(FATAL_ERROR \"The package needs these, which tools/setup-openusd.ps1, tools/setup-merlin.ps1, \"
+            \"tools/setup-3dgs.ps1 and the Python installer provide:\${missing}\")
+    endif()
+    if(NOT [==[${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS}]==] MATCHES \"/vcruntime140[.]dll\")
+        message(FATAL_ERROR \"The package needs the Visual C++ runtime, which CMake did not find. Use a CMake that \"
+            \"knows this Visual Studio, and configure again.\")
+    endif()" ${portable})
 
 # OpenUSD looks for its plugins in usd/ and ../plugin/usd/ from the directory of its libraries. With these in bin/, both
 # they and the program's other DLLs are found without PATH or any other variable. OpenUSD loads some of its libraries as
@@ -22,17 +50,13 @@ install(DIRECTORY "${sdk}/bin/" DESTINATION bin ${portable} FILES_MATCHING PATTE
     PATTERN "tbbmalloc_proxy.dll" EXCLUDE)
 install(DIRECTORY "${sdk}/lib/usd" DESTINATION bin ${portable})
 install(DIRECTORY "${sdk}/plugin/usd" DESTINATION plugin ${portable} PATTERN "*.lib" EXCLUDE)
-# OpenUSD's libraries need this one, but KumiUSD never starts Python, so its modules are left out.
-install(FILES "${_Python3_RUNTIME_LIBRARY_RELEASE}" DESTINATION bin ${portable})
-set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
-include(InstallRequiredSystemLibraries) # Visual C++'s, of the toolset in use.
-install(FILES ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS} DESTINATION bin ${portable})
+install(FILES "${python_library}" ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS} DESTINATION bin ${portable})
 
 # Plugins, where the plugInfo.json of plugin/usd includes them. Those for splats name ../../../lib for their DLL.
 install(DIRECTORY "${merlin}/lib/usd/hdMerlin" DESTINATION plugin/usd ${portable} PATTERN "*.reflection.json" EXCLUDE)
 install(DIRECTORY "${splats}/lib/" DESTINATION plugin/lib ${portable} FILES_MATCHING PATTERN "*.dll"
     PATTERN "cmake" EXCLUDE)
-foreach(format IN ITEMS ply spz sog splat)
+foreach(format IN LISTS KUMIUSD_SPLAT_FORMATS)
     install(DIRECTORY "${splats}/plugin/resources/gaussian-${format}/"
         DESTINATION plugin/usd/gaussian-${format}/resources ${portable})
 endforeach()
@@ -49,9 +73,9 @@ foreach(font IN ITEMS inter jetbrains-mono)
     install(FILES "${kumihimo_SOURCE_DIR}/third_party/fonts/${font}/OFL.txt" DESTINATION licenses/Kumihimo/${font}
         ${portable})
 endforeach()
-cmake_path(GET _Python3_RUNTIME_LIBRARY_RELEASE PARENT_PATH python)
 install(FILES "${python}/LICENSE.txt" DESTINATION licenses/Python ${portable})
-set(license_cache "${CMAKE_CURRENT_BINARY_DIR}/licenses")
+set(KUMIUSD_LICENSE_CACHE "${CMAKE_CURRENT_BINARY_DIR}/licenses" CACHE PATH
+    "Where the package's downloaded licenses are kept. Once they are there, the package is made without a network")
 configure_file(licenses.cmake.in licenses.cmake @ONLY)
 install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/licenses.cmake" ${portable})
 

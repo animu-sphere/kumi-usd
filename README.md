@@ -34,7 +34,7 @@ You cannot edit or save a stage yet. With Storm, the view [sometimes stays empty
 
 ## Quick start
 
-You need Visual Studio with the v143 C++ tools, CMake 3.25 or newer, Ninja, Vulkan SDK 1.4.350.0, Python 3.13.14 x64 and the [OpenStrata](https://github.com/animu-sphere/open-strata) CLI, `ost`.
+You need Visual Studio with the v143 C++ tools, CMake 3.28 or newer, Ninja, Vulkan SDK 1.4.350.0, whose [Slang](https://github.com/shader-slang/slang) compiler builds the UI shaders, Python 3.13.14 x64 and the [OpenStrata](https://github.com/animu-sphere/open-strata) CLI, `ost`.
 
 In PowerShell with the environment of an x64 v143 developer prompt, and `VULKAN_SDK` set to that version:
 

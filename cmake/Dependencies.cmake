@@ -2,6 +2,12 @@
 set(KUMIUSD_KUMIHIMO_REVISION a50adf0d2f52e2795813b795f56ead7db11ad815)
 set(KUMIUSD_PXR_VERSION 2608)
 
+# The OpenUSD SDK and its plugins are built with this toolset, whose compilers have these versions.
+if(NOT MSVC_VERSION GREATER_EQUAL 1930 OR NOT MSVC_VERSION LESS 1950)
+    message(FATAL_ERROR "KumiUSD needs the MSVC toolset v143, as the OpenUSD SDK does, but the compiler is "
+                        "${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}. See docs/guides/build.md.")
+endif()
+
 # hgiVulkan's exported link interface names Vulkan::shaderc_combined, so the component must be found first.
 find_package(Vulkan 1.4 REQUIRED COMPONENTS shaderc_combined)
 # Likewise OpenGL::GL, which usdImagingGL links through garch. KumiUSD itself renders nothing with OpenGL.
@@ -32,6 +38,3 @@ FetchContent_Declare(kumihimo
     EXCLUDE_FROM_ALL
     SYSTEM)
 FetchContent_MakeAvailable(kumihimo)
-
-# OpenUSD finds its plugins beside its own libraries, so its DLLs are used in place through PATH, not copied.
-set(KUMIUSD_RUNTIME_PATH "${PXR_CMAKE_DIR}/bin" "${PXR_CMAKE_DIR}/lib" ${Python3_RUNTIME_LIBRARY_DIRS})

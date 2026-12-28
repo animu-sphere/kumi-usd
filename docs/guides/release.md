@@ -33,4 +33,4 @@ The workflow refuses a tag that does not match `VERSION` or has no release notes
 
 If a run fails before publishing, because of the network for example, run its failed jobs again. If the source has to change, use a new version once the release was published.
 
-Pull requests do not run the workflow. After changing how the package is made, start a dry run on the branch: `gh workflow run release.yml --ref <branch>`.
+Pull requests do not run this workflow, only the [CI workflow](build.md#tests), which makes no package. After changing how the package is made, start a dry run on the branch: `gh workflow run release.yml --ref <branch>`.
