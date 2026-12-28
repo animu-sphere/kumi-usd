@@ -20,6 +20,8 @@ public:
     // write() in the runtime's next update.
     bool follow(double value, std::string text);
     void write(kumihimo::authoring::Change&) const;
+    // Drops what is typed, for the text that was last shown.
+    void revert(kumihimo::authoring::Change&) const;
 
 private:
     // Whether the control has a text that was neither shown to it nor taken over as the value yet.

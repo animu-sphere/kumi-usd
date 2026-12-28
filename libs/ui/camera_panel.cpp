@@ -34,21 +34,20 @@ CameraPanel::CameraPanel(authoring::Runtime& runtime, authoring::LoadedView view
     const auto command = [&](const char* id, const char* label, std::function<void(authoring::Change&)> run) {
         view_.command(id, take(runtime_.command(authoring::Command(id, label).run(std::move(run)))));
     };
-    // A view's Checkbox can only be bound, not request a command: https://github.com/animu-sphere/kumihimo/issues/725
-    // These also run when show() sets the state, which then agrees. A plane is first given where it is.
-    (void)runtime.on_accept(near_given_, [this](const bool& given) {
-        if (given != clipping_.near_plane.has_value())
-            give(&Clipping::near_plane, given ? std::optional(near_shown_) : std::nullopt);
+    // What holds changes only when show() finds that the workbench took it. A plane is first given where it is.
+    command("camera.give_near", "Override Near", [this](authoring::Change&) {
+        give(&Clipping::near_plane, clipping_.near_plane ? std::nullopt : std::optional(near_shown_));
     });
-    (void)runtime.on_accept(far_given_, [this](const bool& given) {
-        if (given != clipping_.far_plane.has_value())
-            give(&Clipping::far_plane, given ? std::optional(far_shown_) : std::nullopt);
+    command("camera.give_far", "Override Far", [this](authoring::Change&) {
+        give(&Clipping::far_plane, clipping_.far_plane ? std::nullopt : std::optional(far_shown_));
     });
-    (void)runtime.on_accept(aspect_locked_, [this](const bool& locked) {
-        if (locked != aspect_was_locked_)
-            submit_(workbench::LockAspect{locked ? std::optional(aspect_shown_) : std::nullopt});
+    command("camera.lock_aspect", "Aspect Ratio", [this](authoring::Change&) {
+        submit_(workbench::LockAspect{aspect_locked_.read() ? std::nullopt : std::optional(aspect_shown_)});
     });
-    command("camera.close_panel", "Close", [this](authoring::Change& change) { change.set(open_, false); });
+    command("camera.close_panel", "Close", [this](authoring::Change& change) {
+        change.set(open_, false);
+        for (const auto* field : {&fov_, &near_, &far_, &aspect_}) field->revert(change);
+    });
     view_.bind("open", open_).bind("perspective", perspective_);
     view_.bind("near_given", near_given_).bind("far_given", far_given_).bind("aspect_locked", aspect_locked_);
 }
@@ -61,22 +60,32 @@ void CameraPanel::give(std::optional<double> Clipping::* plane, std::optional<do
     submit_(workbench::SetClipping{next});
 }
 
+bool CameraPanel::place() {
+    const auto view = content_box(runtime_, "viewport"), panel = content_box(runtime_, "camera-panel");
+    if (!view || !panel || runtime_.panel_position("camera-panel")) return false;
+    const kumihimo::Point at{view->origin.x + 8,
+                             view->origin.y + std::max(0.f, (view->size.height - panel->size.height) / 2)};
+    take(runtime_.update([&](authoring::Change& change) { change.place_panel("camera-panel", at); }));
+    return true;
+}
+
 bool CameraPanel::show(const workbench::Workbench& workbench) {
     // While it is closed, nothing needs the view, which may have to be measured. The next frame settles the stage.
     if (!open_.read() || !workbench.stage() || !workbench.settled()) return false;
+    const bool placed = place();
     const auto camera = workbench.camera();
     const auto planes = camera.GetClippingRange();
     clipping_ = workbench.display().clipping;
     near_shown_ = planes.GetMin();
     far_shown_ = planes.GetMax();
     aspect_shown_ = std::clamp(double(camera.GetAspectRatio()), workbench::least_aspect, workbench::greatest_aspect);
-    aspect_was_locked_ = workbench.display().aspect.has_value();
+    const bool aspect_locked = workbench.display().aspect.has_value();
     const bool perspective = camera.GetProjection() == pxr::GfCamera::Perspective;
     const double fov = perspective ? camera.GetFieldOfView(pxr::GfCamera::FOVVertical) : workbench::default_fov;
     const bool near_given = clipping_.near_plane.has_value(), far_given = clipping_.far_plane.has_value();
 
     bool same = perspective_.read() == perspective && near_given_.read() == near_given &&
-                far_given_.read() == far_given && aspect_locked_.read() == aspect_was_locked_;
+                far_given_.read() == far_given && aspect_locked_.read() == aspect_locked;
     const auto follow = [&](NumberField& field, double value, double least, double greatest) {
         if (field.follow(std::clamp(value, least, greatest), describe(value))) same = false;
     };
@@ -84,12 +93,12 @@ bool CameraPanel::show(const workbench::Workbench& workbench) {
     follow(near_, near_shown_, workbench::nearest_plane, workbench::farthest_plane);
     follow(far_, far_shown_, workbench::nearest_plane, workbench::farthest_plane);
     follow(aspect_, aspect_shown_, workbench::least_aspect, workbench::greatest_aspect);
-    if (same) return false;
+    if (same) return placed;
     take(runtime_.update([&](authoring::Change& change) {
         change.set(perspective_, perspective);
         change.set(near_given_, near_given);
         change.set(far_given_, far_given);
-        change.set(aspect_locked_, aspect_was_locked_);
+        change.set(aspect_locked_, aspect_locked);
         for (const auto* field : {&fov_, &near_, &far_, &aspect_}) field->write(change);
     }));
     return true;
