@@ -56,7 +56,7 @@ Lists and trees are paged, and expensive values such as large arrays are summari
 - **The selection is not paged.** The session gives its size, and the first 1,000 prims and 100 instances of each.
 - **Ordinary frames pay nothing.** The native tests observe everything in each of 60 frames, and check by counters that this adds no frame, copy, readback or wait for the device to become idle. The time that observing takes on the main thread was not measured.
 
-The observations are C++ types. For [agents](automation.md#implemented-an-agent-in-process) they are written as [JSON](../../libs/automation/observation_text.hpp), which leaves out the curve of a spline but has its knots. Not implemented: UI generations and other observations of the UI, Hydra's scene indices, schemas, asset resolution and the history of commands, which only a [trace](automation.md#implemented-command-trace) has.
+The observations are C++ types. For [agents](automation.md#implemented-an-agent-in-process) they are written as [JSON](../../libs/automation/observation_text.hpp), which leaves out the curve of a spline but has its knots. Not implemented: UI generations and other observations of the UI, Hydra's scene indices, which only [people can see](stage-session.md#implemented-hydra-scene-debugger-and-debug-flags), OpenUSD's debug flags, schemas, asset resolution and the history of commands, which only a [trace](automation.md#implemented-command-trace) has.
 
 The test [`inspection`](../../tests/inspection/inspection_test.cpp) covers this without a window or GPU, and compares the pages of prims with OpenUSD's own order. The native tests check the frames, the presentation and the messages in the window.
 

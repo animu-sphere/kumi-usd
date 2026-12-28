@@ -20,6 +20,11 @@ view Window {
     input view_menu: element
     // The renderer's settings, in a dialog while it is open.
     input renderer_dialog: element
+    // The Hydra scene debugger, which takes the place of the properties and the inspector while it is open.
+    input scene: element
+    input scene_open: bool
+    // OpenUSD's debug flags, in a dialog while it is open.
+    input debug_flags: element
     // The Play button, the frame slider and the fields beside it.
     input timeline: element
     // What agents may do, and what they ask for.
@@ -39,6 +44,9 @@ view Window {
     input open_menu: string
     command menu.file
     command menu.edit
+    command menu.window
+    command window.debug_flags
+    command window.scene
     // The kinds of prims in the tree, which are checked while it shows them.
     input open_prim_menu: string
     command menu.show
@@ -80,6 +88,13 @@ view Window {
                 on activate: menu.edit
                 MenuItem { key: load  label: "Load"  on activate: prims.load }
                 MenuItem { key: unload  label: "Unload"  on activate: prims.unload }
+            }
+            MenuBarMenu {
+                key: window
+                label: "Window"
+                on activate: menu.window
+                MenuItem { key: flags  label: "Debug Flags"  on activate: window.debug_flags }
+                MenuItem { key: scene  label: "Hydra Scene Debugger"  checked: scene_open  on activate: window.scene }
             }
             MenuBarMenu {
                 key: agent
@@ -208,16 +223,25 @@ view Window {
                     }
                 }
             }
-            HorizontalSplitPane {
-                id: "lower-panes"
-                label: "Resize properties"
-                size: bind(properties_width)
-                min_first: 160
-                min_second: 160
+            Column {
+                id: "lower-area"
                 height: 0
                 grow: 1
-                HostElement { element: properties }
-                HostElement { element: inspector }
+                if scene_open {
+                    HostElement { element: scene }
+                } else {
+                    HorizontalSplitPane {
+                        id: "lower-panes"
+                        label: "Resize properties"
+                        size: bind(properties_width)
+                        min_first: 160
+                        min_second: 160
+                        height: 0
+                        grow: 1
+                        HostElement { element: properties }
+                        HostElement { element: inspector }
+                    }
+                }
             }
         }
         HostElement { element: timeline }
@@ -234,5 +258,6 @@ view Window {
             Text { id: "status-gpu"  text: gpu }
         }
         HostElement { element: renderer_dialog }
+        HostElement { element: debug_flags }
     }
 }

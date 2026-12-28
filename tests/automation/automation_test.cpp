@@ -76,7 +76,8 @@ std::vector<Command> commands() {
                                  {TfToken("real"), 0.1f},
                                  {TfToken("text"), std::string("inf")}}},
             PauseRenderer{false},
-            StopRenderer{false}};
+            StopRenderer{false},
+            SetDebugFlag{"SDF_CHANGES", false}};
 }
 
 void writes_every_command() {
@@ -96,8 +97,8 @@ void writes_every_command() {
     };
     check(time({{"time", JsValue(3)}}) == 3 && time({{"time", JsValue(0.1)}}) == 0.1);
     const auto settings =
-        std::get<SetRendererSettings>(read_command("renderer.settings", write_arguments(all[all.size() - 3])));
-    check(settings.values == std::get<SetRendererSettings>(all[all.size() - 3]).values); // Also their types.
+        std::get<SetRendererSettings>(read_command("renderer.settings", write_arguments(all[all.size() - 4])));
+    check(settings.values == std::get<SetRendererSettings>(all[all.size() - 4]).values); // Also their types.
 
     check_throws([] { read_command("stage.save", {}); });
     check_throws([] { read_command("time.set", {{"tiem", JsValue(1)}}); });

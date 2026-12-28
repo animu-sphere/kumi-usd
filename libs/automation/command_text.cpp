@@ -76,6 +76,10 @@ template<class V> void fields(ShowOutput& command, V&& visit) { visit("output", 
 template<class V> void fields(SetRendererSettings& command, V&& visit) { visit("values", command.values); }
 template<class V> void fields(PauseRenderer& command, V&& visit) { visit("paused", command.paused); }
 template<class V> void fields(StopRenderer& command, V&& visit) { visit("stopped", command.stopped); }
+template<class V> void fields(SetDebugFlag& command, V&& visit) {
+    visit("name", command.name);
+    visit("on", command.on);
+}
 
 template<class C> Command read_as(const JsObject& arguments) {
     C command;

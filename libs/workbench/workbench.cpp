@@ -1,5 +1,6 @@
 #include <workbench/workbench.hpp>
 #pragma warning(push, 0)
+#include <pxr/base/tf/debug.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/variantSets.h>
@@ -85,7 +86,10 @@ Result Workbench::check_and_run(const Request& request, std::optional<Permission
     if (request.revision && *request.revision != revision_)
         return refused("The request is based on revision " + std::to_string(*request.revision) +
                        ", but the stage is at revision " + std::to_string(revision_));
-    if (!session_.opened && !std::holds_alternative<OpenStage>(request.command)) return refused("No stage is open");
+    // A debug flag can tell why a stage does not open.
+    if (!session_.opened && !std::holds_alternative<OpenStage>(request.command) &&
+        !std::holds_alternative<SetDebugFlag>(request.command))
+        return refused("No stage is open");
     return std::visit([this](const auto& command) { return run(command); }, request.command);
 }
 
@@ -493,6 +497,15 @@ Result Workbench::run(const StopRenderer& command) {
     if (!renderer_->can_stop()) return refused("The renderer cannot be stopped");
     if (command.stopped == renderer_->stopped() || renderer_->stop(command.stopped)) return succeeded();
     return failed(command.stopped ? "The renderer did not stop" : "The renderer did not start again");
+}
+
+Result Workbench::run(const SetDebugFlag& command) {
+    // OpenUSD would take a name that ends with * for a pattern.
+    const auto names = TfDebug::GetDebugSymbolNames();
+    if (std::ranges::find(names, command.name) == names.end())
+        return refused("OpenUSD has no debug flag " + one_line(command.name));
+    TfDebug::SetDebugSymbolsByName(command.name, command.on);
+    return succeeded();
 }
 
 void Workbench::settle() {
