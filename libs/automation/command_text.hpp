@@ -5,6 +5,7 @@
 #include <pxr/base/js/value.h>
 #pragma warning(pop)
 #include <string_view>
+#include <vector>
 
 namespace kumiusd::automation {
 
@@ -16,5 +17,14 @@ pxr::JsObject write_arguments(const workbench::Command&);
 // such command, and for an argument that it does not have or that is of another type. Whether the command can run is
 // for the workbench to decide.
 workbench::Command read_command(std::string_view id, const pxr::JsObject& arguments);
+
+struct CommandDescription {
+    std::string_view id;
+    workbench::Kind kind;
+    // By name, the default of each argument and, where only some texts are allowed, these as `choices`.
+    pxr::JsObject arguments;
+};
+// All commands, in the order of workbench::Command.
+std::vector<CommandDescription> describe_commands();
 
 } // namespace kumiusd::automation

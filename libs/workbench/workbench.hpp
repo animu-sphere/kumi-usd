@@ -265,11 +265,25 @@ Kind kind(const Command&);
 // Who asks for a command. The caller states it, so what gives commands from elsewhere must set it itself.
 enum class Source { unknown, person, agent, command_line, test };
 
+// What the application lets an agent do. Other sources are people and their own programs, who need no permission.
+enum class Permission {
+    refuse,
+    ask, // Only what a person has approved.
+    allow,
+};
+struct Permissions {
+    bool read = false; // Observations, which are no commands.
+    Permission view_state = Permission::refuse, edit = Permission::refuse, external_access = Permission::refuse;
+    Permission& of(Kind);
+    bool operator==(const Permissions&) const = default;
+};
+
 struct Request {
     Command command;
     // The revision that the caller based its decision on, if that matters. Refused when the stage has moved on.
     std::optional<Revision> revision = {};
     Source source = Source::unknown;
+    bool approved = false; // A person has seen exactly this request of an agent, and agreed.
 };
 
 enum class Outcome {
@@ -290,6 +304,7 @@ struct Executed {
     Revision before; // Of the stage, with every change made before the command.
     double time;     // The session's before the command. 0 without a stage.
     const Result& result;
+    std::optional<Permission> permission; // Of an agent, for this kind of command.
 };
 
 // ---- State -------------------------------------------------------------------------------------------------------
@@ -303,6 +318,10 @@ public:
     // commands itself.
     using Listener = std::function<void(const Workbench&, const Executed&)>;
     void report_to(Listener listener) { listener_ = std::move(listener); }
+
+    // What agents may do from now on. At first nothing.
+    void grant(const Permissions& permissions) { permissions_ = permissions; }
+    const Permissions& permissions() const { return permissions_; }
 
     // Settles what changed on the stage since the last call into at most one new revision, and forgets selected
     // and expanded prims and a camera prim that no longer exist. Call once in each frame; execute() also does it first.
@@ -401,7 +420,7 @@ private:
         std::optional<TimeRange> range; // Instead of the stage's own.
     };
 
-    Result check_and_run(const Request&);
+    Result check_and_run(const Request&, std::optional<Permission>);
     Result run(const OpenStage&);
     Result run(const ReopenStage&);
     Result run(const ReloadLayers&);
@@ -459,6 +478,7 @@ private:
     Result failed(std::string reason) const;
 
     Listener listener_;
+    Permissions permissions_;
     Session session_;
     Revision revision_ = 0;
     PickMode pick_mode_ = PickMode::prims;

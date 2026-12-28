@@ -62,7 +62,7 @@ struct Stage {
     State state;
     std::string root_layer;   // Its identifier.
     std::string default_prim; // Empty for none.
-    std::string up_axis;      // "Y" or "Z".
+    std::string up_axis;      // "Y" or "Z" in a valid file, but it can say anything.
     double meters_per_unit = 0;
     workbench::TimeRange range;
     double time_codes_per_second = 0, frames_per_second = 0;

@@ -44,6 +44,17 @@ Kind kind(const Command& command) {
     return std::visit([](const auto& value) { return value.kind; }, command);
 }
 
+Permission& Permissions::of(Kind kind) {
+    switch (kind) {
+        case Kind::view_state:
+            return view_state;
+        case Kind::edit:
+            return edit;
+        default:
+            return external_access;
+    }
+}
+
 Result Workbench::succeeded(std::vector<Diagnostic> diagnostics) const {
     return {Outcome::succeeded, std::move(diagnostics), revision_};
 }
@@ -60,12 +71,17 @@ Result Workbench::execute(const Request& request) {
     settle(); // So that the revision covers every change made before the command.
     const auto before = revision_;
     const auto time = session_.time;
-    auto result = check_and_run(request);
-    if (listener_) listener_(*this, {request, before, time, result});
+    const auto permission = request.source == Source::agent
+                                ? std::optional(permissions_.of(workbench::kind(request.command)))
+                                : std::nullopt;
+    auto result = check_and_run(request, permission);
+    if (listener_) listener_(*this, {request, before, time, result, permission});
     return result;
 }
 
-Result Workbench::check_and_run(const Request& request) {
+Result Workbench::check_and_run(const Request& request, std::optional<Permission> permission) {
+    if (permission == Permission::refuse) return refused("The application does not let agents do this");
+    if (permission == Permission::ask && !request.approved) return refused("Nobody has approved this");
     if (request.revision && *request.revision != revision_)
         return refused("The request is based on revision " + std::to_string(*request.revision) +
                        ", but the stage is at revision " + std::to_string(revision_));

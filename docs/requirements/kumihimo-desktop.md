@@ -14,7 +14,7 @@ The last column was read from Kumihimo's [support matrix](https://github.com/ani
 | Input | Capture shared between UI and camera, focus, IME, clipboard, file dialogs | IME and clipboard are checked with injected services, not real sessions. The host supplies file dialogs. The runtime says which input it claims, and since 0.11.2 a view can [leave the input over an external texture to the host](https://github.com/animu-sphere/kumihimo/issues/650), which the camera uses. A command can [read the modifiers](https://github.com/animu-sphere/kumihimo/issues/653) held with its input since 0.11.2, which the prim tree uses to select several rows. Since 0.11.5 `Key` [has punctuation](https://github.com/animu-sphere/kumihimo/issues/687), which usdview's Ctrl+= and Ctrl+- for the complexity need |
 | Updates | USD notices, incremental updates, asynchronous loading, cancellation, no re-entrancy | To be assessed |
 | Observation | UI semantics, layout, focus, actions, performance, verification of external images | Semantics, snapshots and replay are implemented. Replay and snapshots omit external textures, which KumiUSD does not need, because it [verifies the scene apart from the UI](../architecture/inspection.md#decision-the-scene-is-verified-apart-from-ui-replay) |
-| Operations | Saved settings, accessibility, diagnostics, agent operation | Agent API, JSON-RPC and MCP are implemented. No native accessibility adapters |
+| Operations | Saved settings, accessibility, diagnostics, agent operation | Agent API, JSON-RPC and MCP are implemented for the UI, but cannot offer [an application's own operations](https://github.com/animu-sphere/kumihimo/issues/696). No native accessibility adapters |
 
 ## Reporting upstream
 

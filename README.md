@@ -17,7 +17,7 @@ KumiUSD reimplements the main workflows of OpenUSD's `usdview` as a native deskt
 - **Frames stay on the GPU.** With Storm, and with Merlin's GPU copy, the image goes from the Hydra renderer to the window without passing through the CPU. The status bar says which path is in use and what it costs.
 - **Look inside the stage.** See where a value comes from: properties, metadata, layer stack and composition arcs of whatever is selected.
 - **Standard Hydra.** Storm and [Hydra Merlin](https://github.com/animu-sphere/hydra-merlin) are loaded as ordinary renderer plugins.
-- **One set of commands.** The UI and the tests change the application only through structured commands. AI agents are to use the same ones; that is planned, not implemented.
+- **One set of commands.** The UI and the tests change the application only through structured commands. AI agents are to use the same ones. Permissions and an interface in process exist, but no agent can connect from outside yet.
 
 ## Status
 

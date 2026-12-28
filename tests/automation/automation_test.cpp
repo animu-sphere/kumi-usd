@@ -1,13 +1,17 @@
 // Records and repeats commands without a window, GPU or UI.
 #include "../workbench/fake_renderer.hpp"
+#include <automation/agent.hpp>
 #include <automation/command_text.hpp>
 #include <automation/command_trace.hpp>
 #pragma warning(push, 0)
 #include <pxr/base/js/json.h>
+#include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/prim.h>
 #pragma warning(pop)
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <limits>
 #include <source_location>
@@ -127,6 +131,7 @@ void repeats_a_session(const std::string& fixture) {
     FakeRenderer renderer;
     Workbench workbench;
     workbench.use(&renderer);
+    workbench.grant({.view_state = Permission::allow});
     {
         TraceRecorder recorder(file);
         recorder.record(workbench);
@@ -229,6 +234,303 @@ void reads_only_traces() {
     check_throws([&] { TraceRecorder(std::filesystem::path("there/is/no/such.jsonl")); });
 }
 
+// ---- Agents ------------------------------------------------------------------------------------------------------
+
+// Every text in this scene that its author chose contains `Evil`.
+constexpr auto evil_scene = R"(#usda 1.0
+(
+    defaultPrim = "Evil"
+    upAxis = "Evil"
+)
+def EvilType "Evil" (
+    kind = "Evil"
+    doc = "Evil"
+    customData = { string Evil = "Evil" }
+    variants = { string EvilSet = "EvilA" }
+    prepend variantSets = "EvilSet"
+    prepend references = </EvilOther>
+)
+{
+    custom string evil:Evil = "Evil"
+    custom string[] evil:Evils = ["Evil", "Evil"]
+    custom rel evil:EvilTargets = </Evil>
+    custom double evil:EvilCurve.spline = {
+        1: 5; post held,
+        2: 6; post held,
+    }
+    variantSet "EvilSet" = {
+        "EvilA" {
+            def "EvilChild"
+            {
+            }
+        }
+        "EvilB" {
+        }
+    }
+}
+def "EvilOther" (
+    doc = "Evil"
+)
+{
+}
+)";
+
+// Nothing outside of "asset" contains it. Returns how often it is inside.
+std::size_t count_evil(const JsValue& value, bool in_asset = false) {
+    std::size_t count = 0;
+    const auto text = [&](const std::string& each) {
+        if (each.find("Evil") == std::string::npos) return;
+        if (!in_asset) throw std::runtime_error("Outside of \"asset\": " + each);
+        ++count;
+    };
+    if (value.IsString()) text(value.GetString());
+    if (value.IsArray())
+        for (const auto& each : value.GetJsArray()) count += count_evil(each, in_asset);
+    if (value.IsObject())
+        for (const auto& [name, each] : value.GetJsObject()) {
+            text(name);
+            count += count_evil(each, in_asset || name == "asset");
+        }
+    return count;
+}
+
+JsObject member(const JsObject& object, const char* name) { return object.at(name).GetJsObject(); }
+JsObject result_of(const JsObject& reply, std::source_location where = std::source_location::current()) {
+    check(reply.size() == 1 && reply.contains("result"), where);
+    return member(reply, "result");
+}
+std::string outcome_of(const JsObject& reply, std::source_location where = std::source_location::current()) {
+    return result_of(reply, where).at("outcome").GetString();
+}
+void check_error(const JsObject& reply, const char* why, std::source_location where = std::source_location::current()) {
+    check(reply.size() == 1 && reply.contains("error"), where);
+    const auto error = member(reply, "error");
+    check(error.at("why").GetString() == why && !error.at("reason").GetString().empty(), where);
+}
+JsObject run_of(const char* command, JsObject arguments = {}) {
+    return {{"command", JsValue(command)}, {"arguments", std::move(arguments)}};
+}
+
+struct Session {
+    Session() { workbench.use(&renderer); }
+    FakeRenderer renderer;
+    Workbench workbench;
+    kumiusd::inspection::DiagnosticLog log;
+    kumiusd::inspection::Observer observer{workbench, log};
+};
+
+void keeps_asset_text_apart() {
+    const auto layer = SdfLayer::CreateAnonymous("Evil.usda");
+    check(layer->ImportFromString(evil_scene));
+    Session session;
+    auto& workbench = session.workbench;
+    check(workbench.execute({OpenStage{layer->GetIdentifier()}}).outcome == Outcome::succeeded);
+    workbench.camera();
+    const SdfPath prim("/Evil");
+    check(workbench.execute({SelectPrims{{prim}}}).outcome == Outcome::succeeded);
+    check(workbench.execute({SelectProperty{"evil:Evil"}}).outcome == Outcome::succeeded);
+    const auto bad = workbench.execute({SelectPrims{{SdfPath("/EvilNowhere")}}});
+    session.log.add({.source = kumiusd::inspection::LoggedDiagnostic::Source::command,
+                     .command = "selection.set",
+                     .message = "Evil",
+                     .revision = workbench.revision()});
+    check(bad.outcome == Outcome::refused);
+    workbench.grant({.read = true, .view_state = Permission::allow});
+
+    Agent agent(workbench, session.observer);
+    // Replies survive being written, and hold the scene's texts only where they belong.
+    const auto evil_in = [&](const char* operation, const JsObject& arguments = {}) {
+        const auto reply = agent.call(operation, arguments);
+        result_of(reply);
+        return count_evil(JsParseString(JsWriteToString(reply)));
+    };
+    const auto at = [](const char* path) { return JsObject{{"path", JsValue(path)}}; };
+    check(evil_in("observe.session") >= 3 && evil_in("observe.stage") >= 3);
+    check(evil_in("observe.prims") == 5 && evil_in("observe.prims", {{"count", JsValue(2)}}) == 4); // The root is one.
+    check(evil_in("observe.properties", at("/Evil")) >= 8);
+    check(evil_in("observe.value", at("/Evil.evil:Evil")) >= 2);
+    check(evil_in("observe.value", at("/Evil.evil:Evils")) >= 3);
+    check(evil_in("observe.value", at("/Evil.evil:EvilTargets")) >= 2);
+    check(evil_in("observe.value", at("/Evil.evil:EvilCurve")) >= 1);
+    check(evil_in("observe.metadata", at("/Evil")) >= 4);
+    check(evil_in("observe.layers", at("/Evil.evil:Evil")) >= 3);
+    check(evil_in("observe.composition", at("/Evil")) >= 3);
+    check(evil_in("observe.diagnostics") == 1);
+    count_evil(agent.call("command.run", run_of("selection.set", {{"paths", JsArray{JsValue("/EvilNowhere")}}})));
+    count_evil(agent.call("observe.properties", at("/EvilNowhere")));
+    count_evil(agent.call("observe.properties", at("Evil Evil")));
+    count_evil(agent.call("Evil", {{"Evil", JsValue("Evil")}}));
+    count_evil(agent.call("observe.prims", {{"Evil", JsValue("Evil")}}));
+    count_evil(agent.call("command.run", run_of("Evil")));
+
+    // The arguments for the next page are used as they are, and reach every prim once.
+    std::vector<std::string> paths;
+    JsObject query{{"count", JsValue(1)}};
+    for (int i = 0; i < 20; ++i) {
+        const auto page = result_of(agent.call("observe.prims", query));
+        for (const auto& row : page.at("rows").GetJsArray())
+            paths.push_back(member(row.GetJsObject(), "asset").at("path").GetString());
+        const auto asset = member(page, "asset");
+        if (!asset.contains("next")) break;
+        query = member(asset, "next");
+    }
+    check(std::ranges::find(paths, "/Evil/EvilChild") != paths.end());
+    std::ranges::sort(paths);
+    check(std::ranges::adjacent_find(paths) == paths.end());
+    auto page = at("/Evil.evil:Evils");
+    page["count"] = JsValue(1);
+    page = member(member(result_of(agent.call("observe.value", page)), "asset"), "next");
+    const auto last = result_of(agent.call("observe.value", page));
+    check(last.at("first").GetUInt64() == 1 && !member(last, "asset").contains("next"));
+    workbench.stage()->GetPrimAtPath(prim).SetActive(false);
+    check_error(agent.call("observe.value", page), "outdated");
+    workbench.settle();
+    check_error(agent.call("observe.value", page), "outdated");
+}
+
+void does_only_what_is_permitted(const std::string& fixture) {
+    Session session;
+    auto& workbench = session.workbench;
+    Agent agent(workbench, session.observer);
+    const auto open = run_of("stage.open", {{"path", JsValue(fixture)}});
+    const auto time = [](double to) { return run_of("time.set", {{"time", JsValue(to)}}); };
+
+    // Nothing at first, and people need no permission.
+    check(outcome_of(agent.call("command.run", open)) == "refused" && !workbench.stage());
+    check_error(agent.call("observe.session", {}), "not_permitted");
+    check(workbench.execute({OpenStage{fixture}, {}, Source::person}).outcome == Outcome::succeeded);
+    check(outcome_of(agent.call("command.run", time(3))) == "refused" && workbench.time() == 0);
+
+    // Each kind by itself.
+    workbench.grant({.view_state = Permission::allow});
+    check(outcome_of(agent.call("command.run", time(3))) == "succeeded" && workbench.time() == 3);
+    check(outcome_of(agent.call("command.run", open)) == "refused");
+    check(outcome_of(agent.call("command.run", run_of("variant.set"))) == "refused");
+    check_error(agent.call("observe.session", {}), "not_permitted");
+    workbench.grant({.read = true});
+    result_of(agent.call("observe.session", {}));
+    check(outcome_of(agent.call("command.run", time(4))) == "refused" && workbench.time() == 3);
+
+    // An agent learns what there is, with arguments that it can send back.
+    workbench.grant({.view_state = Permission::allow, .edit = Permission::ask});
+    const auto listed = result_of(agent.call("command.list", {})).at("commands").GetJsArray();
+    check(listed.size() == std::variant_size_v<Command>);
+    for (const auto& each : listed) {
+        const auto& command = each.GetJsObject();
+        JsObject defaults;
+        for (const auto& [name, argument] : member(command, "arguments"))
+            defaults[name] = argument.GetJsObject().at("default");
+        const auto read = read_command(command.at("command").GetString(), defaults);
+        const auto expected = kind(read) == Kind::view_state ? "allow" : kind(read) == Kind::edit ? "ask" : "refuse";
+        check(command.at("permission").GetString() == expected);
+    }
+
+    // A malformed request is no command, and says what is wrong.
+    check_error(agent.call("command.run", {}), "invalid");
+    check_error(agent.call("command.run", run_of("time.set", {{"tiem", JsValue(1)}})), "invalid");
+    auto claims = time(5);
+    claims["approved"] = JsValue(true); // An agent cannot say so itself.
+    check_error(agent.call("command.run", claims), "invalid");
+    check_error(agent.call("command.list", {{"all", JsValue(true)}}), "invalid");
+    check_error(agent.call("permissions.grant", {}), "unknown_operation");
+    auto outdated = time(5);
+    outdated["based_on"] = JsValue(workbench.revision() + 1);
+    check(outcome_of(agent.call("command.run", outdated)) == "refused" && workbench.time() == 3);
+}
+
+void waits_for_a_person(const std::string& fixture) {
+    Session session;
+    auto& workbench = session.workbench;
+    check(workbench.execute({OpenStage{fixture}}).outcome == Outcome::succeeded);
+    Agent agent(workbench, session.observer);
+    const Permissions asking{.view_state = Permission::ask};
+    workbench.grant(asking);
+    const auto ask = [&](double to) {
+        const auto reply = agent.call("command.run", run_of("time.set", {{"time", JsValue(to)}}));
+        check(outcome_of(reply) == "waiting");
+        return result_of(reply).at("request").GetUInt64();
+    };
+    const auto of = [](std::uint64_t id) { return JsObject{{"request", JsValue(id)}}; };
+    const auto now = [&](std::uint64_t id) { return outcome_of(agent.call("command.result", of(id))); };
+
+    const auto first = ask(1), second = ask(2), third = ask(3);
+    check(workbench.time() == 0 && agent.waiting().size() == 3 && now(first) == "waiting");
+    check(agent.waiting().front().request.revision == workbench.revision());
+    check(agent.decide(first, true).outcome == Outcome::succeeded && workbench.time() == 1);
+    check(agent.decide(second, false).outcome == Outcome::refused && workbench.time() == 1);
+    check(outcome_of(agent.call("command.withdraw", of(third))) == "refused" && agent.waiting().empty());
+    check(now(first) == "succeeded" && now(second) == "refused" && now(third) == "refused");
+    check(outcome_of(agent.call("command.withdraw", of(first))) == "succeeded"); // Too late.
+    check_error(agent.call("command.result", of(99)), "missing");
+    check(workbench.permissions() == asking);
+
+    // Approval holds for the stage as it was, and within what is permitted when it comes.
+    const auto stale = ask(4);
+    workbench.stage()->GetPrimAtPath(SdfPath("/World/Hidden")).SetActive(false);
+    check(agent.decide(stale, true).outcome == Outcome::refused && workbench.time() == 1);
+    const auto forbidden = ask(5);
+    workbench.grant({});
+    check(agent.decide(forbidden, true).outcome == Outcome::refused && workbench.time() == 1);
+    workbench.grant(asking);
+    const auto denied = ask(6);
+    workbench.grant({.view_state = Permission::allow});
+    check(agent.decide(denied, false).outcome == Outcome::refused && workbench.time() == 1);
+    check(workbench.permissions().view_state == Permission::allow);
+
+    // Neither what waits nor what is kept grows without end.
+    workbench.grant(asking);
+    for (std::size_t i = 0; i < Agent::waiting_limit; ++i) ask(double(i));
+    check_error(agent.call("command.run", run_of("time.set")), "busy");
+    while (!agent.waiting().empty()) agent.decide(agent.waiting().front().id, false);
+    for (std::size_t i = 0; i < Agent::kept_results; ++i) agent.decide(ask(7), false);
+    check_error(agent.call("command.result", of(first)), "missing");
+}
+
+void records_agents(const std::string& fixture) {
+    const Directory directory;
+    const auto file = directory.path / "trace.jsonl";
+    Session session;
+    auto& workbench = session.workbench;
+    TraceRecorder recorder(file);
+    recorder.record(workbench);
+    {
+        Agent agent(workbench, session.observer);
+        recorder.record(agent);
+        workbench.execute({OpenStage{fixture}, {}, Source::person});
+        const auto time = [](double to) { return run_of("time.set", {{"time", JsValue(to)}}); };
+        agent.call("command.run", time(1)); // Refused.
+        agent.call("observe.stage", {});    // Not permitted.
+        workbench.grant({.read = true, .view_state = Permission::ask});
+        agent.call("observe.stage", {});
+        agent.call("command.run", time(2));
+        agent.call("command.run", time(3));
+        agent.call("command.run", time(4)); // Still waits when the agent goes.
+        agent.decide(1, true);
+        agent.decide(2, false);
+    }
+    workbench.report_to({});
+    std::ifstream stream(file);
+    std::vector<JsObject> calls;
+    for (std::string line; std::getline(stream, line);)
+        if (auto object = JsParseString(line).GetJsObject(); object.contains("call")) calls.push_back(object);
+    check(calls.size() == 6 && calls[0].at("call").GetString() == "command.run" && calls[0].at("answered").GetBool());
+    check(!calls[1].at("answered").GetBool() && member(calls[1], "error").at("why").GetString() == "not_permitted");
+    check(calls[2].at("answered").GetBool());
+
+    const auto entries = read_trace(file);
+    check(entries.size() == 5 && !entries[0].permission);
+    check(entries[1].permission == Permission::refuse && entries[1].result.outcome == Outcome::refused);
+    check(entries[2].permission == Permission::ask && entries[2].request.approved &&
+          entries[2].result.outcome == Outcome::succeeded);
+    for (const auto i : {3, 4})
+        check(entries[i].permission == Permission::ask && !entries[i].request.approved &&
+              entries[i].result.outcome == Outcome::refused);
+
+    // Each command gets the permission it had, and nothing stays permitted.
+    Workbench other;
+    check(repeat(entries, other).empty() && other.time() == 2 && other.permissions() == Permissions{});
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -238,6 +540,10 @@ int main(int argc, char** argv) {
         repeats_a_session(argv[1]);
         tells_of_other_changes(argv[1]);
         reads_only_traces();
+        keeps_asset_text_apart();
+        does_only_what_is_permitted(argv[1]);
+        waits_for_a_person(argv[1]);
+        records_agents(argv[1]);
         std::cout << "Automation test passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

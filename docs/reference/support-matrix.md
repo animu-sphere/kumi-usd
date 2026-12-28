@@ -124,6 +124,12 @@ The [snapshots](../architecture/inspection.md#implemented-snapshots) are Validat
 
 Not exercised: production stages, the time that observing takes, and what an observation says while the window is minimized.
 
+## Agent in process
+
+The [agent interface](../architecture/automation.md#implemented-an-agent-in-process) is Validated by the test `automation` without a window or GPU, and by the native tests above in the window with Storm and Merlin, on 2026-12-28. Every operation, each permission, approval, denial, withdrawal, outdated requests, the limits, asset text in every observation, and the trace of all this were exercised.
+
+Not exercised: a language model, production stages, and the size and time of replies. There is no transport and no approval in the window.
+
 ## Command trace
 
 The [command trace](../architecture/automation.md#implemented-command-trace) is Validated by the test `automation` without a window or GPU, and by the native tests above in the window with Storm and Merlin, on 2026-12-28. Writing and reading every command, repeating refused, failed and outdated ones, a stage at another place, changed files, other changes of the stage, and a file that was cut off were exercised. The options `--trace` and `--repeat` were tried once by hand with Storm.

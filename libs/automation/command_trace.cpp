@@ -1,3 +1,4 @@
+#include <automation/agent.hpp>
 #include <automation/command_text.hpp>
 #include <automation/command_trace.hpp>
 #pragma warning(push, 0)
@@ -29,6 +30,7 @@ namespace {
 constexpr int version = 1;
 constexpr std::array sources{"unknown", "person", "agent", "command_line", "test"};
 constexpr std::array outcomes{"succeeded", "failed", "refused"};
+constexpr std::array permissions{"refuse", "ask", "allow"};
 constexpr std::array severities{"warning", "error"};
 
 std::filesystem::path path_of(const std::string& utf8) {
@@ -107,7 +109,7 @@ Input read_input(const UsdStageRefPtr& stage) {
 }
 
 std::string write_entry(const TraceEntry& entry) {
-    const auto& [request, before, time, result, input] = entry;
+    const auto& [request, before, time, result, input, permission] = entry;
     JsArray diagnostics;
     for (const auto& [severity, message] : result.diagnostics)
         diagnostics.push_back(JsObject{{"severity", JsValue(severities.at(std::size_t(severity)))},
@@ -120,6 +122,8 @@ std::string write_entry(const TraceEntry& entry) {
                     {"outcome", JsValue(outcomes.at(std::size_t(result.outcome)))},
                     {"diagnostics", diagnostics},
                     {"after", JsValue(result.revision)}};
+    if (permission) object["permission"] = JsValue(permissions.at(std::size_t(*permission)));
+    if (request.approved) object["approved"] = JsValue(true);
     if (request.revision) object["based_on"] = JsValue(*request.revision);
     if (input)
         object["input"] = JsObject{{"files", JsValue(std::uint64_t(input->files))}, {"digest", JsValue(input->digest)}};
@@ -135,6 +139,8 @@ TraceEntry read_entry(const std::string& line) {
         .result = {.outcome = get_name<Outcome>(object, "outcome", outcomes),
                    .revision = get_as<std::uint64_t>(object, "after")}};
     entry.request.source = get_name<Source>(object, "source", sources);
+    if (object.contains("permission")) entry.permission = get_name<Permission>(object, "permission", permissions);
+    if (object.contains("approved")) entry.request.approved = get_as<bool>(object, "approved");
     if (object.contains("based_on")) entry.request.revision = get_as<std::uint64_t>(object, "based_on");
     for (const auto& each : get_as<JsArray>(object, "diagnostics")) {
         if (!each.IsObject()) throw std::runtime_error("One of the diagnostics is not an object");
@@ -157,10 +163,20 @@ TraceRecorder::TraceRecorder(const std::filesystem::path& path) : file_(path, st
 
 void TraceRecorder::record(Workbench& workbench) {
     workbench.report_to([this](const Workbench& from, const Executed& executed) {
-        TraceEntry entry{executed.request, executed.before, executed.time, executed.result, {}};
+        TraceEntry entry{executed.request, executed.before, executed.time, executed.result, {}, executed.permission};
         if (kind(executed.request.command) == Kind::external_access && executed.result.outcome == Outcome::succeeded)
             entry.input = read_input(from.stage());
         file_ << write_entry(entry) << '\n' << std::flush;
+    });
+}
+
+void TraceRecorder::record(Agent& agent) {
+    agent.report_to([this](const std::string& operation, const JsObject& arguments, const JsObject& reply) {
+        JsObject object{{"call", JsValue(operation)}, {"arguments", arguments}};
+        const auto error = reply.find("error");
+        object["answered"] = JsValue(error == reply.end());
+        if (error != reply.end()) object["error"] = error->second;
+        file_ << line_of(object) << '\n' << std::flush;
     });
 }
 
@@ -172,6 +188,7 @@ std::vector<TraceEntry> read_trace(std::istream& stream) {
         if (stream.eof() && number > 1) break; // The program ended while it wrote this.
         try {
             if (number > 1) {
+                if (parse(line).contains("call")) continue; // Its command, if any, has a line of its own.
                 result.push_back(read_entry(line));
                 continue;
             }
@@ -210,11 +227,17 @@ std::vector<Difference> repeat(const std::vector<TraceEntry>& entries, Workbench
         if (recorded_gap != 0) differs("Something other than a command had changed the stage before it");
         if (before != last) differs("Something other than a command changed the stage before it, unlike then");
         // Time passed between the commands. Nothing else that they depend on did.
-        if (workbench.stage() && workbench.time() != entry.time)
-            workbench.execute({SetTime{entry.time}, {}, request.source});
+        if (workbench.stage() && workbench.time() != entry.time) workbench.execute({SetTime{entry.time}});
         // As far behind the stage as it was, so that it is refused or accepted for the same reason.
         if (request.revision) request.revision = before - (entry.before - *request.revision);
+        const auto own = workbench.permissions();
+        if (request.source == Source::agent) {
+            auto then = own;
+            then.of(kind(request.command)) = entry.permission.value_or(Permission::allow); // Older traces do not tell.
+            workbench.grant(then);
+        }
         const auto result = workbench.execute(request);
+        workbench.grant(own);
         if (result.outcome != entry.result.outcome)
             differs(std::string("It ") + outcomes.at(std::size_t(result.outcome)) + ", not " +
                     outcomes.at(std::size_t(entry.result.outcome)) +
