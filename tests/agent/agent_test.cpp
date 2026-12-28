@@ -9,17 +9,20 @@
 #include <windows.h>
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <future>
 #include <iostream>
+#include <memory>
 #include <set>
 #include <source_location>
 #include <sstream>
 #include <stdexcept>
 #include <thread>
+#include <utility>
 #include <vector>
 
 PXR_NAMESPACE_USING_DIRECTIVE
@@ -250,6 +253,46 @@ void connects(const std::string& fixture) {
     check(!failed(call(app, "observe_stage")) && app.workbench.time() == time);
 }
 
+// A client that listed no tools, because there was no window, learns of them without a call when one opens.
+void tells_a_client_that_began_first(Application& app, const std::filesystem::path& program,
+                                     const std::filesystem::path& output, const JsObject& initialized) {
+    const std::unique_ptr<FILE, decltype(&_pclose)> input(
+        _wpopen((L"\"\"" + program.wstring() + L"\" " + std::wstring(app.name.begin(), app.name.end()) + L" > \"" +
+                 output.wstring() + L"\"\"")
+                    .c_str(),
+                L"wb"),
+        &_pclose);
+    check(input != nullptr);
+    const auto send = [&](const JsObject& each) {
+        const auto line = write_line(each) + '\n';
+        check(std::fwrite(line.data(), 1, line.size(), input.get()) == line.size() && std::fflush(input.get()) == 0);
+    };
+    // The next line that the program wrote. The window answers meanwhile, if it is open.
+    std::size_t taken = 0;
+    const auto next = [&] {
+        for (const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+             std::chrono::steady_clock::now() < until; std::this_thread::sleep_for(std::chrono::milliseconds(5))) {
+            if (app.connection) app.connection->answer();
+            std::ifstream file(output, std::ios::binary);
+            const std::string all{std::istreambuf_iterator<char>(file), {}};
+            if (const auto end = all.find('\n', taken); end != std::string::npos) {
+                const auto begin = std::exchange(taken, end + 1);
+                return read_line(all.substr(begin, end - begin));
+            }
+        }
+        throw std::runtime_error("The program wrote no further line");
+    };
+    send(message("initialize", {{"protocolVersion", JsValue("2025-11-25")}}, false));
+    check(next().contains("result"));
+    send(initialized);
+    send(message("tools/list", {}, false));
+    check(member(next(), "result").at("tools").GetJsArray().empty());
+    app.listen();
+    check(text(next(), "method") == "notifications/tools/list_changed");
+    send(message("tools/list", {}, false));
+    check(member(next(), "result").at("tools").GetJsArray().size() == 19);
+}
+
 // As a client does it: starts the program, writes lines to it and reads lines.
 void serves_a_client(const std::string& fixture, const std::filesystem::path& program) {
     Application app(fixture);
@@ -278,11 +321,10 @@ void serves_a_client(const std::string& fixture, const std::filesystem::path& pr
     check(alone.size() == 3 &&
           text(member(alone[0], "result"), "instructions").find("Let Agents Connect") != std::string::npos);
     check(text(content(member(alone[1], "result")), "reason") == "not_running");
-    // A client that began before the window needs a tool whose call reaches it.
-    check(write_line(alone[2]).find("\"ui_query\"") != std::string::npos);
+    check(member(alone[2], "result").at("tools").GetJsArray().empty());
 
-    app.listen();
     const JsObject initialized{{"jsonrpc", JsValue("2.0")}, {"method", JsValue("notifications/initialized")}};
+    tells_a_client_that_began_first(app, program, directory / "late", initialized);
     const auto answers =
         run({message("initialize", {{"protocolVersion", JsValue("2025-11-25")}}, false), initialized,
              message("tools/list", {}, false), tool_call("observe_stage", {}, false),
