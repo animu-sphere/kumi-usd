@@ -173,17 +173,25 @@ Showing a prim does not show ancestors that are invisible. usdview's menu items 
 | Holds and moves the free camera, and measures what prims draw | [`FreeCamera`](../../libs/workbench/camera.hpp) |
 | Holds the camera in use: the free one, or the path of a camera prim | [`Workbench`](../../libs/workbench/workbench.hpp) |
 | Turns the mouse and the F key into commands | [`CameraInput`](../../libs/ui/camera_input.hpp) |
+| Holds the field of view and the choice of clipping planes, with the other settings of the view | [`DisplaySettings`](../../libs/workbench/display.hpp) |
+| The panel for these | [`CameraPanel`](../../libs/ui/camera_panel.hpp), laid out by [`camera_panel.kumihimo`](../../apps/kumi-usd/views/camera_panel.kumihimo) |
 
 - **The mouse works as in usdview.** With Alt, the left button orbits, the middle button or Control with the left one pans, and the right button zooms. The wheel zooms, and F frames the selection. A left press without Alt [picks](#implemented-picking).
 - **Moving a camera prim's view does not edit the prim.** A free camera takes over from the same view, with the prim's lens, and turns around the point the prim focuses on. If the prim has no focus distance, usdview turns around the camera itself; KumiUSD uses the point beside the stage's center.
 - **Framing fits a sphere** around the bounds at the current time into the view, and keeps the direction. If the selected prims draw nothing, the command is refused.
 - **A reset returns to the view the stage opened with,** including its direction, and keeps the selection. usdview keeps the direction and clears the selection.
 - **Clipping planes follow the stage's bounds,** which are measured when a view first needs them, and again after a reset or [a change that can affect them](#implemented-following-stage-changes). Time alone does not measure them again, so there are margins for what moves. Close to the camera, what lies nearer than 1% of the distance to the point it looks at is clipped.
+- **Camera > Adjust Free Camera opens a panel** over the view, which can still be used, and whose fields follow the camera. It sets the field of view, from 0.1 to 179 degrees, and the near and far clipping planes. Changes apply at once. If a camera prim is in use, a free camera takes over, as in usdview, and the prim is not edited. A reset and another stage keep these settings; nothing saves them.
+- **A given clipping plane holds,** and if it would lie on the wrong side of the other one, that one gives way. Two given ones in the wrong order are refused. usdview instead moves a far plane that was given.
+- **Camera > Auto Compute Clipping Planes is on at first,** unlike in usdview, whose fixed planes at 1 and 2,000,000 clip small stages. Turned off, KumiUSD uses the same fixed ones.
+- **An orthographic camera has no field of view,** so the panel leaves it out and the command is refused. usdview shows the height of the view there instead.
 - **The Camera menu chooses among the stage's cameras,** or makes the selected camera prim the active one. Like usdview it leaves out cameras in instances and lists 20 at most; it then says how many more there are. The prim tree reaches all of them. Finding them visits the whole stage, so it waits until the menu opens, and is repeated only after prims came or went. The Free Camera item keeps the view, as a movement does.
 - A camera prim that no longer exists is replaced by a free camera, with a diagnostic.
 - The UI gets each event first. A drag starts only on the scene, not on a control over it, and lasts until its button is released or the window loses the mouse.
 
-The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the camera and its commands, and [`ui`](../../tests/ui/ui_test.cpp) the mouse and keys, without a window or GPU. The native tests check that the window passes on the buttons, Alt and the wheel, and that a pan moves the pixels by as much as the pointer.
+The test [`workbench`](../../tests/workbench/workbench_test.cpp) covers the camera and its commands, and [`ui`](../../tests/ui/ui_test.cpp) the mouse and keys, without a window or GPU. The native tests check that the window passes on the buttons, Alt and the wheel, and that a pan moves the pixels by as much as the pointer. They also open the panel, and check by pixels that the renderer takes the far plane and the field of view.
+
+Not implemented: a locked aspect ratio, which usdview has in the same dialog and shows by a camera mask.
 
 ## Implemented: picking
 

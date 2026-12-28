@@ -22,9 +22,9 @@ public:
     using OpenSettings = std::function<void(kumihimo::authoring::Change&)>; // All of the renderer's, in a dialog.
 
     // Construct it before the runtime mounts. `submit` and `request` are called while the runtime handles input, so they
-    // must only keep what they are given, for execution afterwards. The view is apps/kumi-usd/views/view_menu.kumihimo.
+    // must only keep what they are given, for execution afterwards. `camera_panel` is whether that is open. The view is apps/kumi-usd/views/view_menu.kumihimo.
     ViewMenu(kumihimo::authoring::Runtime&, kumihimo::authoring::LoadedView, Submit submit, Request request,
-             OpenSettings open_settings);
+             OpenSettings open_settings, kumihimo::Signal<bool> camera_panel);
     ViewMenu(const ViewMenu&) = delete;
     ViewMenu& operator=(const ViewMenu&) = delete;
 

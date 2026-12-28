@@ -213,6 +213,20 @@ struct ResetCamera {
     static constexpr std::string_view id = "camera.reset";
     static constexpr Kind kind = Kind::view_state;
 };
+// Sets the field of view. Views that later start or are reset have it too, also of other stages. If a camera prim is in
+// use, a free camera takes over from the same view. Refused for an orthographic camera.
+struct SetFieldOfView {
+    static constexpr std::string_view id = "camera.fov";
+    static constexpr Kind kind = Kind::view_state;
+    double degrees = default_fov; // From bottom to top.
+};
+// Chooses the clipping planes of the free camera, which takes over from a camera prim. Stages that are opened later keep
+// them.
+struct SetClipping {
+    static constexpr std::string_view id = "camera.clipping";
+    static constexpr Kind kind = Kind::view_state;
+    Clipping clipping;
+};
 // How the view shows the stage. Stages that are opened later keep all of these.
 struct SetShading {
     static constexpr std::string_view id = "view.shading";
@@ -293,8 +307,9 @@ using Command =
     std::variant<OpenStage, ReopenStage, ReloadLayers, LoadPrims, SetVariant, SetVisibility, ShowGuides, SelectPrims,
                  SetPickMode, ShowPrimInfo, SelectProperty, ExpandPrim, SearchPrims, ShowPrimKinds, SliceValue, SetTime,
                  SetPlaying, StepTime, SetPlaybackRange, UseCamera, OrbitCamera, PanCamera, ZoomCamera, FrameSelection,
-                 ResetCamera, SetShading, SetComplexity, ShowPurposes, SetLights, ShowBoundingBoxes, SetBackground,
-                 ShowHeadsUp, ShowOutput, UseRenderer, SetRendererSettings, PauseRenderer, StopRenderer, SetDebugFlag>;
+                 ResetCamera, SetFieldOfView, SetClipping, SetShading, SetComplexity, ShowPurposes, SetLights,
+                 ShowBoundingBoxes, SetBackground, ShowHeadsUp, ShowOutput, UseRenderer, SetRendererSettings,
+                 PauseRenderer, StopRenderer, SetDebugFlag>;
 
 std::string_view id(const Command&);
 Kind kind(const Command&);
@@ -486,6 +501,8 @@ private:
     Result run(const ZoomCamera&);
     Result run(const FrameSelection&);
     Result run(const ResetCamera&);
+    Result run(const SetFieldOfView&);
+    Result run(const SetClipping&);
     Result run(const SetShading&);
     Result run(const SetComplexity&);
     Result run(const ShowPurposes&);

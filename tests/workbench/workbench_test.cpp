@@ -93,6 +93,8 @@ void declares_commands() {
     check(id(SetTime{}) == "time.set" && kind(SetTime{}) == Kind::view_state);
     check(id(SetPlaying{}) == "playback.set" && kind(SetPlaying{}) == Kind::view_state);
     check(id(UseCamera{}) == "camera.use" && kind(UseCamera{}) == Kind::view_state);
+    check(id(SetFieldOfView{}) == "camera.fov" && kind(SetFieldOfView{}) == Kind::view_state);
+    check(id(SetClipping{}) == "camera.clipping" && kind(SetClipping{}) == Kind::view_state);
     check(id(SetShading{}) == "view.shading" && kind(SetShading{}) == Kind::view_state);
     check(id(SetComplexity{}) == "view.complexity" && kind(SetComplexity{}) == Kind::view_state);
     check(id(ShowPurposes{}) == "view.purposes" && kind(ShowPurposes{}) == Kind::view_state);
@@ -2252,6 +2254,98 @@ def Camera "Down"
     check(close(direction(workbench), {1, 0, 0}) && shown(workbench, {0, 0, 1})[1] > 0);
 }
 
+void adjusts_the_free_camera(const std::string& fixture) {
+    Workbench workbench;
+    check_refused(workbench, {SetFieldOfView{}});
+    check_refused(workbench, {SetClipping{}});
+    check_succeeds(workbench, {OpenStage{fixture}});
+    const auto fov = [&] { return workbench.camera().GetFieldOfView(GfCamera::FOVVertical); };
+    const auto planes = [&] { return workbench.camera().GetClippingRange(); };
+    const auto first = workbench.camera();
+    check(std::abs(fov() - 60) < 1e-4);
+
+    // Another lens does not move the camera.
+    const auto height = workbench.view_height(1);
+    check_succeeds(workbench, {SetFieldOfView{30}});
+    check(std::abs(fov() - 30) < 1e-4 && close(eye(workbench), first.GetTransform().ExtractTranslation()));
+    check(std::abs(workbench.view_height(1) / height -
+                   std::tan(GfDegreesToRadians(15.)) / std::tan(GfDegreesToRadians(30.))) < 1e-5);
+    // It stays after a reset, which frames the stage with it, and for the next stage.
+    check_succeeds(workbench, {ResetCamera{}});
+    check(std::abs(fov() - 30) < 1e-4 && eye(workbench)[2] > first.GetTransform().ExtractTranslation()[2]);
+    check_succeeds(workbench, {OpenStage{fixture}});
+    check(std::abs(fov() - 30) < 1e-4);
+    for (const double wrong : {0., -1., 180., std::numeric_limits<double>::quiet_NaN()})
+        check_refused(workbench, {SetFieldOfView{wrong}});
+    for (const double limit : {least_fov, greatest_fov}) {
+        check_succeeds(workbench, {SetFieldOfView{limit}});
+        check_succeeds(workbench, {ResetCamera{}});
+        check(std::abs(fov() - limit) < 1e-3 && std::isfinite(eye(workbench)[2]));
+    }
+    check_succeeds(workbench, {SetFieldOfView{}});
+    check_succeeds(workbench, {ResetCamera{}});
+    check(workbench.camera() == first);
+
+    // Given planes hold wherever the camera goes, and the other one gives way.
+    const auto computed = planes();
+    check_succeeds(workbench, {SetClipping{{.near_plane = 2.5}}});
+    check(planes() == GfRange1f(2.5f, computed.GetMax()));
+    check_succeeds(workbench, {ZoomCamera{3}});
+    check(planes().GetMin() == 2.5f && planes().GetMax() > computed.GetMax());
+    check_succeeds(workbench, {ResetCamera{}});
+    check_succeeds(workbench, {SetClipping{{.near_plane = 1e7}}});
+    check(planes().GetMin() == 1e7f && planes().GetMax() > 1e7f);
+    check_succeeds(workbench, {SetClipping{{.far_plane = 0.01}}});
+    check(planes().GetMin() > 0 && planes().GetMin() < 0.01f && planes().GetMax() == 0.01f);
+    check_succeeds(workbench, {SetClipping{{.automatic = false}}});
+    check(planes() == GfRange1f(1, 2'000'000));
+    const Clipping both{false, 0.5, 20};
+    check_succeeds(workbench, {SetClipping{both}});
+    check(planes() == GfRange1f(0.5f, 20));
+    const auto nan = std::numeric_limits<double>::quiet_NaN();
+    for (const Clipping& wrong : {Clipping{.near_plane = 0},
+                                  {.near_plane = -1},
+                                  {.far_plane = nan},
+                                  {.far_plane = 1e13},
+                                  {.near_plane = 5, .far_plane = 5},
+                                  {.near_plane = 6, .far_plane = 5},
+                                  {.near_plane = 1e6, .far_plane = 1e6 + 1e-3}}) // The same as floats.
+        check_refused(workbench, {SetClipping{wrong}});
+    check(workbench.display().clipping == both);
+
+    // A camera prim keeps its own planes until a free camera takes over, which an adjustment also asks for.
+    check_succeeds(workbench, {OpenStage{fixture, SdfPath("/Camera")}});
+    const auto prim = workbench.camera();
+    check(prim.GetClippingRange() != GfRange1f(0.5f, 20));
+    check_refused(workbench, {SetFieldOfView{40}}); // It is orthographic.
+    check(workbench.scene_camera() == SdfPath("/Camera"));
+    check_succeeds(workbench, {SetClipping{both}});
+    check(workbench.scene_camera().IsEmpty() && planes() == GfRange1f(0.5f, 20));
+    check(close(eye(workbench), prim.GetTransform().ExtractTranslation())); // From where the planes count.
+
+    const auto layer = SdfLayer::CreateAnonymous("lens.usda");
+    check(layer->ImportFromString(R"(#usda 1.0
+def Cube "Cube"
+{
+}
+def Camera "Wide"
+{
+    float horizontalAperture = 40
+    float verticalAperture = 20
+    float verticalApertureOffset = 2
+    float focalLength = 10
+    double3 xformOp:translate = (0, 0, 9)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+)"));
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier(), SdfPath("/Wide")}});
+    check(std::abs(fov() - 90) < 1e-4);
+    check_succeeds(workbench, {SetFieldOfView{40}});
+    const auto camera = workbench.camera();
+    check(workbench.scene_camera().IsEmpty() && std::abs(fov() - 40) < 1e-4 && close(eye(workbench), {0, 0, 9}));
+    check(camera.GetAspectRatio() == 2 && camera.GetVerticalApertureOffset() == 2); // The rest of the lens stays.
+}
+
 void chooses_cameras() {
     const auto layer = SdfLayer::CreateAnonymous("cameras.usda");
     check(layer->ImportFromString(R"(#usda 1.0
@@ -2643,6 +2737,7 @@ int main(int argc, char** argv) {
         limits_playback(argv[1]);
         moves_the_camera(argv[1]);
         frames(argv[1]);
+        adjusts_the_free_camera(argv[1]);
         looks_through_scene_cameras(argv[1]);
         chooses_cameras();
         shows_the_stage_as_asked();

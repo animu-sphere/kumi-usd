@@ -1,0 +1,87 @@
+#include <ui/camera_panel.hpp>
+#include <ui/dispatch.hpp>
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace kumiusd::ui {
+
+namespace authoring = kumihimo::authoring;
+using workbench::Clipping;
+
+namespace {
+
+// With three decimals, as in usdview, or for a small number with three digits.
+std::string describe(double value) {
+    const auto digits = value > 0 && value < 1 ? 2 - std::floor(std::log10(value)) : 3;
+    const auto scale = std::pow(10., digits);
+    return authoring::format_number(std::round(value * scale) / scale);
+}
+
+} // namespace
+
+CameraPanel::CameraPanel(authoring::Runtime& runtime, authoring::LoadedView view, Submit submit)
+    : runtime_(runtime), view_(std::move(view)), submit_(std::move(submit)),
+      open_(runtime.state("camera-panel-open", false)), perspective_(runtime.state("camera-perspective", true)),
+      near_given_(runtime.state("camera_near_given", false)), far_given_(runtime.state("camera_far_given", false)),
+      fov_(runtime, view_, "fov", "camera-fov",
+           [this](double degrees) { submit_(workbench::SetFieldOfView{degrees}); }),
+      near_(runtime, view_, "near", "camera-near", [this](double plane) { give(&Clipping::near_plane, plane); }),
+      far_(runtime, view_, "far", "camera-far", [this](double plane) { give(&Clipping::far_plane, plane); }) {
+    const auto command = [&](const char* id, const char* label, std::function<void(authoring::Change&)> run) {
+        view_.command(id, take(runtime_.command(authoring::Command(id, label).run(std::move(run)))));
+    };
+    // A view's Checkbox can only be bound, not request a command: https://github.com/animu-sphere/kumihimo/issues/725
+    // These also run when show() sets the state, which then agrees. A plane is first given where it is.
+    (void)runtime.on_accept(near_given_, [this](const bool& given) {
+        if (given != clipping_.near_plane.has_value())
+            give(&Clipping::near_plane, given ? std::optional(near_shown_) : std::nullopt);
+    });
+    (void)runtime.on_accept(far_given_, [this](const bool& given) {
+        if (given != clipping_.far_plane.has_value())
+            give(&Clipping::far_plane, given ? std::optional(far_shown_) : std::nullopt);
+    });
+    command("camera.close_panel", "Close", [this](authoring::Change& change) { change.set(open_, false); });
+    view_.bind("open", open_).bind("perspective", perspective_);
+    view_.bind("near_given", near_given_).bind("far_given", far_given_);
+}
+
+authoring::Element CameraPanel::compose() const { return take(view_.compose(placed_)); }
+
+void CameraPanel::give(std::optional<double> Clipping::* plane, std::optional<double> distance) {
+    auto next = clipping_;
+    next.*plane = distance;
+    submit_(workbench::SetClipping{next});
+}
+
+bool CameraPanel::show(const workbench::Workbench& workbench) {
+    // While it is closed, nothing needs the view, which may have to be measured. The next frame settles the stage.
+    if (!open_.read() || !workbench.stage() || !workbench.settled()) return false;
+    const auto camera = workbench.camera();
+    const auto planes = camera.GetClippingRange();
+    clipping_ = workbench.display().clipping;
+    near_shown_ = planes.GetMin();
+    far_shown_ = planes.GetMax();
+    const bool perspective = camera.GetProjection() == pxr::GfCamera::Perspective;
+    const double fov = perspective ? camera.GetFieldOfView(pxr::GfCamera::FOVVertical) : workbench::default_fov;
+    const bool near_given = clipping_.near_plane.has_value(), far_given = clipping_.far_plane.has_value();
+
+    bool same =
+        perspective_.read() == perspective && near_given_.read() == near_given && far_given_.read() == far_given;
+    const auto follow = [&](NumberField& field, double value, double least, double greatest) {
+        if (field.follow(std::clamp(value, least, greatest), describe(value))) same = false;
+    };
+    follow(fov_, fov, workbench::least_fov, workbench::greatest_fov);
+    follow(near_, near_shown_, workbench::nearest_plane, workbench::farthest_plane);
+    follow(far_, far_shown_, workbench::nearest_plane, workbench::farthest_plane);
+    if (same) return false;
+    take(runtime_.update([&](authoring::Change& change) {
+        change.set(perspective_, perspective);
+        change.set(near_given_, near_given);
+        change.set(far_given_, far_given);
+        for (const auto* field : {&fov_, &near_, &far_}) field->write(change);
+    }));
+    return true;
+}
+
+} // namespace kumiusd::ui

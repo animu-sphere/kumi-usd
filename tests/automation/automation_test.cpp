@@ -68,6 +68,8 @@ std::vector<Command> commands() {
             ZoomCamera{5e-324},
             FrameSelection{},
             ResetCamera{},
+            SetFieldOfView{35.5},
+            SetClipping{{false, 0.25, 1e6}},
             SetShading{Shading::geometry_flat},
             SetComplexity{Complexity::very_high},
             ShowPurposes{{true, false, true}},

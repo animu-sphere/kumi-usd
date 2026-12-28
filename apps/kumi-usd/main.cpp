@@ -12,6 +12,7 @@
 #include <inspection/observer.hpp>
 #include <ui/agent_panel.hpp>
 #include <ui/camera_input.hpp>
+#include <ui/camera_panel.hpp>
 #include <ui/debug_flags_dialog.hpp>
 #include <ui/dispatch.hpp>
 #include <ui/heads_up.hpp>
@@ -265,11 +266,13 @@ public:
                           [this](workbench::Command command) { requested.push_back(std::move(command)); });
         timeline.emplace(*runtime, load_view("timeline.kumihimo"),
                          [this](workbench::Command command) { requested.push_back(std::move(command)); });
+        camera_panel.emplace(*runtime, load_view("camera_panel.kumihimo"),
+                             [this](workbench::Command command) { requested.push_back(std::move(command)); });
         view_menu.emplace(
             *runtime, load_view("view_menu.kumihimo"),
             [this](workbench::Command command) { requested.push_back(std::move(command)); },
             [this](ui::ViewMenu::ImageRequest wanted) { image_request = wanted; },
-            [this](authoring::Change& change) { renderer_dialog->open(change, workbench); });
+            [this](authoring::Change& change) { renderer_dialog->open(change, workbench); }, camera_panel->open());
         renderer_dialog.emplace(*runtime, load_view("renderer_dialog.kumihimo"), viewport,
                                 [this](workbench::Command command) { requested.push_back(std::move(command)); });
         debug_flags.emplace(*runtime, load_view("debug_flags.kumihimo"),
@@ -376,6 +379,7 @@ public:
         view.element("renderer_dialog", [this] { return renderer_dialog->compose(); });
         view.element("debug_flags", [this] { return debug_flags->compose(); });
         view.element("scene", [this] { return scene->compose(); });
+        view.element("camera_panel", [this] { return camera_panel->compose(); });
         view.element("view_menu", [this] { return view_menu->compose(); });
         take(runtime->mount(view));
         prims->show(workbench);
@@ -570,6 +574,7 @@ public:
         changed |= debug_flags->show();
         look_into_hydra(false);                // What a person chose in it. What Hydra changed comes with the frames.
         changed |= view_menu->show(workbench); // Also when it opens, which requests no command.
+        changed |= camera_panel->show(workbench);
         if (any) {
             show_editable();
             show_prim_kinds();
@@ -627,6 +632,7 @@ public:
         }
         changed |= prims->show(workbench);
         changed |= view_menu->show(workbench);
+        changed |= camera_panel->show(workbench);
         // While time passes, the values follow it at a pace that can be read and leaves the frames their time.
         if (!workbench.animating() || std::chrono::steady_clock::now() - time_shown >= std::chrono::milliseconds(100))
             show_time();
@@ -907,6 +913,7 @@ public:
     std::optional<ui::CameraInput> camera_input;
     std::optional<ui::PickInput> pick_input;
     std::optional<ui::ViewMenu> view_menu;
+    std::optional<ui::CameraPanel> camera_panel;
     std::optional<ui::RendererDialog> renderer_dialog;
     std::optional<ui::DebugFlagsDialog> debug_flags;
     std::optional<ui::ScenePanel> scene;
@@ -1244,6 +1251,22 @@ void click(Application& app, std::string_view id) {
     SendMessageW(app.window.handle(), WM_LBUTTONUP, 0, MAKELPARAM(x, y));
 }
 
+// Clicks at a position in the viewport, from 0 to 1.
+void click_scene(Application& app, double u, double v, WPARAM held = 0) {
+    const auto& content = app.request.content;
+    const auto at = MAKELPARAM(LONG((content.origin.x + u * content.size.width) * app.window.scale()),
+                               LONG((content.origin.y + v * content.size.height) * app.window.scale()));
+    std::array<BYTE, 256> keys{};
+    if (held & MK_SHIFT) keys[VK_SHIFT] = 0x80;
+    if (held & MK_CONTROL) keys[VK_CONTROL] = 0x80;
+    SetKeyboardState(keys.data());
+    SendMessageW(app.window.handle(), WM_LBUTTONDOWN, MK_LBUTTON | held, at);
+    SendMessageW(app.window.handle(), WM_LBUTTONUP, held, at);
+    SetKeyboardState(std::array<BYTE, 256>{}.data());
+    app.dispatch_input();
+    app.settle();
+}
+
 // Chooses an item of a menu bar with the mouse.
 void choose(Application& app, const std::string& menu, const std::string& item) {
     click(app, menu);
@@ -1367,8 +1390,7 @@ void check_menus(Application& app) {
         expect(app.open_menu->read().empty() && app.view_menu->open_menu() == open, "one menu is open at a time");
     }
     const auto camera = app.workbench.scene_camera();
-    click(app, "viewport");
-    app.dispatch_input();
+    click_scene(app, 0.9, 0.5); // Beside the menu.
     expect(app.view_menu->open_menu().empty() && app.workbench.scene_camera() == camera, "a press closes a menu");
 
     // The menu over the prim tree checks the kinds of prims that it shows.
@@ -1654,22 +1676,6 @@ void check_camera(Application& app) {
     choose(app, "view-menus-camera", "frame");
     expect(app.workbench.scene_camera().IsEmpty() && app.workbench.view_height(1) > 6, "a menu frames the stage");
     require(app.workbench, workbench::ResetCamera{});
-}
-
-// Clicks at a position in the viewport, from 0 to 1.
-void click_scene(Application& app, double u, double v, WPARAM held = 0) {
-    const auto& content = app.request.content;
-    const auto at = MAKELPARAM(LONG((content.origin.x + u * content.size.width) * app.window.scale()),
-                               LONG((content.origin.y + v * content.size.height) * app.window.scale()));
-    std::array<BYTE, 256> keys{};
-    if (held & MK_SHIFT) keys[VK_SHIFT] = 0x80;
-    if (held & MK_CONTROL) keys[VK_CONTROL] = 0x80;
-    SetKeyboardState(keys.data());
-    SendMessageW(app.window.handle(), WM_LBUTTONDOWN, MK_LBUTTON | held, at);
-    SendMessageW(app.window.handle(), WM_LBUTTONUP, held, at);
-    SetKeyboardState(std::array<BYTE, 256>{}.data());
-    app.dispatch_input();
-    app.settle();
 }
 
 // A click selects what the scene shows there, which is then highlighted unless time passes. The information about a prim
@@ -2926,6 +2932,46 @@ void check_free_camera(Options options) {
     expect(app.frame(&capture), "the free camera's view presents");
     expect(close(viewport_pixel(app, capture, 0.5, 0.5), fixture_color(0, -1, 0)), "the free camera sees the stage");
     expect(close(viewport_pixel(app, capture, 0.97, 0.03), fixture_color(0, 0.9, 0)), "the stage fits the view");
+
+    // The panel for the camera lies over the view, whose middle still takes the wheel.
+    choose(app, "view-menus-camera", "adjust");
+    app.settle();
+    expect(app.frame(&capture) && bool(app.runtime->semantic("camera-near")), "the Camera menu opens the panel");
+    const auto text = [&](const char* field) { return take(app.runtime->semantic(field)).value.value_or(""); };
+    const auto near_text = text("camera-near");
+    expect(text("camera-fov") == "60" && !near_text.empty(), "the panel shows the camera");
+    auto at = center(app, "viewport");
+    ClientToScreen(app.window.handle(), &at);
+    SendMessageW(app.window.handle(), WM_MOUSEWHEEL, MAKEWPARAM(0, WHEEL_DELTA), MAKELPARAM(at.x, at.y));
+    app.dispatch_input();
+    app.settle();
+    expect(text("camera-near") != near_text, "the panel follows the camera");
+    choose(app, "view-menus-camera", "reset");
+    // The renderer clips what lies behind the far plane.
+    click(app, "camera-far-given");
+    app.dispatch_input();
+    app.settle();
+    expect(app.workbench.display().clipping.far_plane.has_value(), "the panel gives the far plane");
+    expect(app.frame(&capture) && close(viewport_pixel(app, capture, 0.5, 0.5), fixture_color(0, -1, 0)),
+           "a plane that is given where it was changes nothing");
+    require(app.workbench, workbench::SetClipping{{.far_plane = 0.5}});
+    app.settle();
+    expect(app.frame(&capture) && close(viewport_pixel(app, capture, 0.5, 0.5), fixture_color(0, 0.9, 0)),
+           "nothing is drawn behind the far plane");
+    require(app.workbench, workbench::SetClipping{});
+    app.settle();
+    // The ground ends above the middle, and further up through a narrower lens.
+    expect(app.frame(&capture) && close(viewport_pixel(app, capture, 0.5, 0.35), fixture_color(0, 0.9, 0)),
+           "the ground ends below here");
+    require(app.workbench, workbench::SetFieldOfView{32});
+    app.settle();
+    expect(app.frame(&capture) && close(viewport_pixel(app, capture, 0.5, 0.35), fixture_color(0, -1, 0)),
+           "the renderer takes the field of view");
+    require(app.workbench, workbench::SetFieldOfView{});
+    click(app, "camera-panel-close");
+    app.dispatch_input();
+    app.settle();
+    expect(app.frame() && !app.camera_panel->open().read(), "the panel closes");
     expect_no_errors(app, "with the free camera");
 }
 

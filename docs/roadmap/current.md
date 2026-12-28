@@ -11,6 +11,8 @@ M3, inspection and agents, is finished. Its exit criteria were checked on 2026-1
 1. **Role of OpenStrata.** Make the [open decision](backlog.md#open-decisions), before a package depends on it.
 2. **Package.** Build one that runs on a computer without the development tools, by steps that can be repeated, and check the [licenses](../reference/dependencies.md#licensing) of all that it contains.
 
+Beside these, workflows of usdview that are still missing are added one at a time. The [parity](../requirements/usdview-parity.md) page lists them.
+
 Two defects are still open: [Storm's empty viewport](../reports/2026-12-27-storm-blank-viewport.md), which makes the Storm test fail now and then, and [wrong lighting with Storm](../reports/2026-12-28-storm-wrong-lighting.md), which does the same to the test with the published scenes. Neither has a place in this order yet.
 
 ## Exit criteria

@@ -200,7 +200,8 @@ JsObject write_observation(const Session& session) {
         JsObject{{"shading", write(display.shading)},          {"complexity", write(display.complexity)},
                  {"purposes", write_struct(display.purposes)}, {"lights", write_struct(display.lights)},
                  {"boxes", write_struct(display.boxes)},       {"background", write(display.background)},
-                 {"hud", write_struct(display.heads_up)},      {"output", write(display.output)}};
+                 {"hud", write_struct(display.heads_up)},      {"output", write(display.output)},
+                 {"clipping", write_struct(display.clipping)}, {"fov", write(display.fov)}};
     result["renderer"] = write_observed(session.renderer, write_controls);
     return result;
 }

@@ -46,7 +46,7 @@ bool may_change_bounds(const pxr::UsdStageRefPtr&, const pxr::SdfPath& property)
 class FreeCamera {
 public:
     // Looks at the whole sphere along -Z, or along +Y where Z is up.
-    FreeCamera(bool z_up, const Sphere&);
+    FreeCamera(bool z_up, const Sphere&, double fov = default_fov);
     // Shows what another camera does, and turns around the point it focuses on. Without a focus distance, that point is
     // beside the center of the stage's sphere.
     FreeCamera(const pxr::GfCamera&, bool z_up, const Sphere& stage);
@@ -58,8 +58,11 @@ public:
     // Fits the sphere into the view, whatever the viewport's shape, without turning.
     void frame(const Sphere&);
 
-    // The camera with clipping planes that keep the stage in view.
-    pxr::GfCamera view(const Sphere& stage) const;
+    // Changes the lens, without moving. False for an orthographic camera, which has no field of view.
+    bool set_fov(double degrees);
+
+    // The camera with its clipping planes. A plane that is given holds, and the other one gives way to it.
+    pxr::GfCamera view(const Sphere& stage, const Clipping&) const;
     // How many stage units a viewport of this aspect ratio shows from bottom to top, at the point the camera turns around.
     double view_height(double aspect) const;
 

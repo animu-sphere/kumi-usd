@@ -88,6 +88,8 @@ Not exercised: production stages, the time that switching takes, nested variant 
 
 The [camera](../architecture/stage-session.md#implemented-camera) is Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window, on 2026-12-27. Perspective and orthographic cameras, stages with Y and with Z up, taking over from camera prims, and the mouse buttons, wheel and F key were exercised. All input was injected.
 
+The panel for the field of view and the clipping planes is Validated by the same tests, with Storm and Merlin, on 2026-12-28. The far plane and the field of view were checked by pixels, the near plane only by the camera's numbers.
+
 Not exercised: a real mouse, production stages, and the time it takes to measure the bounds of a large stage.
 
 ## Picking
