@@ -29,6 +29,8 @@ Found while integrating Merlin, and fixed since. KumiUSD now pins 0.18.6:
 | The wait for its own rendering, and its GPU time, could not be read through standard Hydra | [#228](https://github.com/animu-sphere/hydra-merlin/issues/228) | 0.18.5 |
 | Reading depth and IDs back, for a pick or a highlight, took 50 to 200 ms | [#231](https://github.com/animu-sphere/hydra-merlin/issues/231) | 0.18.6 |
 
+Asked for, and open: normals as an AOV ([#233](https://github.com/animu-sphere/hydra-merlin/issues/233)). Until then, Merlin's setting `Forward debug view` shows them in place of color.
+
 When a material has both a universal and a MaterialX surface, Merlin uses the universal one.
 
 ## Candidates

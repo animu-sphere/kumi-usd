@@ -1,0 +1,20 @@
+{
+  "Plugins": [
+    {
+      "Info": {
+        "Types": {
+          "KumiTestRendererPlugin": {
+            "bases": ["HdRendererPlugin"],
+            "displayName": "Test Renderer",
+            "priority": -1
+          }
+        }
+      },
+      "LibraryPath": "$<TARGET_FILE:kumiusd_test_renderer>",
+      "Name": "kumiTestRenderer",
+      "ResourcePath": ".",
+      "Root": ".",
+      "Type": "library"
+    }
+  ]
+}

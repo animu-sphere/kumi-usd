@@ -1,0 +1,33 @@
+style Settings {
+    part panel { width: 560  max_width: 560 }
+}
+
+// All settings of the renderer, as in usdview. libs/ui supplies the names and the fields.
+view RendererDialog {
+    input open: bool
+    input fields: element
+    command renderer.accept
+    command renderer.cancel
+    command renderer.defaults
+    command renderer.apply
+    Column {
+        id: "renderer-dialog-area"
+        if open {
+            Dialog {
+                id: "renderer-dialog"
+                style: Settings
+                title: "Hydra Settings"
+                open: true
+                on close: renderer.cancel
+                HostElement { element: fields }
+                Row {
+                    gap: 8
+                    Button { id: "renderer-accept"  label: "OK"  on activate: renderer.accept }
+                    Button { id: "renderer-cancel"  label: "Cancel"  on activate: renderer.cancel }
+                    Button { id: "renderer-defaults"  label: "Restore Defaults"  on activate: renderer.defaults }
+                    Button { id: "renderer-apply"  label: "Apply"  on activate: renderer.apply }
+                }
+            }
+        }
+    }
+}

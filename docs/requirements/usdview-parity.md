@@ -31,8 +31,10 @@ The tests `workbench` and `ui` need no window or GPU. The native tests operate t
 | Viewport | Save or copy the viewer image | M2 | Works: [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Timeline | Step, play and scrub; frame range | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Rendering | Render through a standard renderer | M1 | Works: [native](../../apps/kumi-usd/main.cpp) |
-| Rendering | Switch renderer; view AOVs; edit renderer settings; pause and stop | M4 for switching, M3 for the rest | |
-| Diagnostics | HUD, GPU statistics | M3 | Works, except that [no renderer here reports the primitives drawn](../architecture/gpu-presentation.md#what-the-heads-up-display-measures), and the AOV is not named while it can only be color: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
+| Rendering | View AOVs; edit renderer settings; pause and stop | M3 | Works, with [limits of the renderers](../architecture/stage-session.md#implemented-renderer-controls): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
+| Rendering | Switch renderer | M4 | |
+| Rendering | View an AOV by a name that is typed; run a renderer's own commands | Unscheduled | |
+| Diagnostics | HUD, GPU statistics | M3 | Works, except that [no renderer here reports the primitives drawn](../architecture/gpu-presentation.md#what-the-heads-up-display-measures): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Diagnostics | Hydra scene debugger, debug flags | M3 | |
 | Diagnostics | USD validation | Unscheduled | |
 | Extension | Python interpreter and usdview Python plugins | Unscheduled | |

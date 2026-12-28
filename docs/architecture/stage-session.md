@@ -234,7 +234,7 @@ Display > Heads-Up Display turns each group on or off, and Ctrl+D all of them, a
 
 | Corner | Shows | At first |
 | --- | --- | --- |
-| Top right | The renderer, its Hgi and the size of the image. Always, while the display is on | On |
+| Top right | The renderer, whether it is paused or stopped, its Hgi, the size of the image, and the AOV unless it is color. Always, while the display is on | On |
 | Bottom right | The camera and the complexity | On |
 | Bottom left | Performance: [the times of the frames](gpu-presentation.md#what-the-heads-up-display-measures) | On |
 | Bottom left | GPU stats: GPU times and memory | Off |
@@ -246,6 +246,26 @@ Display > Heads-Up Display turns each group on or off, and Ctrl+D all of them, a
 - **Clicks and the camera go through the display** to the scene. Saved and copied images are without it.
 
 The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../../tests/ui/ui_test.cpp) cover the counts, the lines, the menu and the key without a window or GPU. The native tests check the measured figures, the corners and that the display costs ordinary frames nothing. They hide it where they compare pixels of the scene.
+
+## Implemented: renderer controls
+
+| Part | Code |
+| --- | --- |
+| Says what a renderer offers to commands | [`Renderer`](../../libs/workbench/renderer.hpp) |
+| Does it with the renderer in use, and keeps the settings for the next stage | [`Viewport`](../../apps/kumi-usd/viewport.hpp) |
+| The Renderer menu and its keys | [`ViewMenu`](../../libs/ui/view_menu.hpp) |
+| The dialog for the settings | [`RendererDialog`](../../libs/ui/renderer_dialog.hpp), laid out by [`renderer_dialog.kumihimo`](../../apps/kumi-usd/views/renderer_dialog.kumihimo) |
+
+- **The outputs are those that OpenUSD's engine lists** for the renderer, starting with color. OpenUSD colors the others, as in usdview: depth is a grey from the nearest to the farthest point in the image, and each ID has a color of its own. [Showing them](gpu-presentation.md#outputs-other-than-color) has a cost. Merlin lists no normals ([hydra-merlin#233](https://github.com/animu-sphere/hydra-merlin/issues/233)). usdview also takes an AOV by a typed name; KumiUSD does not.
+- **The bounding boxes, the background color and the highlight belong to color,** and OpenUSD leaves them out of the other outputs. With a renderer other than Storm there is then also nothing to pick from, so a click keeps the selection.
+- **The settings are those that the renderer lists,** under its own names. The menu has those that are on or off, and the dialog all of them. If the renderer refuses a value, the others go back too, and the message says which one it was. Restore Defaults fills in what the settings had at first, which for Merlin's tone mapping is KumiUSD's own choice, off.
+- **Storm's setting for the visibility of the dome light is left out,** because Display > Show Dome Light Textures controls it.
+- **Another stage keeps the output and the settings,** but starts neither paused nor stopped. None of this is saved when the application closes.
+- **Pause and Stop need a renderer that draws in the background.** Neither Storm nor Merlin says that it can do either, so their items are disabled. A stopped renderer starts by itself when the view changes.
+
+Not implemented: [switching the renderer](../roadmap/backlog.md), and the commands that some renderers offer.
+
+The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../../tests/ui/ui_test.cpp) cover the commands, the menu, the keys and the dialog with a stand-in for the renderer. The native tests check the pixels of depth and IDs, show every output that Storm and Merlin list, and change settings by the menu and the dialog. `native.renderer_controls` pauses and stops a [renderer made for the tests](../../tests/renderer/test_renderer.cpp).
 
 ## Implemented: timeline
 

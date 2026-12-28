@@ -1,4 +1,5 @@
 // Exercises the stage session through its commands, without a window, GPU or UI.
+#include "fake_renderer.hpp"
 #include <workbench/workbench.hpp>
 #pragma warning(push, 0)
 #include <pxr/base/gf/frustum.h>
@@ -97,6 +98,10 @@ void declares_commands() {
     check(id(ShowBoundingBoxes{}) == "view.boxes" && kind(ShowBoundingBoxes{}) == Kind::view_state);
     check(id(SetBackground{}) == "view.background" && kind(SetBackground{}) == Kind::view_state);
     check(id(ShowHeadsUp{}) == "view.hud" && kind(ShowHeadsUp{}) == Kind::view_state);
+    check(id(ShowOutput{}) == "view.aov" && kind(ShowOutput{}) == Kind::view_state);
+    check(id(SetRendererSettings{}) == "renderer.settings" && kind(SetRendererSettings{}) == Kind::view_state);
+    check(id(PauseRenderer{}) == "renderer.pause" && kind(PauseRenderer{}) == Kind::view_state);
+    check(id(StopRenderer{}) == "renderer.stop" && kind(StopRenderer{}) == Kind::view_state);
     check(id(OrbitCamera{}) == "camera.orbit" && kind(OrbitCamera{}) == Kind::view_state);
     check(id(PanCamera{}) == "camera.pan" && kind(PanCamera{}) == Kind::view_state);
     check(id(ZoomCamera{}) == "camera.zoom" && kind(ZoomCamera{}) == Kind::view_state);
@@ -2390,6 +2395,58 @@ def Mesh "Incomplete"
     check(workbench.subtree_counts()->prims == 0 && TfErrorMark().IsClean());
 }
 
+void controls_the_renderer(const std::string& fixture) {
+    Workbench workbench;
+    const TfToken depth("depth"), flag("flag"), whole("whole"), real("real"), text("text");
+    const std::string bad = "bad";
+    check_succeeds(workbench, {OpenStage{fixture}});
+    for (const Command& command :
+         {Command(ShowOutput{}), Command(SetRendererSettings{}), Command(PauseRenderer{}), Command(StopRenderer{})})
+        check_refused(workbench, {command});
+    FakeRenderer renderer;
+    workbench.use(&renderer);
+    const auto revision = workbench.revision();
+
+    check_succeeds(workbench, {ShowOutput{depth}});
+    check_refused(workbench, {ShowOutput{TfToken("normal")}});
+    check(workbench.display().output == depth);
+    check_succeeds(workbench, {OpenStage{fixture}});
+    check(workbench.display().output == depth); // As the other settings of the view.
+    check_succeeds(workbench, {ShowOutput{}});
+    check(workbench.display() == DisplaySettings{});
+
+    const auto value = [&](std::size_t i) { return renderer.all[i].value; };
+    check_succeeds(workbench,
+                   {SetRendererSettings{{{flag, true}, {whole, 8}, {real, 2.5f}, {text, std::string("x")}}}});
+    check(value(0) == SettingValue(true) && value(1) == SettingValue(8) && value(2) == SettingValue(2.5f) &&
+          value(3) == SettingValue(std::string("x")));
+    // One that is wrong leaves all as they were, whether the workbench or the renderer finds out.
+    const auto before = renderer.all;
+    check_refused(workbench, {SetRendererSettings{{{flag, false}, {TfToken("other"), 1}}}});
+    check_refused(workbench, {SetRendererSettings{{{flag, false}, {whole, 1.5f}}}});
+    check_refused(workbench, {SetRendererSettings{{{flag, false}, {real, std::numeric_limits<float>::infinity()}}}});
+    check(renderer.all == before);
+    const auto failed =
+        workbench.execute({SetRendererSettings{{{flag, false}, {flag, true}, {whole, 1}, {text, bad}}}});
+    check(failed.outcome == Outcome::failed && failed.diagnostics.size() == 1 && renderer.all == before);
+
+    check_succeeds(workbench, {PauseRenderer{true}});
+    check_succeeds(workbench, {PauseRenderer{true}});
+    check(renderer.is_paused);
+    check_succeeds(workbench, {PauseRenderer{false}});
+    check_succeeds(workbench, {StopRenderer{true}});
+    check(!renderer.is_paused && renderer.is_stopped);
+    check_succeeds(workbench, {StopRenderer{false}});
+    renderer.obeys = false;
+    check(workbench.execute({PauseRenderer{true}}).outcome == Outcome::failed);
+    check(workbench.execute({StopRenderer{true}}).outcome == Outcome::failed);
+    renderer.background = false;
+    check_refused(workbench, {PauseRenderer{true}});
+    check_refused(workbench, {StopRenderer{true}});
+    check(!renderer.is_paused && !renderer.is_stopped);
+    check(workbench.revision() == revision + 1); // The stage that was opened.
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2427,6 +2484,7 @@ int main(int argc, char** argv) {
         chooses_cameras();
         shows_the_stage_as_asked();
         counts_subtrees();
+        controls_the_renderer(argv[1]);
         std::cout << "Workbench test passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

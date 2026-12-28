@@ -111,6 +111,9 @@ struct SceneRenderer::Impl {
         UsdImagingGLRenderParams params;
     };
     std::optional<Image> image;
+    TfToken output = HdAovTokens->color; // That the engine renders.
+    bool visualized = false;             // The engine has rendered another output than color.
+    std::vector<Setting> settings;       // As they were at first.
 };
 
 SceneRenderer::SceneRenderer(Hgi& hgi, UsdStageRefPtr stage, const TfToken& renderer) {
@@ -126,6 +129,12 @@ SceneRenderer::SceneRenderer(Hgi& hgi, UsdStageRefPtr stage, const TfToken& rend
     const TfToken tone_mapping("merlin:toneMapping");
     for (const auto& setting : engine.GetRendererSettingsList())
         if (setting.key == tone_mapping) engine.SetRendererSetting(tone_mapping, VtValue(std::string("none")));
+    for (const auto& setting : engine.GetRendererSettingsList()) {
+        if (setting.key == HdRenderSettingsTokens->domeLightCameraVisibility) continue;
+        const auto value = VtValue::CastToTypeOf(engine.GetRendererSetting(setting.key), setting.defValue);
+        const auto& initial = value.IsEmpty() ? setting.defValue : value;
+        impl_->settings.push_back({setting.key, setting.name, initial, initial});
+    }
     engine.SetSelectionColor({1, 1, 0, 0.5f}); // usdview's default.
     engine.SetEnablePresentation(false);       // The caller presents; Hydra would copy into an OpenGL framebuffer.
 }
@@ -166,7 +175,7 @@ HgiTextureHandle SceneRenderer::render(int width, int height, UsdTimeCode time, 
     for (int i = 0; i < 3; ++i)
         params.bboxLineColor[i] = display.background[i] + (display.background[i] > 0.5f ? -0.6f : 0.6f);
     params.bboxLineColor[3] = 1;
-    engine.SetRendererSetting(TfToken("domeLightCameraVisibility"), VtValue(display.dome_visible));
+    engine.SetRendererSetting(HdRenderSettingsTokens->domeLightCameraVisibility, VtValue(display.dome_visible));
     params.colorCorrectionMode = HdxColorCorrectionTokens->disabled; // Keeps the output linear.
     // Always, with or without a selection: HdxColorizeSelectionTask 26.08 never finds one if its first image was drawn
     // without this.
@@ -177,11 +186,53 @@ HgiTextureHandle SceneRenderer::render(int width, int height, UsdTimeCode time, 
         engine.PrepareBatch(root, params); // The engine highlights only prims that it knows from the stage by then.
         engine.SetSelected(*highlight);
     }
+    if (display.output != impl_->output) {
+        // HdxVisualizeAovTask 26.08 keeps the sampler that it makes for its first image. IDs need one that does not
+        // interpolate, which suits the other outputs too, so they come first.
+        const auto& ids = HdAovTokens->primId;
+        if (display.output != HdAovTokens->color && !std::exchange(impl_->visualized, true) && display.output != ids &&
+            std::ranges::count(outputs(), ids)) {
+            engine.SetRendererAov(ids);
+            engine.Render(root, params);
+        }
+        if (!engine.SetRendererAov(display.output))
+            throw std::runtime_error("The renderer does not show " + display.output.GetString());
+        impl_->output = display.output;
+    }
     engine.Render(root, params);
+    // By this name, Hydra also gives the colors that it made of another output.
     const auto color = engine.GetAovTexture(HdAovTokens->color);
-    if (!color) throw std::runtime_error("Hydra produced no color output");
+    if (!color) throw std::runtime_error("Hydra produced no output " + impl_->output.GetString());
     return color;
 }
+
+TfTokenVector SceneRenderer::outputs() const { return impl_->engine.GetRendererAovs(); }
+
+std::vector<Setting> SceneRenderer::settings() const {
+    auto result = impl_->settings;
+    for (auto& setting : result) {
+        auto value = VtValue::CastToTypeOf(impl_->engine.GetRendererSetting(setting.key), setting.initial);
+        if (!value.IsEmpty()) setting.value = std::move(value);
+    }
+    return result;
+}
+
+bool SceneRenderer::set(const TfToken& key, const VtValue& value) {
+    const auto setting = std::ranges::find(impl_->settings, key, &Setting::key);
+    if (setting == impl_->settings.end()) return false;
+    const auto wanted = VtValue::CastToTypeOf(value, setting->initial);
+    if (wanted.IsEmpty()) return false; // Such as a negative number for one without a sign.
+    impl_->engine.SetRendererSetting(key, wanted);
+    return VtValue::CastToTypeOf(impl_->engine.GetRendererSetting(key), wanted) == wanted;
+}
+
+bool SceneRenderer::can_pause() const { return impl_->engine.IsPauseRendererSupported(); }
+
+bool SceneRenderer::can_stop() const { return impl_->engine.IsStopRendererSupported(); }
+
+bool SceneRenderer::pause(bool on) { return on ? impl_->engine.PauseRenderer() : impl_->engine.ResumeRenderer(); }
+
+bool SceneRenderer::stop(bool on) { return on ? impl_->engine.StopRenderer() : impl_->engine.RestartRenderer(); }
 
 void SceneRenderer::highlight(const SdfPathVector& paths) { impl_->highlight = paths; }
 
@@ -198,6 +249,10 @@ std::optional<Hit> SceneRenderer::pick(double x, double y) {
         results.empty())
         return {};
     return Hit{results.front().hitPrimPath, results.front().instancerContext};
+}
+
+bool SceneRenderer::can_pick() const {
+    return impl_->output == HdAovTokens->color || impl_->engine.GetCurrentRendererId() == storm();
 }
 
 bool SceneRenderer::converged() const { return impl_->engine.IsConverged(); }

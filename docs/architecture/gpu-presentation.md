@@ -64,7 +64,7 @@ This is the part of the design that exists. It uses the chosen option above: Ope
 | --- | --- |
 | Creates the Hgi through OpenUSD's plugin registry, lends its device and collects OpenUSD's errors | [`Device`](../../adapters/rendering/hgi_vulkan/device.hpp) |
 | Renders a stage with the chosen renderer plugin through `UsdImagingGLEngine`, from the [session's camera](stage-session.md#implemented-camera) | [`SceneRenderer`](../../libs/hydra/scene_renderer.hpp) |
-| Copies Hydra's color output on the GPU into an image the UI may sample | [`SampledImage`](../../adapters/rendering/hgi_vulkan/sampled_image.hpp) |
+| Copies the output that Hydra shows on the GPU into an image the UI may sample | [`SampledImage`](../../adapters/rendering/hgi_vulkan/sampled_image.hpp) |
 | Joins these, with one image per frame slot | [`Viewport`](../../apps/kumi-usd/viewport.hpp) |
 | Reports the path and the frame times in the status bar and the heads-up display | [`FrameReport`](../../apps/kumi-usd/frame_report.hpp) |
 | Swapchain, frame slots, glyph upload, composition, capture, frame times | [`Presenter`](../../hosts/win32/presenter.hpp) |
@@ -73,18 +73,31 @@ This is the part of the design that exists. It uses the chosen option above: Ope
 
 **Why it copies.** Storm draws every frame into the same texture, and Hgi destroys a replaced texture once *its own* command buffers have finished. Neither takes the UI's use of the image into account, so sampling Hydra's texture directly would break the lifetime rule above. The copy is recorded in one of Hgi's command buffers, which keeps the source alive until it completes.
 
-- The copy also turns the image upright, because HgiVulkan [renders upside down on purpose](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hgiVulkan/graphicsCmds.cpp), and stores linear color as 8-bit sRGB. Hydra's own color correction is off. The image is opaque to the UI.
+- The copy also turns the image upright, because HgiVulkan [renders upside down on purpose](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hgiVulkan/graphicsCmds.cpp), and stores linear color as 8-bit sRGB. Other outputs [keep their values](#outputs-other-than-color). Hydra's own color correction is off. The image is opaque to the UI.
 - Text decides the height of the menu bars, so the view can start and end within a pixel, while the image has whole ones. Kumihimo 0.11.5 [draws it unstretched](https://github.com/animu-sphere/kumihimo/blob/5b7dd783ca1ffc7f1a1567e680542d4dc6f1b384/docs/guides/external-texture.md#one-texel-on-one-pixel). Every pixel on the screen is then one of the image, and the last row or column can be missing. Saved images are complete.
 - Hgi queues its submissions. The copy flushes them, so rendering and the copy reach the shared queue before the UI pass of the same frame. All submissions come from the main thread.
 - Two frames are in flight. A slot, and the viewport image that belongs to it, is reused only after the slot's fence signals, which covers every consumer of that image.
 - Ordinary frames of KumiUSD itself wait for the slot's fence and the swapchain only. Merlin also waits on the CPU for its own rendering to complete in each frame. Recreating the swapchain waits for the device to become idle, which [stays](#decision-resize-keeps-waiting-for-an-idle-device).
-- KumiUSD reads nothing back and uploads no image, except for a capture, for an image that a person saves or copies, and, through OpenUSD, for [picking and highlighting](#decision-picking-reads-the-gpu-on-demand). Merlin reports its transfer mode, fallback reason, counters and times through Hydra's render statistics, which `SceneRenderer::statistics()` returns. KumiUSD counts its own copies and their bytes.
+- KumiUSD reads nothing back and uploads no image, except for a capture, for an image that a person saves or copies, and, through OpenUSD, for [picking and highlighting](#decision-picking-reads-the-gpu-on-demand) and while [the depth is shown](#outputs-other-than-color). Merlin reports its transfer mode, fallback reason, counters and times through Hydra's render statistics, which `SceneRenderer::statistics()` returns. KumiUSD counts its own copies and their bytes.
 - With Merlin, color is copied twice on the GPU: by Merlin into a texture of the Hgi, then by KumiUSD into the slot's image. Merlin also copies depth, prim ID and instance ID in every frame, which only picking and highlighting read: OpenUSD 26.08 [adds them](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdx/taskControllerSceneIndex.cpp) for every renderer except Storm. That makes four copies of 4 bytes per pixel in Merlin and one in KumiUSD. They [stay for now](#decision-the-extra-copies-stay).
 - **A saved or copied image is the slot's image,** read back through Hgi, so it has the viewport's size in pixels and the colors on screen, without the UI. That waits for the GPU and happens only on request. A barrier over all memory comes first: the UI may still sample the image, and Hgi reuses one staging buffer for each texture. Without the barrier, the validation layer 1.3.290 reported a hazard between two reads.
 - Another stage gets a new instance of the renderer. The old one goes at once, also while frames are in flight: those sample the slots' own images, and Hgi keeps what its commands use.
 - The window draws only when something changed, the stage's time advances or the renderer has not converged, and nothing while minimized. Each drawn frame renders the scene again, even if only the UI changed.
 
 The tests `native.storm_scene_window` and `native.merlin_scene_window` run with synchronization validation on a [fixture](../../tests/fixtures/flat_shapes.usda) whose pixels can be calculated. They compare captured pixels with the expected colors after animated frames, three resizes and a restore from minimized, check the free camera and moving it, that every pixel of the view shows its own pixel of the image at several heights of the panes, that a change on the stage and another stage are shown and that a still scene converges, and check that ordinary frames cause no capture readback, no wait for an idle device and one copy each by KumiUSD, and that each has its GPU times. With Merlin, the test also requires the `gpu-copy` mode without fallback, the expected number of copies and bytes, and no CPU upload, download or readback, and that Merlin's times belong to the right frame and fit inside KumiUSD's.
+
+### Outputs other than color
+
+The view can show [another output of the renderer](stage-session.md#implemented-renderer-controls). OpenUSD 26.08's [`HdxVisualizeAovTask`](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdx/visualizeAovTask.cpp) turns it into colors on the GPU, and KumiUSD copies the result like color, with two differences and a workaround:
+
+- **The values are not encoded as sRGB.** OpenUSD's [color correction](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdx/colorCorrectionTask.cpp) leaves these outputs alone, so usdview shows them as they are too.
+- **Depth is read back in every frame that shows it.** The task finds the nearest and farthest depth on the CPU. What this costs was not measured. Color and the other outputs do not do this.
+- **The IDs are rendered once before the first other output.** The task [keeps the sampler that it made first](../reports/2026-12-28-openusd-defects.md#hdxvisualizeaovtask-filters-integer-ids-after-it-has-shown-depth), and one made for depth is not valid for IDs.
+
+The native tests ignore two reports of the validation layers here, and nothing else:
+
+- The layer 1.3.290 reports `SYNC-HAZARD-WRITE-AFTER-WRITE` between two readbacks of the depth into the same buffer. OpenUSD waits for each on the CPU, and the layer 1.4.350 reports nothing.
+- With Storm, the layer 1.4.350 reports a write after write on the depth image, and 1.3.290 does not. This one is a [fault in HgiVulkan](../reports/2026-12-28-openusd-defects.md#hgivulkan-does-not-wait-for-a-resolved-depth-image). No wrong pixels were seen from it.
 
 ### What the status bar reports
 

@@ -9,7 +9,7 @@ This page is the answer to "what works now?". Plans are in the [roadmap](../road
 | Unvalidated | Intended or possible. Not implemented or tried; no claim is made |
 | Out of scope | Not planned |
 
-KumiUSD opens a USD stage from the command line or a file dialog, or again from disk, and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play, scrub and step through the stage's time range or a part of it, and it reports the presentation path, waits and GPU times. Prims can be browsed, searched by name and selected in a tree, and the properties of the selected prim are listed with their values at the current time. The value, metadata, layer stack and composition of the selected prim or property are shown. The camera can orbit, pan, zoom, frame the selection and return to the first view. A click in the view selects prims, models, instances or prototypes, and the selection is highlighted. The stage can be viewed through its cameras, with other shading modes, complexities, purposes, lights and backgrounds, and the image can be saved or copied. A heads-up display names the renderer, the camera and the measured frame times, and on request the GPU memory and what the selection contains.
+KumiUSD opens a USD stage from the command line or a file dialog, or again from disk, and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play, scrub and step through the stage's time range or a part of it, and it reports the presentation path, waits and GPU times. Prims can be browsed, searched by name and selected in a tree, and the properties of the selected prim are listed with their values at the current time. The value, metadata, layer stack and composition of the selected prim or property are shown. The camera can orbit, pan, zoom, frame the selection and return to the first view. A click in the view selects prims, models, instances or prototypes, and the selection is highlighted. The stage can be viewed through its cameras, with other shading modes, complexities, purposes, lights and backgrounds, and the image can be saved or copied. A heads-up display names the renderer, the camera and the measured frame times, and on request the GPU memory and what the selection contains. The renderer's other outputs, such as depth and IDs, can be shown, and its settings edited.
 
 ## Platforms
 
@@ -28,13 +28,13 @@ KumiUSD opens a USD stage from the command line or a file dialog, or again from 
 | GPU and driver | NVIDIA RTX A5000, 597.16 |
 | OS | Windows 11 Pro 10.0.26300 |
 | Build | Release, MSVC 19.40 (v143), with the [pinned dependencies](dependencies.md) |
-| Validation layers | 1.3.290 and 1.4.350, with synchronization validation; no errors except [one known in HgiVulkan](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window) and, with 1.3.290 only, [one that is not a hazard](../architecture/gpu-presentation.md#decision-picking-reads-the-gpu-on-demand) |
+| Validation layers | 1.3.290 and 1.4.350, with synchronization validation; no errors except [one known in HgiVulkan](../architecture/gpu-presentation.md#implemented-a-usd-scene-in-a-window) and, with 1.3.290 only, [one that is not a hazard](../architecture/gpu-presentation.md#decision-picking-reads-the-gpu-on-demand), and [one more with each layer](../architecture/gpu-presentation.md#outputs-other-than-color) while the depth is shown |
 | Scene | A [fixture](../../tests/fixtures/flat_shapes.usda) with three flat emissive meshes, one animated |
 | Display scale | 100% |
 
-Known defect: with Storm, the viewport sometimes shows only its background after a stage is opened or soon after, and more frames do not bring the scene back. The cause is unknown. [The report](../reports/2026-12-27-storm-blank-viewport.md) says what was seen and tried.
+Known defect: with Storm, the viewport sometimes shows only its background after a stage is opened or soon after, and more frames do not bring the scene back. The cause is unknown. [The report](../reports/2026-12-27-storm-blank-viewport.md) says what was seen and tried. [Another report](../reports/2026-12-28-openusd-defects.md) collects defects of OpenUSD that KumiUSD works around or accepts.
 
-A lit scene with Z up was also viewed by eye with Storm, not compared with a reference. Merlin was not tried with Gaussian splats. Its depth and ID outputs were used for picking only.
+A lit scene with Z up was also viewed by eye with Storm, not compared with a reference. Merlin was not tried with Gaussian splats.
 
 Two [published scenes](../performance/workloads.md#published-scenes), the Kitchen Set and the Open Chess Set, were also rendered with Storm and Merlin on 2026-12-28, without validation layers. At one time code of each, the view [matched usdview's](../performance/baselines.md#2026-12-28-usdview-and-kumiusd-with-real-scenes). They have textures, MaterialX materials and some transparent prims. Only the view was exercised with them, not the panels or picking.
 
@@ -110,6 +110,14 @@ The [heads-up display](../architecture/stage-session.md#implemented-heads-up-dis
 
 Not exercised: production stages, the time it takes to count a large one, renderers that report samples, and whether the memory that Storm reports is what the GPU uses.
 
+## Renderer controls
+
+The [renderer controls](../architecture/stage-session.md#implemented-renderer-controls) are Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window with Storm and Merlin, on 2026-12-28. Depth and IDs were compared with calculated colors on two flat squares; the other outputs were only shown. One setting that is on or off and one number were changed with each renderer, and Merlin's exposure was seen in the pixels. All input was injected.
+
+Pausing and stopping is Validated only with a renderer made for the tests, in `native.renderer_controls`. Storm and Merlin do not support it, and no other renderer was tried.
+
+Not exercised: production stages, the time it takes to show the depth, the effect of the other settings, and a comparison with usdview's images.
+
 ## Timeline
 
 The [timeline](../architecture/stage-session.md#implemented-timeline) is Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window, on 2026-12-28. Stepping, scrubbing, typing a time, and setting the playback range were exercised, also with frames of half a time code, a stage without a time range and one of nine million frames. All input was injected.
@@ -120,7 +128,7 @@ Not exercised: a real mouse and keyboard, production stages, and how smooth scru
 
 | Path | Status |
 | --- | --- |
-| Standard Hydra | Validated with Storm and Merlin for color, in the configuration above. Its image reaches the UI by a copy on the GPU, which the application [reports](../architecture/gpu-presentation.md#what-the-status-bar-reports) with its waits. With Merlin, the test confirms by Merlin's counters that its own bridge also copies on the GPU only |
+| Standard Hydra | Validated with Storm and Merlin in the configuration above, for color and the [outputs they list](#renderer-controls). Its image reaches the UI by a copy on the GPU, which the application [reports](../architecture/gpu-presentation.md#what-the-status-bar-reports) with its waits. With Merlin, the test confirms by Merlin's counters that its own bridge also copies on the GPU only |
 | CPU fallback | Unvalidated |
 | Native GPU copy | Unvalidated and not implemented. KumiUSD [uses standard Hydra only](../architecture/gpu-presentation.md#decision-standard-hydra-only) |
 | Direct shared resource | Unvalidated and not implemented. M0 [does not adopt it](../architecture/gpu-presentation.md#decision-no-direct-sharing-in-m0) |

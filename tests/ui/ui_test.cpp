@@ -1,4 +1,5 @@
 // Operates the panels as a person does, with pointer, wheel, key and text events, without a window or GPU.
+#include "../workbench/fake_renderer.hpp"
 #include <ui/camera_input.hpp>
 #include <ui/dispatch.hpp>
 #include <ui/heads_up.hpp>
@@ -6,6 +7,7 @@
 #include <ui/pick_input.hpp>
 #include <ui/prim_panel.hpp>
 #include <ui/property_panel.hpp>
+#include <ui/renderer_dialog.hpp>
 #include <ui/timeline_panel.hpp>
 #include <ui/view_menu.hpp>
 #include <kumihimo/default_fonts/font_roles.hpp>
@@ -61,7 +63,11 @@ struct Host {
         view_menu.emplace(
             *runtime, load_view("view_menu.kumihimo"),
             [this](workbench::Command command) { requested.push_back(std::move(command)); },
-            [this](ui::ViewMenu::ImageRequest request) { images.push_back(request); });
+            [this](ui::ViewMenu::ImageRequest request) { images.push_back(request); },
+            [this](authoring::Change& change) { renderer_dialog->open(change, workbench); });
+        workbench.use(&renderer);
+        renderer_dialog.emplace(*runtime, load_view("renderer_dialog.kumihimo"), renderer.settings(),
+                                [this](workbench::Command command) { requested.push_back(std::move(command)); });
         (void)ui::take(runtime->command(authoring::Command("test.over", "Over").run([](authoring::Change&) {})));
         ui::take(runtime->mount([this, compose] {
             if (compose) return compose(*this);
@@ -78,7 +84,7 @@ struct Host {
     void settle() {
         for (auto& command : std::exchange(requested, {})) {
             executed.emplace_back(workbench::id(command));
-            check(workbench.execute({std::move(command)}).outcome == workbench::Outcome::succeeded);
+            check((workbench.execute({std::move(command)}).outcome == workbench::Outcome::succeeded) != fails);
         }
         workbench.settle();
         panel->show(workbench);
@@ -91,6 +97,8 @@ struct Host {
         check(!timeline->show(workbench));
         view_menu->show(workbench);
         check(!view_menu->show(workbench));
+        renderer_dialog->show(workbench);
+        check(!renderer_dialog->show(workbench));
     }
     void open(const std::string& path) {
         requested.push_back(workbench::OpenStage{path});
@@ -154,6 +162,9 @@ struct Host {
     std::optional<ui::InspectorPanel> inspector;
     std::optional<ui::TimelinePanel> timeline;
     std::optional<ui::ViewMenu> view_menu;
+    std::optional<ui::RendererDialog> renderer_dialog;
+    FakeRenderer renderer;
+    bool fails = false; // What is requested.
     std::vector<ui::ViewMenu::ImageRequest> images;
     std::vector<workbench::Command> requested;
     std::vector<std::string> executed; // IDs, since they were last cleared.
@@ -865,8 +876,9 @@ void picks_in_the_scene(const std::string& fixture) {
     const SdfPath object("/World/Object"), ground("/World/Ground");
     std::vector<std::pair<double, double>> picked;
     std::optional<workbench::Hit> shown = workbench::Hit{object, {}};
+    bool can_pick = true;
     ui::PickInput input(
-        *host.runtime, "viewport",
+        *host.runtime, "viewport", [&] { return can_pick; },
         [&](double x, double y) {
             picked.emplace_back(x, y);
             return shown;
@@ -886,6 +898,10 @@ void picks_in_the_scene(const std::string& fixture) {
     click({375, 100});
     check(picked == std::vector{std::pair{0.25, 0.25}} && selection == SdfPathVector{object});
     check(host.summary() == "/World/Object");
+    // Without an answer, a click is not one on the background, which would clear the selection.
+    can_pick = false;
+    click({375, 100});
+    check(std::exchange(can_pick, true) == false && picked.size() == 1 && selection == SdfPathVector{object});
     shown->prim = ground;
     click({375, 100}, {.shift = true});
     check(selection == SdfPathVector{object, ground});
@@ -1253,6 +1269,124 @@ void operates_the_view_menu() {
     check(executed().empty());
 }
 
+void controls_the_renderer(const std::string& fixture) {
+    Host host([](Host& self) {
+        return authoring::Column({self.view_menu->compose(), self.renderer_dialog->compose()},
+                                 {.style = {.height = Dimension::points(400)}});
+    });
+    host.open(fixture);
+    using Ids = std::vector<std::string>;
+    const auto executed = [&] { return std::exchange(host.executed, {}); };
+    const std::string menu = "view-menus-renderer", item = menu + "-menu-item-";
+    const auto open = [&](const std::string& submenu = "") {
+        host.click(menu);
+        if (!submenu.empty()) host.click(item + submenu);
+    };
+    const auto selected = [&](const std::string& id) {
+        return ui::take(host.runtime->semantic(id)).selected.value_or(false);
+    };
+    const auto value = [&](std::size_t i) { return host.renderer.all[i].value; };
+    using workbench::SettingValue;
+
+    // What the renderer offers is in the menu.
+    open("outputs");
+    check(selected(item + "outputs-menu-item-color") && !selected(item + "outputs-menu-item-depth"));
+    host.click(item + "outputs-menu-item-depth");
+    check(host.workbench.display().output == "depth" && executed() == Ids{"view.aov"});
+    open("outputs");
+    check(selected(item + "outputs-menu-item-depth"));
+    host.click(menu);
+    for (const bool on : {true, false}) {
+        open("settings");
+        check(selected(item + "settings-menu-item-flag") != on);
+        host.click(item + "settings-menu-item-flag");
+        check(value(0) == SettingValue(on) && executed() == Ids{"renderer.settings"});
+        open();
+        check(selected(item + "pause") != on);
+        host.click(item + "pause");
+        check(host.renderer.is_paused == on && executed() == Ids{"renderer.pause"});
+        open();
+        host.click(item + "stop");
+        check(host.renderer.is_stopped == on && executed() == Ids{"renderer.stop"});
+    }
+    const auto press = [&](Key key) {
+        const InputEvent event{std::chrono::microseconds(++host.time), KeyDown{key, {.control = true}}};
+        host.view_menu->handle(event, ui::dispatch(*host.runtime, event), host.workbench);
+        host.settle();
+    };
+    press(Key::p);
+    press(Key::backslash);
+    check(host.renderer.is_paused && host.renderer.is_stopped && executed() == Ids{"renderer.pause", "renderer.stop"});
+    press(Key::p);
+    press(Key::backslash);
+    check(!host.renderer.is_paused && !host.renderer.is_stopped);
+    executed();
+    // One that cannot do it.
+    host.renderer.background = false;
+    open();
+    host.click(item + "pause");
+    host.click(item + "stop");
+    host.click(menu);
+    press(Key::p);
+    press(Key::backslash);
+    check(executed().empty());
+
+    // All settings in the dialog.
+    const auto show = [&] {
+        open("settings");
+        host.click(item + "settings-menu-item-more");
+        check(host.renderer_dialog->is_open() && host.view_menu->open_menu().empty());
+    };
+    const auto field = [](int i) { return "renderer-setting-" + std::to_string(i); };
+    const auto text = [&](int i) { return ui::take(host.runtime->semantic(field(i))).value.value_or(""); };
+    const auto type = [&](int i, const std::string& typed) {
+        host.click(field(i));
+        host.key(Key::a, {.control = true});
+        host.type(typed);
+    };
+    show();
+    check(!selected(field(0)) && text(1) == "16" && text(2) == "0.1" && text(3) == "none");
+    host.click(field(0));
+    type(1, "8");
+    type(2, "0.25");
+    type(3, "some text");
+    check(executed().empty() && value(1) == SettingValue(16)); // Until it is applied.
+    host.click("renderer-apply");
+    check(value(0) == SettingValue(true) && value(1) == SettingValue(8) && value(2) == SettingValue(0.25f) &&
+          value(3) == SettingValue(std::string("some text")));
+    check(host.renderer_dialog->is_open() && executed() == Ids{"renderer.settings"});
+    host.click("renderer-apply"); // Nothing more to change.
+    check(executed().empty());
+    // A whole number is rounded to one.
+    type(1, "2.6");
+    host.click("renderer-apply");
+    check(value(1) == SettingValue(3) && text(1) == "3");
+    // What the renderer does not accept stays for the person to correct.
+    host.fails = true;
+    type(3, "bad");
+    host.click("renderer-apply");
+    host.fails = false;
+    check(text(3) == "bad" && value(3) == SettingValue(std::string("some text")));
+    executed();
+    // The defaults are only filled in. A change from elsewhere shows at once, beside what was typed.
+    host.click("renderer-defaults");
+    check(text(1) == "16" && text(3) == "none" && value(1) == SettingValue(3));
+    host.requested.push_back(workbench::SetRendererSettings{{{TfToken("whole"), 5}}});
+    host.settle();
+    check(text(1) == "5" && text(2) == "0.1");
+    host.click("renderer-cancel");
+    check(!host.renderer_dialog->is_open() && value(2) == SettingValue(0.25f));
+    show();
+    check(selected(field(0)) && text(1) == "5" && text(3) == "some text"); // Not what was typed before.
+    host.click("renderer-defaults");
+    host.click("renderer-accept");
+    check(!host.renderer_dialog->is_open() && value(0) == SettingValue(false) && value(1) == SettingValue(16) &&
+          value(2) == SettingValue(0.1f) && value(3) == SettingValue(std::string("none")));
+    show();
+    host.key(Key::escape);
+    check(!host.renderer_dialog->is_open());
+}
+
 void describes_the_view(const std::string& fixture) {
     workbench::Workbench workbench;
     const auto execute = [&](workbench::Command command) {
@@ -1266,6 +1400,15 @@ void describes_the_view(const std::string& fixture) {
     check(text.renderer == "Hydra: Storm\nHgi: Vulkan\nSize: 640 x 480");
     check(text.view == "Camera: Free\nComplexity: Low");
     check(text.figures == "Render (CPU): not measured\nPlayback: stopped" && text.subtree.empty());
+    FakeRenderer renderer;
+    workbench.use(&renderer);
+    execute(workbench::ShowOutput{TfToken("depth")});
+    check(ui::heads_up(workbench, figures).renderer == "Hydra: Storm\nHgi: Vulkan\nSize: 640 x 480\nAOV: depth");
+    execute(workbench::ShowOutput{});
+    execute(workbench::StopRenderer{});
+    check(ui::heads_up(workbench, figures).renderer.starts_with("Hydra: Storm (stopped)\n"));
+    execute(workbench::PauseRenderer{});
+    check(ui::heads_up(workbench, figures).renderer.starts_with("Hydra: Storm (paused)\n"));
     execute(workbench::ShowHeadsUp{{.performance = false, .gpu = true}});
     check(
         ui::heads_up(workbench, figures).figures ==
@@ -1335,6 +1478,7 @@ int main(int argc, char** argv) {
         picks_in_the_scene(argv[1]);
         operates_the_timeline(argv[1]);
         operates_the_view_menu();
+        controls_the_renderer(argv[1]);
         describes_the_view(argv[1]);
         std::cout << "UI test passed\n";
     } catch (const std::exception& error) {

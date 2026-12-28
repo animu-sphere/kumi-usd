@@ -4,6 +4,17 @@
 
 namespace kumiusd {
 
+namespace {
+
+workbench::SettingValue setting_value(const pxr::VtValue& value) {
+    if (value.IsHolding<bool>()) return value.UncheckedGet<bool>();
+    if (value.IsHolding<float>()) return value.UncheckedGet<float>();
+    if (value.IsHolding<std::string>()) return value.UncheckedGet<std::string>();
+    return pxr::VtValue::Cast<int>(value).GetWithDefault<int>(); // Those without a sign can be too large for it.
+}
+
+} // namespace
+
 Viewport::Viewport(hgi_vulkan::Device& hgi, const win32::VulkanDevice& device, pxr::UsdStageRefPtr stage,
                    const pxr::TfToken& renderer)
     : hgi_(hgi), device_(device), renderer_(renderer) {
@@ -19,6 +30,35 @@ void Viewport::open(pxr::UsdStageRefPtr stage) {
     last_slot_.reset();
     scene_.reset();
     scene_.emplace(hgi_.hgi(), std::move(stage), renderer_);
+    outputs_ = scene_->outputs();
+    for (const auto& [key, value] : settings_) scene_->set(key, value);
+    paused_ = stopped_ = false;
+}
+
+std::vector<workbench::RendererSetting> Viewport::settings() const {
+    std::vector<workbench::RendererSetting> result;
+    for (const auto& setting : scene_->settings())
+        result.push_back({setting.key, setting.name, setting_value(setting.initial), setting_value(setting.value)});
+    return result;
+}
+
+bool Viewport::set(const pxr::TfToken& key, const workbench::SettingValue& value) {
+    const auto converted = std::visit([](const auto& each) { return pxr::VtValue(each); }, value);
+    if (!scene_->set(key, converted)) return false;
+    settings_[key] = converted;
+    return true;
+}
+
+bool Viewport::pause(bool on) {
+    if (!scene_->pause(on)) return false;
+    paused_ = on;
+    return true;
+}
+
+bool Viewport::stop(bool on) {
+    if (!scene_->stop(on)) return false;
+    stopped_ = on;
+    return true;
 }
 
 Viewport::~Viewport() { vkDestroySampler(device_.device, sampler_, nullptr); }
@@ -40,7 +80,10 @@ kumihimo::ImageHandle Viewport::render(win32::Presenter& presenter, const win32:
     const auto started = std::chrono::steady_clock::now();
     const auto color = scene_->render(int(extent.width), int(extent.height), time, view, display);
     cpu_render_ = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
-    image->copy_from(color, frame.copy.pool, frame.copy.first);
+    if (!scene_->converged()) stopped_ = false; // It started again by itself.
+    using Encoding = hgi_vulkan::SampledImage::Encoding;
+    image->copy_from(color, display.output == pxr::TfToken("color") ? Encoding::linear : Encoding::display,
+                     frame.copy.pool, frame.copy.first);
     last_slot_ = frame.slot;
     ++copies_.count;
     copies_.bytes += image->bytes();

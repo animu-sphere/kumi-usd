@@ -6,11 +6,10 @@ M3 authors only to the session layer and saves nothing, as before. Later milesto
 
 ## Order of work
 
-1. **Renderer controls.** Choose the AOV to view and name it in the [heads-up display](../architecture/stage-session.md#implemented-heads-up-display) unless it is color, edit the renderer's settings, and pause and stop it.
-2. **Snapshots.** Read the session, the stage, the presentation and the diagnostics as [structured observations](../architecture/inspection.md), in pages where they are large, with the revision and frame that they describe.
-3. **Command trace.** Record commands with their source and results, and [repeat them](../architecture/automation.md#command-trace) on a known stage.
-4. **Agent adapter.** Add [permissions and approval](../architecture/automation.md#permissions), let an agent work in process, then make the [decision on the transport](backlog.md#open-decisions) and implement it.
-5. **Hydra scene debugger and debug flags,** as in usdview.
+1. **Snapshots.** Read the session, the stage, the presentation and the diagnostics as [structured observations](../architecture/inspection.md), in pages where they are large, with the revision and frame that they describe.
+2. **Command trace.** Record commands with their source and results, and [repeat them](../architecture/automation.md#command-trace) on a known stage.
+3. **Agent adapter.** Add [permissions and approval](../architecture/automation.md#permissions), let an agent work in process, then make the [decision on the transport](backlog.md#open-decisions) and implement it.
+4. **Hydra scene debugger and debug flags,** as in usdview.
 
 The known defect with [Storm's empty viewport](../reports/2026-12-27-storm-blank-viewport.md) is still open, and makes the Storm test fail now and then. It has no place in this order yet.
 

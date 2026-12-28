@@ -6,6 +6,7 @@
 #include <pxr/base/gf/vec4f.h>
 #include <pxr/base/tf/token.h>
 #include <pxr/base/vt/dictionary.h>
+#include <pxr/base/vt/value.h>
 #include <pxr/imaging/hgi/texture.h>
 #include <pxr/usd/sdf/path.h>
 #include <pxr/usd/usd/stage.h>
@@ -62,6 +63,17 @@ struct Display {
     bool dome_visible = true;            // As the background, for domes with a texture.
     pxr::GfVec4f background{0, 0, 0, 1}; // Linear color where the scene covers nothing.
     std::vector<pxr::GfBBox3d> boxes;    // To draw with dashed lines that stand out from the background.
+    // The renderer's output (AOV) to show. Boxes, highlights and the background are only drawn in color.
+    pxr::TfToken output{"color"};
+};
+
+// One of a renderer's own settings, whose key and name it chooses. The values are of one type: a flag, a whole number,
+// a float or a string.
+struct Setting {
+    pxr::TfToken key;
+    std::string name;
+    pxr::VtValue initial; // What a new SceneRenderer has.
+    pxr::VtValue value;
 };
 
 // What a view shows at a point.
@@ -82,11 +94,26 @@ public:
     SceneRenderer(const SceneRenderer&) = delete;
     SceneRenderer& operator=(const SceneRenderer&) = delete;
 
-    // Renders one image that shows all of the view, and more in one direction if their shapes differ. Returns the color
-    // output: scene-linear, with its first row at the bottom of the view.
+    // Renders one image that shows all of the view, and more in one direction if their shapes differ. Returns the output
+    // to show, with its first row at the bottom of the view. Color is scene-linear. For the others, OpenUSD makes
+    // colors that are to be shown as they are, and for the depth it reads the image back in every frame.
     // Hydra owns the texture and draws the next image into it, or replaces it when the size changes. Its commands
     // may still be queued in the Hgi, unsubmitted.
     pxr::HgiTextureHandle render(int width, int height, pxr::UsdTimeCode, const View&, const Display&);
+
+    // The outputs that render() can show, starting with color.
+    pxr::TfTokenVector outputs() const;
+    // The renderer's settings, without the visibility of domes, which render() sets.
+    std::vector<Setting> settings() const;
+    // Converts the value to the type of the setting. False if the renderer has another value afterwards.
+    bool set(const pxr::TfToken& key, const pxr::VtValue&);
+
+    // Whether the renderer draws in the background, and can be told to wait or to end that. The others return false if
+    // it did not do it.
+    bool can_pause() const;
+    bool can_stop() const;
+    bool pause(bool);
+    bool stop(bool);
 
     // Highlights these prims and what is below them in the images to come, instead of the former ones. Call it again after
     // a change of the stage that can have replaced one of them.
@@ -96,6 +123,8 @@ public:
     // the background, or before the first image. Waits for the GPU: Storm draws the surroundings of the point again, and
     // other renderers read back the IDs and depth of the whole image.
     std::optional<Hit> pick(double x, double y);
+    // Whether pick() can tell what the last image shows. Renderers other than Storm have what it needs only with color.
+    bool can_pick() const;
 
     // False while a progressive renderer would improve the image if render() were called again.
     bool converged() const;

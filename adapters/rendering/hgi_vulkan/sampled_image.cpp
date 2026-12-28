@@ -28,15 +28,29 @@ SampledImage::SampledImage(Device& device, VkExtent2D extent) : device_(device),
     if (!texture_ || !view()) throw std::runtime_error("Hgi did not create the viewport's image");
 }
 
-SampledImage::~SampledImage() { device_.hgi().DestroyTexture(&texture_); }
+SampledImage::~SampledImage() {
+    device_.hgi().DestroyTexture(&texture_);
+    if (unencoded_) device_.hgi().DestroyTexture(&unencoded_);
+}
 
 VkImageView SampledImage::view() const { return vulkan(texture_).GetImageView(); }
 
-void SampledImage::copy_from(const HgiTextureHandle& handle, VkQueryPool timestamps, std::uint32_t first) {
+void SampledImage::copy_from(const HgiTextureHandle& handle, Encoding encoding, VkQueryPool timestamps,
+                             std::uint32_t first) {
     auto& source = vulkan(handle);
     auto& target = vulkan(texture_);
     if (source.GetDescriptor().dimensions != target.GetDescriptor().dimensions)
         throw std::logic_error("The copied texture has another extent");
+    // A blit into an sRGB image encodes what it writes. Values that are to stay as they are go through an image without
+    // an encoding, whose bytes are then copied.
+    if (encoding == Encoding::display && !unencoded_) {
+        auto info = target.GetDescriptor();
+        info.debugName = "KumiUSD viewport, unencoded";
+        info.format = HgiFormatUNorm8Vec4;
+        unencoded_ = device_.hgi().CreateTexture(info);
+        if (!unencoded_) throw std::runtime_error("Hgi did not create an image for the viewport");
+    }
+    auto& drawn_to = encoding == Encoding::display ? vulkan(unencoded_) : target;
     // Recorded in Hgi's own command buffer, so Hgi keeps the source alive until the copy has completed.
     auto* queue = static_cast<HgiVulkan&>(device_.hgi()).GetPrimaryDevice()->GetCommandQueue();
     auto* commands = queue->AcquireCommandBuffer();
@@ -51,9 +65,12 @@ void SampledImage::copy_from(const HgiTextureHandle& handle, VkQueryPool timesta
     source.LayoutBarrier(commands, drawn, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_MEMORY_WRITE_BIT,
                          VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
                          VK_PIPELINE_STAGE_TRANSFER_BIT);
-    target.LayoutBarrier(commands, target.GetImageLayout(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0,
-                         VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
-                         VK_PIPELINE_STAGE_TRANSFER_BIT);
+    const auto prepare = [&](HgiVulkanTexture& image) {
+        image.LayoutBarrier(commands, image.GetImageLayout(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0,
+                            VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                            VK_PIPELINE_STAGE_TRANSFER_BIT);
+    };
+    prepare(drawn_to);
     const auto width = std::int32_t(extent_.width), height = std::int32_t(extent_.height);
     VkImageBlit blit{};
     blit.srcSubresource = blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
@@ -61,7 +78,18 @@ void SampledImage::copy_from(const HgiTextureHandle& handle, VkQueryPool timesta
     blit.dstOffsets[0] = {0, height, 0};
     blit.dstOffsets[1] = {width, 0, 1};
     vkCmdBlitImage(commands->GetVulkanCommandBuffer(), source.GetImage(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                   target.GetImage(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_NEAREST);
+                   drawn_to.GetImage(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_NEAREST);
+    if (&drawn_to != &target) {
+        prepare(target);
+        drawn_to.LayoutBarrier(commands, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                               VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
+                               VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+        VkImageCopy copy{};
+        copy.srcSubresource = copy.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        copy.extent = {extent_.width, extent_.height, 1};
+        vkCmdCopyImage(commands->GetVulkanCommandBuffer(), drawn_to.GetImage(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                       target.GetImage(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+    }
     source.LayoutBarrier(commands, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, drawn, 0,
                          VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
                          VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);

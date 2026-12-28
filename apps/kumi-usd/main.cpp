@@ -11,6 +11,7 @@
 #include <ui/pick_input.hpp>
 #include <ui/prim_panel.hpp>
 #include <ui/property_panel.hpp>
+#include <ui/renderer_dialog.hpp>
 #include <ui/timeline_panel.hpp>
 #include <ui/view_menu.hpp>
 #include <win32/file_dialog.hpp>
@@ -183,7 +184,8 @@ hydra::Display display_of(const workbench::Workbench& workbench) {
             .dome_light = settings.lights.dome,
             .dome_visible = settings.lights.dome_visible,
             .background = workbench::color(settings.background),
-            .boxes = workbench.selection_boxes()};
+            .boxes = workbench.selection_boxes(),
+            .output = settings.output};
 }
 
 hydra::View view_of(const workbench::Workbench& workbench) {
@@ -209,6 +211,7 @@ public:
                                                   .text = &fonts,
                                                   .theme = &theme,
                                                   .composes_from_state = true});
+        workbench.use(&viewport);
         open_menu = runtime->state("open-menu", std::string());
         open_prim_menu = runtime->state("open-prim-menu", std::string());
         for (std::size_t i = 0; i < hud.size(); ++i) hud[i] = runtime->state("hud-" + std::to_string(i), std::string());
@@ -229,11 +232,15 @@ public:
         view_menu.emplace(
             *runtime, load_view("view_menu.kumihimo"),
             [this](workbench::Command command) { requested.push_back(std::move(command)); },
-            [this](ui::ViewMenu::ImageRequest wanted) { image_request = wanted; });
+            [this](ui::ViewMenu::ImageRequest wanted) { image_request = wanted; },
+            [this](authoring::Change& change) { renderer_dialog->open(change, workbench); });
+        renderer_dialog.emplace(*runtime, load_view("renderer_dialog.kumihimo"), viewport.settings(),
+                                [this](workbench::Command command) { requested.push_back(std::move(command)); });
         camera_input.emplace(*runtime, "viewport",
                              [this](workbench::Command command) { requested.push_back(std::move(command)); });
         pick_input.emplace(
-            *runtime, "viewport", [this](double x, double y) { return pick(x, y); },
+            *runtime, "viewport", [this] { return viewport.can_pick(); },
+            [this](double x, double y) { return pick(x, y); },
             [this](workbench::Command command) { requested.push_back(std::move(command)); });
         auto view = load_view("window.kumihimo");
         top_height = runtime->state("top_height", 440.f);
@@ -297,6 +304,7 @@ public:
         view.element("properties", [this] { return properties->compose(); });
         view.element("inspector", [this] { return inspector->compose(); });
         view.element("timeline", [this] { return timeline->compose(); });
+        view.element("renderer_dialog", [this] { return renderer_dialog->compose(); });
         view.element("view_menu", [this] { return view_menu->compose(); });
         take(runtime->mount(view));
         prims->show(workbench);
@@ -420,6 +428,7 @@ public:
             changed = true;
         }
         changed |= prims->show(workbench);
+        changed |= renderer_dialog->show(workbench);
         changed |= view_menu->show(workbench); // Also when it opens, which requests no command.
         if (any) {
             show_loadable();
@@ -567,7 +576,7 @@ public:
         if (workbench.animating() && last_played)
             report.add_interval(std::chrono::duration<double, std::milli>(now - *last_played).count());
         last_played = workbench.animating() ? std::optional(now) : std::nullopt;
-        changed = request.visible && (!viewport.converged() || highlight_waits);
+        changed = request.visible && (!viewport.rests() || highlight_waits);
         return true;
     }
 
@@ -656,6 +665,7 @@ public:
     std::optional<ui::CameraInput> camera_input;
     std::optional<ui::PickInput> pick_input;
     std::optional<ui::ViewMenu> view_menu;
+    std::optional<ui::RendererDialog> renderer_dialog;
     Text prim_info;                                    // About the prim under the pointer, by lines.
     std::optional<kumihimo::Signal<float>> top_height; // Of the panes with the prim tree and the viewport.
     pxr::SdfPathVector highlighted;                    // What the viewport highlights, since this revision.
@@ -722,9 +732,26 @@ void expect_no_errors(Application& app, const char* when) {
         return error.find("SYNC-HAZARD-WRITE-AFTER-WRITE") != std::string::npos &&
                error.find("HdStVBOSimpleMemoryManager::_SimpleBufferArray::Reallocate") != std::string::npos;
     };
+    // To show the depth, OpenUSD reads each image back into the same buffer. It waits for the copy, and that layer again
+    // does not see it.
+    const auto reads_depth = [](const std::string& error) {
+        const std::string copy = "command: vkCmdCopyImageToBuffer";
+        const auto first = error.find(copy);
+        return error.find("SYNC-HAZARD-WRITE-AFTER-WRITE") != std::string::npos && first != std::string::npos &&
+               error.find(copy, first + 1) != std::string::npos;
+    };
+    // Storm resolves its depth from several samples, which Vulkan counts as output of color. Before OpenUSD samples that
+    // image, HgiVulkan 26.08 waits for the depth tests only. The layer 1.4.350 sees this, and 1.3.290 does not.
+    const auto resolves_depth = [](const std::string& error) {
+        return error.find("WRITE_AFTER_WRITE hazard detected. vkCmdPipelineBarrier") != std::string::npos &&
+               error.find("/AOVs/depth[") != std::string::npos &&
+               error.find("by the attachment storeOp") != std::string::npos &&
+               error.find("VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT") != std::string::npos;
+    };
     bool clean = true;
     for (const auto& error : app.hgi.take_errors())
-        if (error.find(local_size) == std::string::npos && !grows(error)) {
+        if (error.find(local_size) == std::string::npos && !grows(error) && !reads_depth(error) &&
+            !resolves_depth(error)) {
             std::cerr << error << '\n';
             clean = false;
         }
@@ -1724,6 +1751,307 @@ def DistantLight "Light"
     std::filesystem::remove_all(directory);
 }
 
+// Chooses an item in a submenu of a menu bar with the mouse.
+void choose(Application& app, const std::string& menu, const std::string& submenu, const std::string& item) {
+    click(app, menu);
+    app.dispatch_input();
+    click(app, menu + "-menu-item-" + submenu);
+    app.dispatch_input();
+    expect(app.frame(), "an open submenu presents");
+    click(app, menu + "-menu-item-" + submenu + "-menu-item-" + item);
+    app.dispatch_input();
+    expect(app.view_menu->open_menu().empty(), "a chosen item of a submenu closes the menu");
+}
+
+// The image in the view, once the renderer has converged.
+win32::Capture still_image(Application& app) {
+    app.settle();
+    app.frame();
+    for (int i = 0; i < 30 && app.changed; ++i) app.frame();
+    expect(!app.changed, "a still view converges before its image is read");
+    auto image = app.viewport.read();
+    expect(bool(image), "the view has an image");
+    return std::move(*image);
+}
+
+// The renderer's setting with this name for people, and its field in the dialog.
+std::pair<workbench::SettingValue, std::string> renderer_setting(const Application& app, const std::string& name) {
+    const auto settings = app.workbench.renderer()->settings();
+    const auto found = std::ranges::find(settings, name, &workbench::RendererSetting::name);
+    expect(found != settings.end(), "the renderer has the setting " + name);
+    return {found->value, "renderer-setting-" + std::to_string(found - settings.begin())};
+}
+
+// Replaces the text of a field in the renderer's dialog.
+void type_setting(Application& app, const std::string& name, const std::wstring& text) {
+    click(app, renderer_setting(app, name).second);
+    app.dispatch_input();
+    press(app, 'A', {VK_CONTROL});
+    for (const wchar_t unit : text) SendMessageW(app.window.handle(), WM_CHAR, unit, 1);
+    app.dispatch_input();
+}
+
+// The renderer's outputs reach the screen as OpenUSD colors them, and its settings change the image.
+void check_renderer(Application& app, const Options& options) {
+    const bool storm = app.renderer == hydra::storm();
+    const auto directory =
+        std::filesystem::temp_directory_path() / (L"kumi-usd-renderer-" + std::to_wstring(GetCurrentProcessId()));
+    std::filesystem::create_directory(directory);
+    const auto root = directory / "root.usda";
+    // Two squares, the right one halfway to the camera, which sees depths from 0 to 20.
+    std::ofstream(root, std::ios::binary) << R"(#usda 1.0
+def Camera "Camera"
+{
+    token projection = "orthographic"
+    float horizontalAperture = 20
+    float verticalAperture = 20
+    float2 clippingRange = (0, 20)
+    double3 xformOp:translate = (0, 0, 10)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+class "Square"
+{
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    point3f[] points = [(-0.3, -0.3, 0), (0.3, -0.3, 0), (0.3, 0.3, 0), (-0.3, 0.3, 0)]
+    float3[] extent = [(-0.3, -0.3, 0), (0.3, 0.3, 0)]
+    color3f[] primvars:displayColor = [(0.1, 0.1, 0.1)]
+    uniform token subdivisionScheme = "none"
+}
+def Mesh "Far" (inherits = </Square>)
+{
+    double3 xformOp:translate = (-0.5, 0, 0)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+def Mesh "Near" (inherits = </Square>)
+{
+    double3 xformOp:translate = (0.5, 0, 5)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+)";
+    const auto name = root.u8string();
+    const auto playing = app.workbench.playing();
+    const pxr::SdfPath far_square("/Far"), near_square("/Near");
+    require(app.workbench, workbench::SetPlaying{false});
+    require(app.workbench, workbench::OpenStage{std::string(name.begin(), name.end()), pxr::SdfPath("/Camera")});
+    app.settle();
+    // Where the camera shows a position: two units from top to bottom.
+    const auto at = [](const win32::Capture& capture, double x, double y) {
+        const auto [width, height] = capture.extent;
+        const auto column = std::size_t(width / 2. + x * height / 2), row = std::size_t(height / 2. - y * height / 2);
+        const auto* bytes = &capture.pixels[(row * width + column) * 4];
+        return Color{bytes[0], bytes[1], bytes[2]};
+    };
+    const std::string menu = "view-menus-renderer";
+    const auto color = still_image(app);
+
+    // The depth from the nearest to the farthest point as a grey, not encoded: 5/20, 10/20 and 1.
+    choose(app, menu, "outputs", "depth");
+    auto image = still_image(app);
+    const auto grey = [](int value) { return Color{std::uint8_t(value), std::uint8_t(value), std::uint8_t(value)}; };
+    std::cout << "Depth: " << int(at(image, 0.5, 0)[0]) << ' ' << int(at(image, -0.5, 0)[0]) << ' '
+              << int(at(image, 0, 0.8)[0]) << '\n';
+    expect(close(at(image, 0.5, 0), grey(0)) && close(at(image, -0.5, 0), grey(85)) &&
+               close(at(image, 0, 0.8), grey(255)),
+           "the depth is shown");
+    require(app.workbench, workbench::ShowHeadsUp{});
+    app.settle();
+    expect(app.frame() && take(app.runtime->semantic("hud-renderer")).name.ends_with("\nAOV: depth"),
+           "the heads-up display names the output");
+    require(app.workbench, without_heads_up);
+    require(app.workbench, workbench::SelectPrims{{far_square}});
+    app.settle();
+    expect(app.frame(), "a selection presents without color");
+    // Renderers other than Storm have nothing to pick from, and a click then keeps the selection.
+    expect(app.viewport.can_pick() == storm, "only Storm picks without color");
+    click_scene(app, 0.5 + 0.25 * app.request.extent.height / app.request.extent.width, 0.5);
+    expect(app.workbench.selection() == pxr::SdfPathVector{storm ? near_square : far_square},
+           "a click selects only what is known to be there");
+    require(app.workbench, workbench::SelectPrims{});
+
+    // IDs have the colors that OpenUSD gives them.
+    choose(app, menu, "outputs", "primId");
+    image = still_image(app);
+    const auto id_color = [](int id) {
+        const auto bits = std::int32_t(std::uint32_t(id) * 11629091u);
+        const auto mixed = std::int32_t(std::uint32_t(bits) << 8) >> 8 ^ bits >> 24;
+        return Color{std::uint8_t(mixed), std::uint8_t(mixed >> 8), std::uint8_t(mixed >> 16)};
+    };
+    const auto id_at = [&](double x, double y) {
+        for (int id = -1; id < 1000; ++id)
+            if (at(image, x, y) == id_color(id)) return id;
+        return -2;
+    };
+    std::cout << "IDs: " << id_at(0, 0.8) << ' ' << id_at(-0.5, 0) << ' ' << id_at(0.5, 0) << '\n';
+    expect(id_at(0, 0.8) == -1 && id_at(-0.5, 0) >= 0 && id_at(0.5, 0) >= 0 && id_at(-0.5, 0) != id_at(0.5, 0),
+           "the IDs are shown");
+    // The others at least present. A resize replaces their images too.
+    for (const auto& output : app.workbench.renderer()->outputs()) {
+        require(app.workbench, workbench::ShowOutput{output});
+        still_image(app);
+        std::cout << "Output: " << output << '\n';
+    }
+    require(app.workbench, workbench::ShowOutput{pxr::TfToken("depth")});
+    for (const VkExtent2D size : {VkExtent2D{800, 600}, initial_size}) {
+        resize(app, size);
+        expect(close(at(still_image(app), -0.5, 0), grey(85)), "the depth follows the window's size");
+    }
+    choose(app, menu, "outputs", "color");
+    expect(still_image(app).pixels == color.pixels, "color returns");
+    expect_no_errors(app, "with other outputs");
+
+    // Neither Storm nor Merlin draws in the background.
+    press(app, 'P', {VK_CONTROL});
+    press(app, VK_OEM_5, {VK_CONTROL});
+    expect(!app.workbench.renderer()->can_pause() && !app.workbench.renderer()->can_stop() &&
+               !app.workbench.renderer()->paused() && !app.workbench.renderer()->stopped(),
+           "a renderer that cannot be paused goes on");
+
+    // A flag in the menu, and a number in the dialog.
+    const auto close_dialog = [&](const char* button) {
+        click(app, button);
+        app.dispatch_input();
+        expect(app.renderer_dialog->is_open() == (std::string_view(button) == "renderer-apply"),
+               "the dialog closes when it should");
+        app.settle();
+    };
+    const std::string flag = storm ? "Enable Tiny Prim Culling" : "GPU Gaussian execution";
+    const auto before = renderer_setting(app, flag).first;
+    for (const auto& setting : app.workbench.renderer()->settings())
+        if (setting.name == flag) choose(app, menu, "settings", setting.key.GetString());
+    expect(renderer_setting(app, flag).first != before, "the menu changes a setting");
+    choose(app, menu, "settings", "more");
+    expect(app.frame(), "the dialog presents");
+    const std::string number = storm ? "Maximum number of lights" : "Forward exposure (EV)";
+    const auto initial = renderer_setting(app, number).first;
+    type_setting(app, number, L"1");
+    close_dialog("renderer-apply");
+    expect(renderer_setting(app, number).first == (storm ? workbench::SettingValue(1) : workbench::SettingValue(1.f)),
+           "the dialog changes a setting");
+    if (!storm) {
+        // One EV more doubles the light.
+        const auto linear = [](int value) { return std::pow((value / 255. + 0.055) / 1.055, 2.4); };
+        const auto lit = still_image(app);
+        const auto ratio = linear(at(lit, -0.5, 0)[0]) / linear(at(color, -0.5, 0)[0]);
+        expect(std::abs(ratio - 2) < 0.1, "a setting changes the image");
+        // Merlin keeps what it had, and the person is told.
+        type_setting(app, "Forward debug view", L"nothing such");
+        close_dialog("renderer-apply");
+        expect(renderer_setting(app, "Forward debug view").first == workbench::SettingValue(std::string("none")) &&
+                   app.message->read().find("Forward debug view") != std::string::npos,
+               "a value that the renderer refuses is reported");
+        app.hgi.take_errors(); // Merlin's warning about it.
+    }
+    // Another stage keeps them.
+    require(app.workbench, workbench::ReopenStage{});
+    app.settle();
+    expect(app.frame() && renderer_setting(app, number).first != initial && renderer_setting(app, flag).first != before,
+           "the next stage has the same settings");
+    click(app, "renderer-defaults");
+    app.dispatch_input();
+    close_dialog("renderer-accept");
+    expect(renderer_setting(app, number).first == initial && renderer_setting(app, flag).first == before,
+           "the dialog restores the defaults");
+    expect(still_image(app).pixels == color.pixels, "the defaults restore the image");
+    expect_no_errors(app, "with other settings");
+
+    require(app.workbench, workbench::OpenStage{options.stage, options.camera});
+    require(app.workbench, workbench::SetPlaying{playing});
+    app.settle();
+    app.show_time();
+    expect(app.frame(), "the former stage presents again");
+    std::filesystem::remove_all(directory);
+}
+
+// A renderer that improves its image over many frames is paused and stopped, and has settings of every type. It is that
+// of the tests, whose grey says how many of its 40 samples it took.
+void check_background_renderer(const Options& options) {
+    Application app(options);
+    require(app.workbench, without_heads_up);
+    require(app.workbench, workbench::SetPlaying{false});
+    app.settle();
+    app.window.poll(false);
+    expect_validation(app);
+    const auto samples = [&] {
+        const auto image = app.viewport.read();
+        for (int i = 0; i <= 40; ++i)
+            if (close(Color{image->pixels[0], image->pixels[1], image->pixels[2]},
+                      encode_srgb(i / 40., i / 40., i / 40.)))
+                return i;
+        throw std::runtime_error("Smoke test: the image is not one of the renderer's");
+    };
+    const auto named = [&](const char* text) {
+        require(app.workbench, workbench::ShowHeadsUp{{.gpu = true}});
+        app.show_report();
+        const auto result = take(app.runtime->semantic("hud-renderer")).name;
+        const auto figures = take(app.runtime->semantic("hud-figures")).name;
+        std::cout << result << '\n' << figures << '\n';
+        require(app.workbench, without_heads_up);
+        app.settle();
+        return result.starts_with(text) &&
+               figures.find("Samples done: " + std::to_string(samples())) != std::string::npos;
+    };
+    expect(app.frame() && samples() == 1 && app.changed, "the image improves over many frames");
+    expect(app.frame() && samples() == 2 && named("Hydra: Test Renderer\n"), "each frame has another sample");
+
+    // While it is paused, the window rests with the image that it has.
+    choose(app, "view-menus-renderer", "pause");
+    app.settle();
+    expect(app.frame() && !app.changed, "a paused renderer needs no more frames");
+    const auto paused = samples();
+    expect(app.frame() && samples() == paused && named("Hydra: Test Renderer (paused)\n"), "a paused image stays");
+    press(app, 'P', {VK_CONTROL});
+    expect(app.frame() && samples() == paused + 1 && app.changed, "it goes on from there");
+
+    press(app, VK_OEM_5, {VK_CONTROL});
+    expect(app.frame() && !app.changed, "a stopped renderer needs no more frames");
+    const auto stopped = samples();
+    expect(app.frame() && samples() == stopped && named("Hydra: Test Renderer (stopped)\n"), "a stopped image stays");
+    choose(app, "view-menus-renderer", "stop");
+    expect(app.frame() && samples() < stopped, "it starts again");
+    // Another view starts it by itself.
+    press(app, VK_OEM_5, {VK_CONTROL});
+    expect(app.frame() && app.viewport.stopped(), "it stops again");
+    require(app.workbench, workbench::ZoomCamera{0.5});
+    expect(app.frame() && samples() == 1 && !app.viewport.stopped() && app.changed, "a moved camera starts it");
+    for (int i = 0; i < 60 && app.changed; ++i) app.frame();
+    expect(!app.changed && samples() == 40, "the image converges");
+
+    // Every type of setting, from the dialog to the renderer.
+    choose(app, "view-menus-renderer", "settings", "more");
+    click(app, renderer_setting(app, "Flag").second);
+    app.dispatch_input();
+    type_setting(app, "Whole number", L"-12");
+    type_setting(app, "Whole number from zero", L"7");
+    type_setting(app, "Real number", L"0.7");
+    type_setting(app, "Text", L"\x3042");
+    click(app, "renderer-apply");
+    app.dispatch_input();
+    const auto has = [&](const char* name, const workbench::SettingValue& value) {
+        return renderer_setting(app, name).first == value;
+    };
+    const auto all = [&] {
+        return has("Flag", true) && has("Whole number", -12) && has("Whole number from zero", 7) &&
+               has("Real number", 0.7f) && has("Text", std::string("\xe3\x81\x82"));
+    };
+    expect(all(), "the dialog sets every type of setting");
+    type_setting(app, "Whole number from zero", L"-1");
+    type_setting(app, "Real number", L"3");
+    click(app, "renderer-apply");
+    app.dispatch_input();
+    expect(all() && !app.message->read().empty(), "one wrong value changes nothing");
+    click(app, "renderer-cancel");
+    app.dispatch_input();
+
+    // Another stage gets a renderer that has the settings and runs.
+    require(app.workbench, workbench::PauseRenderer{});
+    require(app.workbench, workbench::ReopenStage{});
+    app.settle();
+    expect(app.frame() && all() && !app.viewport.paused() && samples() == 1, "the next stage is drawn anew");
+    expect_no_errors(app, "with a renderer in the background");
+    std::cout << "Smoke test passed\n";
+}
+
 // A change on the stage reaches the screen: the ground goes away.
 void check_stage_change(Application& app) {
     const auto stage = app.workbench.stage();
@@ -2055,6 +2383,7 @@ void smoke(Options options) {
         check_picking_instances(app, options);
         check_display(app, options);
         expect_no_errors(app, "with other display settings");
+        check_renderer(app, options);
         check_opening(app, options);
         check_loading(app, options);
         check_variants(app, options);
@@ -2492,7 +2821,9 @@ int wmain(int argc, wchar_t** argv) {
         std::vector<std::string> arguments;
         for (int i = 1; i < argc; ++i) arguments.push_back(utf8(argv[i]));
         const auto options = parse(arguments);
-        if (options.smoke)
+        if (options.smoke && options.renderer == "KumiTestRendererPlugin")
+            check_background_renderer(options);
+        else if (options.smoke)
             smoke(options);
         else if (!options.benchmark.empty())
             benchmark(options);
