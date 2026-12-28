@@ -124,6 +124,12 @@ The [snapshots](../architecture/inspection.md#implemented-snapshots) are Validat
 
 Not exercised: production stages, the time that observing takes, and what an observation says while the window is minimized.
 
+## Command trace
+
+The [command trace](../architecture/automation.md#implemented-command-trace) is Validated by the test `automation` without a window or GPU, and by the native tests above in the window with Storm and Merlin, on 2026-12-28. Writing and reading every command, repeating refused, failed and outdated ones, a stage at another place, changed files, other changes of the stage, and a file that was cut off were exercised. The options `--trace` and `--repeat` were tried once by hand with Storm.
+
+Not exercised: production stages, the time that reading their files again takes, traces from another version or computer, and a full disk.
+
 ## Timeline
 
 The [timeline](../architecture/stage-session.md#implemented-timeline) is Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window, on 2026-12-28. Stepping, scrubbing, typing a time, and setting the playback range were exercised, also with frames of half a time code, a stage without a time range and one of nine million frames. All input was injected.

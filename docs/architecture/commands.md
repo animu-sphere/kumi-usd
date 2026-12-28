@@ -96,7 +96,9 @@ Each is a type with its own arguments, and a request holds one of them. A reques
 
 The command line's stage and camera, the file dialog, the menus, the [variants](stage-session.md#implemented-variants), the [timeline](stage-session.md#implemented-timeline) and their [shortcuts](#menus-and-shortcuts), the [prim tree](stage-session.md#implemented-prim-tree), the [property list](stage-session.md#implemented-properties) and the mouse in the viewport, for the [camera](stage-session.md#implemented-camera) and for [picking](stage-session.md#implemented-picking), go through these commands. The choice of the renderer on the command line does not yet.
 
-Not implemented: the source of a request, permissions and approval, cancellation, and the read and save kinds. They come with their first use. Until then, reading goes [past the commands](inspection.md#implemented-snapshots).
+A request also states its source. It is recorded in the [command trace](automation.md#implemented-command-trace), and nothing depends on it yet.
+
+Not implemented: permissions and approval, cancellation, and the read and save kinds. They come with their first use. Until then, reading goes [past the commands](inspection.md#implemented-snapshots).
 
 ### Menus and shortcuts
 

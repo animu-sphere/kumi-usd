@@ -14,6 +14,7 @@
 #pragma warning(push, 0)
 #include <pxr/usd/sdf/path.h>
 #pragma warning(pop)
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string_view>
@@ -261,10 +262,14 @@ using Command =
 std::string_view id(const Command&);
 Kind kind(const Command&);
 
+// Who asks for a command. The caller states it, so what gives commands from elsewhere must set it itself.
+enum class Source { unknown, person, agent, command_line, test };
+
 struct Request {
     Command command;
     // The revision that the caller based its decision on, if that matters. Refused when the stage has moved on.
     std::optional<Revision> revision = {};
+    Source source = Source::unknown;
 };
 
 enum class Outcome {
@@ -279,6 +284,14 @@ struct Result {
     Revision revision;                        // After the command.
 };
 
+// A command that ran or was refused.
+struct Executed {
+    const Request& request;
+    Revision before; // Of the stage, with every change made before the command.
+    double time;     // The session's before the command. 0 without a stage.
+    const Result& result;
+};
+
 // ---- State -------------------------------------------------------------------------------------------------------
 
 // The application's state: one stage session at a time, changed only by commands and by the passing of time. Knows no
@@ -286,6 +299,10 @@ struct Result {
 class Workbench {
 public:
     Result execute(const Request&);
+    // Tells about every command from now on, after it, whoever gave it. There is one listener, which must not give
+    // commands itself.
+    using Listener = std::function<void(const Workbench&, const Executed&)>;
+    void report_to(Listener listener) { listener_ = std::move(listener); }
 
     // Settles what changed on the stage since the last call into at most one new revision, and forgets selected
     // and expanded prims and a camera prim that no longer exist. Call once in each frame; execute() also does it first.
@@ -384,6 +401,7 @@ private:
         std::optional<TimeRange> range; // Instead of the stage's own.
     };
 
+    Result check_and_run(const Request&);
     Result run(const OpenStage&);
     Result run(const ReopenStage&);
     Result run(const ReloadLayers&);
@@ -440,6 +458,7 @@ private:
     Result refused(std::string reason) const;
     Result failed(std::string reason) const;
 
+    Listener listener_;
     Session session_;
     Revision revision_ = 0;
     PickMode pick_mode_ = PickMode::prims;

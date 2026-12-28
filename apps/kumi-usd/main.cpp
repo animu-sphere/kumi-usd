@@ -3,6 +3,7 @@
 // requests commands.
 #include "frame_report.hpp"
 #include "viewport.hpp"
+#include <automation/command_trace.hpp>
 #include <hgi_vulkan/device.hpp>
 #include <inspection/observer.hpp>
 #include <ui/camera_input.hpp>
@@ -58,15 +59,17 @@ namespace {
 // What the status bar shows: the presentation path, CPU times and GPU times.
 using Status = std::array<kumihimo::Signal<std::string>, 3>;
 
-using Source = inspection::LoggedDiagnostic::Source;
+using Origin = inspection::LoggedDiagnostic::Source; // Of a message.
+using workbench::Source;                             // Of a command.
 
 // Executes a command that must succeed, such as one that the command line asked for.
-void require(workbench::Workbench& workbench, workbench::Command command, inspection::DiagnosticLog* log = nullptr) {
+void require(workbench::Workbench& workbench, workbench::Command command, Source source = Source::test,
+             inspection::DiagnosticLog* log = nullptr) {
     const auto id = workbench::id(command);
-    const auto result = workbench.execute({std::move(command)});
+    const auto result = workbench.execute({std::move(command), {}, source});
     for (const auto& [severity, message] : result.diagnostics)
         if (log)
-            log->add({.source = Source::command,
+            log->add({.source = Origin::command,
                       .command = id,
                       .severity = severity,
                       .message = message,
@@ -77,10 +80,12 @@ void require(workbench::Workbench& workbench, workbench::Command command, inspec
     if (!message.empty()) std::cerr << message << '\n';
 }
 
-workbench::Workbench open_workbench(workbench::OpenStage command, inspection::DiagnosticLog& log) {
+workbench::Workbench open_workbench(workbench::OpenStage command, inspection::DiagnosticLog& log,
+                                    std::optional<automation::TraceRecorder>& recorder) {
     workbench::Workbench result;
-    require(result, std::move(command), &log);
-    require(result, workbench::SetPlaying{true});
+    if (recorder) recorder->record(result);
+    require(result, std::move(command), Source::command_line, &log);
+    require(result, workbench::SetPlaying{true}, Source::command_line);
     return result;
 }
 
@@ -119,6 +124,8 @@ struct Options {
     // A benchmark run writes its raw samples to this file and its last image beside it, as .ppm.
     std::filesystem::path benchmark;
     std::filesystem::path interaction_benchmark; // Also writes raw samples, of operating the panels.
+    std::filesystem::path trace;                 // Where to record the commands.
+    std::filesystem::path repeat;                // Such a record, to repeat before anything else.
     std::filesystem::path pick_benchmark;        // And of picking and highlighting in the view.
     int viewport_width = 1280, viewport_height = 720, frames = 300;
     bool vsync = true;
@@ -205,8 +212,9 @@ hydra::View view_of(const workbench::Workbench& workbench) {
 class Application : public inspection::Host {
 public:
     explicit Application(const Options& options)
-        : payloads(options.payloads),
-          workbench(open_workbench({options.stage, options.camera, options.payloads, options.mask}, log)),
+        : recorder(options.trace.empty() ? std::nullopt : std::make_optional<automation::TraceRecorder>(options.trace)),
+          payloads(options.payloads),
+          workbench(open_workbench({options.stage, options.camera, options.payloads, options.mask}, log, recorder)),
           window(L"KumiUSD", initial_size.width, initial_size.height),
           device{hgi.instance(), hgi.physical_device(), hgi.device(), hgi.graphics_queue(),
                  hgi.graphics_queue_family()},
@@ -367,9 +375,9 @@ public:
                 copy_image(*image);
             else if (const auto path = choose_image(suggested_image()))
                 win32::save_image(*image, *path);
-            show_diagnostics({}, Source::application);
+            show_diagnostics({}, Origin::application);
         } catch (const std::runtime_error& error) {
-            show_diagnostics({{usd::Diagnostic::Severity::error, error.what()}}, Source::application);
+            show_diagnostics({{usd::Diagnostic::Severity::error, error.what()}}, Origin::application);
         }
     }
 
@@ -414,7 +422,7 @@ public:
     }
 
     // Prints diagnostics, keeps them to be observed, and shows them until the next command.
-    void show_diagnostics(const std::vector<usd::Diagnostic>& diagnostics, Source source,
+    void show_diagnostics(const std::vector<usd::Diagnostic>& diagnostics, Origin source,
                           std::string_view command = {}) {
         for (const auto& diagnostic : diagnostics) std::cerr << diagnostic.message << '\n';
         keep(diagnostics, source, command);
@@ -430,13 +438,18 @@ public:
         for (auto& command : std::exchange(requested, {})) {
             const auto id = workbench::id(command);
             const bool slow = workbench::kind(command) != workbench::Kind::view_state;
-            auto diagnostics = workbench.execute({std::move(command)}).diagnostics;
+            auto diagnostics = workbench.execute({std::move(command), {}, Source::person}).diagnostics;
             for (auto& diagnostic : workbench.take_diagnostics()) diagnostics.push_back(std::move(diagnostic));
-            show_diagnostics(diagnostics, Source::command, id);
+            show_diagnostics(diagnostics, Origin::command, id);
             blocked |= slow;
             if (slow) show_title();
             changed = true;
         }
+        show_executed(any);
+    }
+
+    // Shows the state after commands, or after input that may have requested none.
+    void show_executed(bool any) {
         changed |= prims->show(workbench);
         changed |= renderer_dialog->show(workbench);
         changed |= view_menu->show(workbench); // Also when it opens, which requests no command.
@@ -448,6 +461,26 @@ public:
         } else {
             changed |= inspector->show(workbench); // Another of its tabs may be chosen, which requests no command.
         }
+    }
+
+    // Repeats recorded commands, starting with the same stage at the given place, and tells what went otherwise.
+    std::vector<automation::Difference> repeat(const std::vector<automation::TraceEntry>& entries,
+                                               const std::string& stage) {
+        auto differences = automation::repeat(entries, workbench, stage, [this](const automation::TraceEntry& entry) {
+            // The renderer takes another stage with a frame, and starts anew with it.
+            if (workbench::kind(entry.request.command) == workbench::Kind::external_access) frame();
+        });
+        std::vector<usd::Diagnostic> told;
+        for (const auto& [entry, what] : differences)
+            told.push_back({usd::Diagnostic::Severity::warning,
+                            "Repeated command " + std::to_string(entry + 1) + ", " +
+                                std::string(workbench::id(entries[entry].request.command)) + ": " + what});
+        for (auto& diagnostic : workbench.take_diagnostics()) told.push_back(std::move(diagnostic));
+        show_diagnostics(told, Origin::application);
+        show_title();
+        show_executed(true);
+        blocked = changed = true;
+        return differences;
     }
 
     // Takes in what changed on the stage since the last frame.
@@ -465,7 +498,7 @@ public:
             show_time();
         show_heads_up();
         if (const auto diagnostics = workbench.take_diagnostics(); !diagnostics.empty())
-            show_diagnostics(diagnostics, Source::stage);
+            show_diagnostics(diagnostics, Origin::stage);
     }
 
     // Enables the menu items that load and unload the selected prims, or disables them.
@@ -657,6 +690,9 @@ public:
             if ((moving || changed) && !window.closed() && !frame()) changed = false; // Shown again by WM_SIZE.
             show_prim_info();
             report_errors();
+            if (recorder && recorder->failed() && !std::exchange(recording_failed, true))
+                show_diagnostics({{usd::Diagnostic::Severity::error, "The commands are not recorded any more"}},
+                                 Origin::application);
         }
     }
 
@@ -667,10 +703,10 @@ public:
             std::cerr << error << '\n';
             errors.push_back({usd::Diagnostic::Severity::error, std::move(error)});
         }
-        keep(errors, Source::graphics);
+        keep(errors, Origin::graphics);
     }
 
-    void keep(const std::vector<usd::Diagnostic>& diagnostics, Source source, std::string_view command = {}) {
+    void keep(const std::vector<usd::Diagnostic>& diagnostics, Origin source, std::string_view command = {}) {
         for (const auto& [severity, text] : diagnostics)
             log.add({.source = source,
                      .command = command,
@@ -703,8 +739,9 @@ public:
 
     // Declared in construction order: each object is destroyed before what it borrows.
     hgi_vulkan::Device hgi;
-    inspection::DiagnosticLog log; // Of everything that was told to a person.
-    bool payloads;                 // Whether opening a stage loads them.
+    inspection::DiagnosticLog log;                     // Of everything that was told to a person.
+    std::optional<automation::TraceRecorder> recorder; // If the commands are to be recorded.
+    bool payloads;                                     // Whether opening a stage loads them.
     workbench::Workbench workbench;
     win32::Window window;
     win32::VulkanDevice device;
@@ -759,6 +796,7 @@ public:
     std::uint64_t renderer_frame = 0; // The last one whose timings were read.
     kumihimo::ExternalTextureRequest request;     // The viewport's, as last presented.
     std::optional<inspection::Frame> shown_frame; // The last frame with the viewport.
+    bool recording_failed = false;                // That was told.
     bool changed = true;
     const inspection::Observer observer{workbench, log, this};
 
@@ -2263,7 +2301,7 @@ void check_observations(Application& app, bool merlin) {
     app.execute_requested();
     const auto messages = observer.diagnostics(told);
     expect(messages && messages->rows.size() == 1 && messages->rows[0].command == "selection.set" &&
-               messages->rows[0].source == Source::command && messages->rows[0].frame == shown + 3 &&
+               messages->rows[0].source == Origin::command && messages->rows[0].frame == shown + 3 &&
                messages->rows[0].revision == app.workbench.revision(),
            "a refusal can be observed");
 }
@@ -2537,6 +2575,63 @@ void check_free_camera(Options options) {
     expect_no_errors(app, "with the free camera");
 }
 
+// What a person did can be repeated by another run of the application, and leads to the same state.
+void check_trace(Options options) {
+    const auto trace = std::filesystem::temp_directory_path() /
+                       (L"kumi-usd-trace-" + std::to_wstring(GetCurrentProcessId()) + L".jsonl");
+    options.trace = trace;
+    std::optional<win32::Capture> image;
+    std::optional<hydra::View> view;
+    pxr::SdfPathVector selection;
+    double time = 0;
+    std::vector<workbench::RendererSetting> settings;
+    {
+        Application app(options);
+        app.window.poll(false);
+        expect(app.frame(), "a recorded frame presents");
+        app.workbench.advance(0.5);
+        app.settle();
+        expect(app.frame(), "a recorded frame presents");
+        click(app, "play");
+        choose(app, "view-menus-display", "info");
+        settings = app.workbench.renderer()->settings();
+        const auto flag =
+            std::ranges::find_if(settings, [](const auto& each) { return std::holds_alternative<bool>(each.value); });
+        expect(flag != settings.end(), "the renderer has a setting that is on or off");
+        app.requested.push_back(workbench::SetRendererSettings{{{flag->key, !std::get<bool>(flag->value)}}});
+        app.requested.push_back(workbench::SelectPrims{{pxr::SdfPath("/World/Ground")}});
+        app.requested.push_back(workbench::FrameSelection{});
+        app.requested.push_back(workbench::OrbitCamera{20, 10});
+        app.requested.push_back(workbench::SelectPrims{{pxr::SdfPath("/Nowhere")}});
+        app.execute_requested();
+        settings = app.workbench.renderer()->settings();
+        view = view_of(app.workbench);
+        selection = app.workbench.selection();
+        time = app.workbench.time();
+        image = still_image(app);
+        expect(!app.workbench.playing() && time > 0 && app.recorder && !app.recorder->failed(),
+               "a session is recorded");
+        expect_no_errors(app, "while commands are recorded");
+    }
+    options.trace.clear();
+    const auto entries = automation::read_trace(trace);
+    std::filesystem::remove(trace);
+    expect(entries.size() == 9 && entries.front().request.source == Source::command_line && entries.front().input &&
+               entries.back().request.source == Source::person &&
+               entries.back().result.outcome == workbench::Outcome::refused,
+           "the trace has every command with its source and result");
+    Application app(options);
+    expect(app.repeat(entries, options.stage).empty(), "repeated commands go as recorded");
+    expect(view_of(app.workbench) == *view && app.workbench.selection() == selection && app.workbench.time() == time &&
+               !app.workbench.playing() && app.workbench.prim_info() &&
+               app.workbench.renderer()->settings() == settings,
+           "repeated commands lead to the same state");
+    const auto repeated = still_image(app);
+    expect(repeated.extent.width == image->extent.width && repeated.pixels == image->pixels,
+           "repeated commands lead to the same image");
+    expect_no_errors(app, "while commands are repeated");
+}
+
 void smoke(Options options) {
     options.camera = pxr::SdfPath("/Camera");
     std::uint64_t frames = 0;
@@ -2616,6 +2711,7 @@ void smoke(Options options) {
         frames = app.presenter.counters().frames;
     }
     check_free_camera(options);
+    check_trace(options);
     std::cout << "Smoke test passed: " << frames << " frames, no unexpected validation errors\n";
 }
 
@@ -2958,7 +3054,8 @@ void pick_benchmark(const Options& options) {
 Options parse(const std::vector<std::string>& arguments) {
     const std::runtime_error usage(
         "Usage: kumi-usd [--camera <prim path>] [--unloaded] [--mask <prim path>[,<prim path>...]]\n"
-        "                [--renderer <plugin ID>] <stage>\n"
+        "                [--renderer <plugin ID>] [--trace <new file>] <stage>\n"
+        "       kumi-usd --repeat <file from --trace> [--renderer <plugin ID>] <stage>\n"
         "       kumi-usd --smoke [--renderer <plugin ID>] <tests/fixtures/flat_shapes.usda>\n"
         "       kumi-usd --benchmark <output.json> [--viewport <width>x<height>] [--frames <count>] [--no-vsync]\n"
         "                [--camera <prim path>] [--renderer <plugin ID>] <stage>\n"
@@ -2991,6 +3088,10 @@ Options parse(const std::vector<std::string>& arguments) {
             options.interaction_benchmark = path_of(arguments[++i]);
         } else if (argument == "--pick-benchmark" && !last) {
             options.pick_benchmark = path_of(arguments[++i]);
+        } else if (argument == "--trace" && !last) {
+            options.trace = path_of(arguments[++i]);
+        } else if (argument == "--repeat" && !last) {
+            options.repeat = path_of(arguments[++i]);
         } else if (argument == "--viewport" && !last &&
                    sscanf_s(arguments[i + 1].c_str(), "%dx%d", &options.viewport_width, &options.viewport_height) ==
                        2 &&
@@ -3007,7 +3108,7 @@ Options parse(const std::vector<std::string>& arguments) {
             throw usage;
         }
     }
-    if (options.stage.empty() ||
+    if (options.stage.empty() || (!options.repeat.empty() && !options.trace.empty()) ||
         (options.smoke && (!options.camera.IsEmpty() || !options.payloads || !options.mask.empty())))
         throw usage;
     return options;
@@ -3031,7 +3132,14 @@ int wmain(int argc, wchar_t** argv) {
             interaction_benchmark(options);
         else if (!options.pick_benchmark.empty())
             pick_benchmark(options);
-        else
+        else if (!options.repeat.empty()) {
+            const auto entries = automation::read_trace(options.repeat);
+            Application app(options);
+            const auto differences = app.repeat(entries, options.stage);
+            std::cout << "Repeated " << entries.size() << " commands, with " << differences.size()
+                      << " differences from the recorded ones" << std::endl;
+            app.run();
+        } else
             Application(options).run();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
