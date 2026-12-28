@@ -49,6 +49,20 @@ struct HeadsUp {
     bool operator==(const HeadsUp&) const = default;
 };
 
+constexpr double least_aspect = 0.01, greatest_aspect = 100; // Width by height.
+
+// What covers the view beside what the camera sees.
+enum class CameraMask { none, partial, full };
+
+// What is drawn around the camera's part of the view. Only for a camera with an aspect ratio of its own: a camera prim, or
+// a free camera whose aspect ratio is locked.
+struct CameraGuides {
+    CameraMask mask = CameraMask::none;
+    bool frame = false;                                     // A line around it.
+    bool reticles_inside = false, reticles_outside = false; // Marks along its edges.
+    bool operator==(const CameraGuides&) const = default;
+};
+
 enum class Background { black, dark_grey, light_grey, white };
 pxr::GfVec4f color(Background); // Linear.
 
@@ -75,6 +89,8 @@ struct DisplaySettings {
     HeadsUp heads_up;
     Clipping clipping;
     double fov = default_fov;     // Of a free camera that does not take over from a camera prim.
+    std::optional<double> aspect; // To which the free camera's aspect ratio is locked.
+    CameraGuides guides;
     pxr::TfToken output{"color"}; // Which of the renderer's outputs (AOVs) to show.
     bool operator==(const DisplaySettings&) const = default;
 };

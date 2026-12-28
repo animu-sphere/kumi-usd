@@ -70,6 +70,8 @@ std::vector<Command> commands() {
             ResetCamera{},
             SetFieldOfView{35.5},
             SetClipping{{false, 0.25, 1e6}},
+            LockAspect{1.85},
+            ShowCameraGuides{{CameraMask::partial, true, true, true}},
             SetShading{Shading::geometry_flat},
             SetComplexity{Complexity::very_high},
             ShowPurposes{{true, false, true}},

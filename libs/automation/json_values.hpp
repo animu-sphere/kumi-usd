@@ -30,6 +30,7 @@ constexpr auto names_of(Shading) {
 }
 constexpr auto names_of(Complexity) { return std::array{"low", "medium", "high", "very_high"}; }
 constexpr auto names_of(Visibility) { return std::array{"inherited", "invisible", "from_files"}; }
+constexpr auto names_of(CameraMask) { return std::array{"none", "partial", "full"}; }
 constexpr auto names_of(Background) { return std::array{"black", "dark_grey", "light_grey", "white"}; }
 
 // Gives a visitor the name and place of each member. Both directions use this, so that they agree.
@@ -64,6 +65,12 @@ template<class V> void fields(HeadsUp& heads_up, V&& visit) {
     visit("subtree", heads_up.subtree);
 }
 
+template<class V> void fields(CameraGuides& guides, V&& visit) {
+    visit("mask", guides.mask);
+    visit("frame", guides.frame);
+    visit("reticles_inside", guides.reticles_inside);
+    visit("reticles_outside", guides.reticles_outside);
+}
 template<class V> void fields(Clipping& clipping, V&& visit) {
     visit("automatic", clipping.automatic);
     visit("near", clipping.near_plane);

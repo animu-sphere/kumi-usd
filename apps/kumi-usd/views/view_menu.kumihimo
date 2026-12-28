@@ -90,6 +90,12 @@ view ViewMenu {
     command camera.use_selected
     command camera.frame
     command camera.reset
+    // What is drawn around the part of the view that the camera shows: the key of the mask, and what is on or off.
+    input mask: string
+    input camera_line: bool
+    input reticles_inside: bool
+    input reticles_outside: bool
+    command view.camera_mask(mode: string)
     input auto_clipping: bool
     // Whether the panel for the free camera is open.
     input adjusting_camera: bool
@@ -216,6 +222,27 @@ view ViewMenu {
                 key: camera
                 label: "Camera"
                 on activate: menu.camera
+                MenuItem {
+                    key: guides
+                    label: "Camera Guides"
+                    on activate: menu.view_submenu(name: "guides")
+                    MenuItem { key: frame  label: "Camera Frame"  checked: camera_line  on activate: view.toggle(setting: "camera_line") }
+                }
+                MenuItem {
+                    key: masking
+                    label: "Camera Masking"
+                    on activate: menu.view_submenu(name: "masking")
+                    MenuItem { key: full  label: "Full Mask"  checked: mask == "full"  radio: true  on activate: view.camera_mask(mode: "full") }
+                    MenuItem { key: partial  label: "Partial Mask"  checked: mask == "partial"  radio: true  on activate: view.camera_mask(mode: "partial") }
+                    MenuItem { key: none  label: "No Mask"  checked: mask == "none"  radio: true  on activate: view.camera_mask(mode: "none") }
+                }
+                MenuItem {
+                    key: reticles
+                    label: "Camera Reticles"
+                    on activate: menu.view_submenu(name: "reticles")
+                    MenuItem { key: inside  label: "Camera Reticles Inside"  checked: reticles_inside  on activate: view.toggle(setting: "reticles_inside") }
+                    MenuItem { key: outside  label: "Camera Reticles Outside"  checked: reticles_outside  on activate: view.toggle(setting: "reticles_outside") }
+                }
                 MenuItem {
                     key: cameras
                     label: "Select Camera"

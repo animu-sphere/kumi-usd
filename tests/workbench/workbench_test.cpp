@@ -95,6 +95,8 @@ void declares_commands() {
     check(id(UseCamera{}) == "camera.use" && kind(UseCamera{}) == Kind::view_state);
     check(id(SetFieldOfView{}) == "camera.fov" && kind(SetFieldOfView{}) == Kind::view_state);
     check(id(SetClipping{}) == "camera.clipping" && kind(SetClipping{}) == Kind::view_state);
+    check(id(LockAspect{}) == "camera.aspect" && kind(LockAspect{}) == Kind::view_state);
+    check(id(ShowCameraGuides{}) == "view.camera_guides" && kind(ShowCameraGuides{}) == Kind::view_state);
     check(id(SetShading{}) == "view.shading" && kind(SetShading{}) == Kind::view_state);
     check(id(SetComplexity{}) == "view.complexity" && kind(SetComplexity{}) == Kind::view_state);
     check(id(ShowPurposes{}) == "view.purposes" && kind(ShowPurposes{}) == Kind::view_state);
@@ -2346,6 +2348,70 @@ def Camera "Wide"
     check(camera.GetAspectRatio() == 2 && camera.GetVerticalApertureOffset() == 2); // The rest of the lens stays.
 }
 
+void locks_the_aspect_ratio(const std::string& fixture) {
+    Workbench workbench;
+    check_refused(workbench, {LockAspect{2}});
+    check_succeeds(workbench, {OpenStage{fixture}});
+    const auto first = workbench.camera();
+    const auto mask = [&] { return workbench.display().guides.mask; };
+    check(!workbench.camera_aspect());
+
+    // The view is as high as before, and a full mask shows the ratio.
+    check_succeeds(workbench, {LockAspect{2}});
+    check(workbench.camera_aspect() == 2. && workbench.camera().GetAspectRatio() == 2);
+    check(std::abs(workbench.camera().GetFieldOfView(GfCamera::FOVVertical) - 60) < 1e-4);
+    check(workbench.camera().GetTransform() == first.GetTransform() && mask() == CameraMask::full);
+    // It stays for other lenses, after a reset, which then frames the stage in it, and for the next stage.
+    check_succeeds(workbench, {SetFieldOfView{40}});
+    check(workbench.camera().GetAspectRatio() == 2);
+    check_succeeds(workbench, {SetFieldOfView{}});
+    check_succeeds(workbench, {LockAspect{0.5}});
+    check_succeeds(workbench, {ResetCamera{}});
+    check(workbench.camera().GetAspectRatio() == 0.5f && eye(workbench)[2] > first.GetTransform()[3][2]);
+    check_succeeds(workbench, {OpenStage{fixture}});
+    check(workbench.camera().GetAspectRatio() == 0.5f && workbench.camera_aspect() == 0.5);
+    for (const double wrong : {0., -1., 0.001, 101., std::numeric_limits<double>::quiet_NaN()})
+        check_refused(workbench, {LockAspect{wrong}});
+    // A mask that was chosen stays, and unlocking keeps the lens until the next reset.
+    CameraGuides guides{CameraMask::partial, true, true, false};
+    check_succeeds(workbench, {ShowCameraGuides{guides}});
+    check_succeeds(workbench, {LockAspect{0.5}});
+    check(workbench.display().guides == guides);
+    const auto locked = workbench.camera();
+    check_succeeds(workbench, {LockAspect{}});
+    check(!workbench.camera_aspect() && workbench.camera() == locked && workbench.display().guides == guides);
+    check_succeeds(workbench, {ResetCamera{}});
+    check(workbench.camera() == first);
+
+    // A camera prim has its own ratio, which a free camera that takes over from it keeps.
+    const auto layer = SdfLayer::CreateAnonymous("ratio.usda");
+    check(layer->ImportFromString(R"(#usda 1.0
+def Cube "Cube"
+{
+}
+def Camera "Wide"
+{
+    float horizontalAperture = 40
+    float verticalAperture = 10
+}
+def Camera "Broken"
+{
+    float verticalAperture = 0
+}
+)"));
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier(), SdfPath("/Wide")}});
+    check(workbench.camera_aspect() == 4.);
+    check_succeeds(workbench, {OrbitCamera{5, 0}});
+    check(!workbench.camera_aspect() && workbench.camera().GetAspectRatio() == 4); // Not locked.
+    check_succeeds(workbench, {LockAspect{2}});
+    check_succeeds(workbench, {UseCamera{SdfPath("/Wide")}});
+    check(workbench.camera_aspect() == 4. && workbench.display().aspect == 2.);
+    check_succeeds(workbench, {OrbitCamera{5, 0}});
+    check(workbench.camera_aspect() == 4. && workbench.camera().GetAspectRatio() == 4);
+    check_succeeds(workbench, {UseCamera{SdfPath("/Broken")}});
+    check(!workbench.camera_aspect());
+}
+
 void chooses_cameras() {
     const auto layer = SdfLayer::CreateAnonymous("cameras.usda");
     check(layer->ImportFromString(R"(#usda 1.0
@@ -2738,6 +2804,7 @@ int main(int argc, char** argv) {
         moves_the_camera(argv[1]);
         frames(argv[1]);
         adjusts_the_free_camera(argv[1]);
+        locks_the_aspect_ratio(argv[1]);
         looks_through_scene_cameras(argv[1]);
         chooses_cameras();
         shows_the_stage_as_asked();

@@ -84,6 +84,8 @@ The edit kind changes the stage but reaches nothing outside the session, because
 | `camera.reset` | Returns to the view that the stage opened with | View state |
 | `camera.fov` | Sets the free camera's [field of view](stage-session.md#implemented-camera), also for views that start later | View state |
 | `camera.clipping` | Chooses the free camera's clipping planes: computed or fixed, and either one given | View state |
+| `camera.aspect` | Locks the free camera's [aspect ratio](stage-session.md#implemented-camera), or unlocks it | View state |
+| `view.camera_guides` | Chooses the mask, the frame and the reticles around what the camera shows | View state |
 | `view.shading` | Chooses the [shading mode](stage-session.md#implemented-display) | View state |
 | `view.complexity` | Chooses how finely curved surfaces are divided | View state |
 | `view.purposes` | Chooses the prims to draw, frame and measure by their purpose | View state |
@@ -136,12 +138,13 @@ The window is laid out as usdview's, which has no toolbar: a menu bar for the wi
 | Display > Background Color | | `view.background` |
 | Display > Show Dome Light Textures | | `view.lights` |
 | Select > Select Prims, Select Models, Select Instances, Select Prototypes | | `pick.mode` |
+| Camera > Camera Guides, Camera Masking, Camera Reticles | | `view.camera_guides` |
 | Camera > Select Camera, Camera > Set As Active Camera | | `camera.use` |
 | Camera > Frame Selected | F | `camera.frame` |
 | Camera > Reset View | | `camera.reset` |
 | Camera > Copy Viewer Image, Save Viewer Image | | None; [reads the image](gpu-presentation.md#implemented-a-usd-scene-in-a-window), which the workbench does not have |
 | Camera > Auto Compute Clipping Planes | | `camera.clipping` |
-| Camera > Adjust Free Camera | | None; shows or hides [the panel](stage-session.md#implemented-camera), which gives `camera.fov` and `camera.clipping` |
+| Camera > Adjust Free Camera | | None; shows or hides [the panel](stage-session.md#implemented-camera), which gives `camera.fov`, `camera.clipping` and `camera.aspect` |
 | Lights > Enable Scene Lights, Default Camera Light, Default Dome Light | | `view.lights` |
 | Play, or Stop while the stage plays | Space | `playback.set` |
 | Frame slider and Frame field | Left and Right, [without another focus](stage-session.md#implemented-timeline) | `time.set`, and `time.step` by the keys |

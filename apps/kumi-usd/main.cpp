@@ -11,6 +11,7 @@
 #include <hgi_vulkan/device.hpp>
 #include <inspection/observer.hpp>
 #include <ui/agent_panel.hpp>
+#include <ui/camera_frame.hpp>
 #include <ui/camera_input.hpp>
 #include <ui/camera_panel.hpp>
 #include <ui/debug_flags_dialog.hpp>
@@ -266,6 +267,7 @@ public:
                           [this](workbench::Command command) { requested.push_back(std::move(command)); });
         timeline.emplace(*runtime, load_view("timeline.kumihimo"),
                          [this](workbench::Command command) { requested.push_back(std::move(command)); });
+        camera_frame.emplace(*runtime);
         camera_panel.emplace(*runtime, load_view("camera_panel.kumihimo"),
                              [this](workbench::Command command) { requested.push_back(std::move(command)); });
         view_menu.emplace(
@@ -379,6 +381,7 @@ public:
         view.element("renderer_dialog", [this] { return renderer_dialog->compose(); });
         view.element("debug_flags", [this] { return debug_flags->compose(); });
         view.element("scene", [this] { return scene->compose(); });
+        view.element("camera_guides", [this] { return camera_frame->compose(); });
         view.element("camera_panel", [this] { return camera_panel->compose(); });
         view.element("view_menu", [this] { return view_menu->compose(); });
         take(runtime->mount(view));
@@ -761,6 +764,7 @@ public:
         figures.width = request.extent.width;
         figures.height = request.extent.height;
         show_heads_up();
+        camera_frame->show(workbench, request.content.size); // With the image that it belongs to.
         if (request.visible) {
             const auto image =
                 viewport.render(presenter, *started, {request.extent.width, request.extent.height},
@@ -913,6 +917,7 @@ public:
     std::optional<ui::CameraInput> camera_input;
     std::optional<ui::PickInput> pick_input;
     std::optional<ui::ViewMenu> view_menu;
+    std::optional<ui::CameraFrame> camera_frame;
     std::optional<ui::CameraPanel> camera_panel;
     std::optional<ui::RendererDialog> renderer_dialog;
     std::optional<ui::DebugFlagsDialog> debug_flags;
@@ -2968,6 +2973,27 @@ void check_free_camera(Options options) {
     expect(app.frame(&capture) && close(viewport_pixel(app, capture, 0.5, 0.35), fixture_color(0, -1, 0)),
            "the renderer takes the field of view");
     require(app.workbench, workbench::SetFieldOfView{});
+
+    // Locked, the ratio shows by a mask beside the camera's part of the view, with what else is chosen on its edge.
+    require(app.workbench, workbench::LockAspect{0.5});
+    app.settle();
+    expect(app.frame(&capture), "the view with a mask presents");
+    const auto view = app.request.content.size;
+    const double edge = 0.5 - 0.25 * view.height / view.width, pixel = 1 / (view.width * app.window.scale());
+    const Color mask{26, 26, 26};
+    expect(close(viewport_pixel(app, capture, 0.97, 0.03), mask) &&
+               close(viewport_pixel(app, capture, edge - 3 * pixel, 0.9), mask) &&
+               close(viewport_pixel(app, capture, edge + 3 * pixel, 0.9), fixture_color(0, 0.9, 0)),
+           "the mask ends where the camera's part of the view begins");
+    require(app.workbench, workbench::ShowCameraGuides{{workbench::CameraMask::partial, true, true, false}});
+    app.settle();
+    expect(app.frame(&capture), "the view with a partial mask presents");
+    const auto dimmed = viewport_pixel(app, capture, 0.97, 0.9), clear = viewport_pixel(app, capture, 0.5, 0.9);
+    expect(dimmed != clear && !close(dimmed, mask), "the stage shows through a partial mask");
+    const auto reticle = viewport_pixel(app, capture, 1 - edge - 5 / view.width, 0.5);
+    expect(reticle[2] > 150 && reticle[0] < 60, "the reticles lie inside of the edge");
+    require(app.workbench, workbench::ShowCameraGuides{});
+    require(app.workbench, workbench::LockAspect{});
     click(app, "camera-panel-close");
     app.dispatch_input();
     app.settle();

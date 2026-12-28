@@ -1,6 +1,7 @@
 // Operates the panels as a person does, with pointer, wheel, key and text events, without a window or GPU.
 #include "../workbench/fake_renderer.hpp"
 #include <ui/agent_panel.hpp>
+#include <ui/camera_frame.hpp>
 #include <ui/camera_input.hpp>
 #include <ui/camera_panel.hpp>
 #include <ui/debug_flags_dialog.hpp>
@@ -70,6 +71,7 @@ struct Host {
                           [this](workbench::Command command) { requested.push_back(std::move(command)); });
         timeline.emplace(*runtime, load_view("timeline.kumihimo"),
                          [this](workbench::Command command) { requested.push_back(std::move(command)); });
+        camera_frame.emplace(*runtime);
         camera_panel.emplace(*runtime, load_view("camera_panel.kumihimo"),
                              [this](workbench::Command command) { requested.push_back(std::move(command)); });
         view_menu.emplace(
@@ -115,6 +117,10 @@ struct Host {
         check(!view_menu->show(workbench));
         camera_panel->show(workbench);
         check(!camera_panel->show(workbench));
+        if (const auto view = ui::content_box(*runtime, "viewport")) {
+            camera_frame->show(workbench, view->size);
+            check(!camera_frame->show(workbench, view->size));
+        }
         renderer_dialog->show(workbench);
         check(!renderer_dialog->show(workbench));
     }
@@ -180,6 +186,7 @@ struct Host {
     std::optional<ui::InspectorPanel> inspector;
     std::optional<ui::TimelinePanel> timeline;
     std::optional<ui::ViewMenu> view_menu;
+    std::optional<ui::CameraFrame> camera_frame;
     std::optional<ui::CameraPanel> camera_panel;
     std::optional<ui::RendererDialog> renderer_dialog;
     std::optional<ui::DebugFlagsDialog> debug_flags;
@@ -1041,7 +1048,7 @@ void moves_the_camera(const std::string& fixture) {
 void adjusts_the_free_camera(const std::string& fixture) {
     Host host([](Host& self) {
         auto scene = authoring::ExternalTextureView(
-            "Viewport", "viewport", {self.camera_panel->compose()},
+            "Viewport", "viewport", {self.camera_frame->compose(), self.camera_panel->compose()},
             {.node = {.id = "viewport", .style = {.width = Dimension::points(600)}, .pointer_through = true}});
         return authoring::Column({self.view_menu->compose(), std::move(scene)},
                                  {.style = {.height = Dimension::points(400)}, .pointer_through = true});
@@ -1076,6 +1083,8 @@ void adjusts_the_free_camera(const std::string& fixture) {
     choose("adjust");
     check(host.camera_panel->open().read() && executed().empty());
     check(text("camera-fov") == "60" && !checked("camera-near-given") && !checked("camera-far-given"));
+    // Beside a checkbox, a field shows no label of its own but still has a name.
+    check(ui::take(host.runtime->semantic("camera-near")).name == "Near");
 
     // The wheel zooms beside the panel, not over it, and the fields follow.
     const auto near_text = text("camera-near");
@@ -1122,6 +1131,51 @@ void adjusts_the_free_camera(const std::string& fixture) {
     check(executed() == Ids{"camera.clipping"} && !clipping().automatic && text("camera-far") == "2000000");
     choose("auto_clipping");
     check(clipping() == workbench::Clipping{});
+
+    // The aspect ratio is locked as it is, with a mask that takes no input.
+    const auto& display = [&]() -> const workbench::DisplaySettings& { return host.workbench.display(); };
+    const auto choose_in = [&](const std::string& submenu, const std::string& item) {
+        host.click("view-menus-camera");
+        host.click("view-menus-camera-menu-item-" + submenu);
+        host.click("view-menus-camera-menu-item-" + submenu + "-menu-item-" + item);
+    };
+    const auto parts = [&] { // Of what is drawn around the camera's part of the view.
+        const auto shown = host.runtime->presentation();
+        return shown.tree.children(*shown.tree.find("camera-guides")).size();
+    };
+    executed();
+    check(text("camera-aspect") == "1" && !checked("camera-aspect-locked") && parts() == 0);
+    host.click("camera-aspect-locked");
+    check(executed() == Ids{"camera.aspect"} && display().aspect == 1. && parts() == 2);
+    check(display().guides.mask == workbench::CameraMask::full);
+    wheel({580, 200});
+    check(executed() == Ids{"camera.zoom"});
+    choose_in("guides", "frame");
+    check(executed() == Ids{"view.camera_guides"} && display().guides.frame && parts() == 3);
+    const auto in_view = [&] {
+        auto frame = host.box("camera-frame");
+        const auto view = ui::content_box(*host.runtime, "viewport").value();
+        frame.origin.x -= view.origin.x;
+        frame.origin.y -= view.origin.y;
+        return std::pair(frame, view.size);
+    };
+    auto [square, view] = in_view();
+    check(square.size == Size{view.height, view.height} && square.origin == Point{(view.width - view.height) / 2, 0});
+    type("camera-aspect", "4");
+    host.key(Key::enter);
+    check(executed() == Ids{"camera.aspect"} && display().aspect == 4. && text("camera-aspect") == "4");
+    const auto wide = in_view().first;
+    check(wide.size == Size{view.width, view.width / 4} && wide.origin == Point{0, (view.height - view.width / 4) / 2});
+    choose_in("masking", "partial");
+    check(display().guides.mask == workbench::CameraMask::partial && parts() == 3);
+    choose_in("masking", "none");
+    check(display().guides.mask == workbench::CameraMask::none && parts() == 1);
+    choose_in("reticles", "inside");
+    choose_in("reticles", "outside");
+    check(display().guides == workbench::CameraGuides{workbench::CameraMask::none, true, true, true} && parts() == 21);
+    // Without a ratio of its own, the free camera has nothing around it.
+    host.click("camera-aspect-locked");
+    check(!display().aspect && !checked("camera-aspect-locked") && parts() == 0);
 
     // An orthographic camera has no field of view.
     host.requested.push_back(workbench::UseCamera{SdfPath("/Camera")});

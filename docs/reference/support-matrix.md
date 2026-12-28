@@ -90,6 +90,8 @@ The [camera](../architecture/stage-session.md#implemented-camera) is Validated b
 
 The panel for the field of view and the clipping planes is Validated by the same tests, with Storm and Merlin, on 2026-12-28. The far plane and the field of view were checked by pixels, the near plane only by the camera's numbers.
 
+The locked aspect ratio, the camera masks, the frame and the reticles are Validated by the same tests, with Storm and Merlin, on 2026-12-28. By pixels, the edge of a full mask, a partial mask and one reticle of a free camera were checked; the frame, the other reticles and the ratio of a camera prim were checked only by the layout and by numbers.
+
 Not exercised: a real mouse, production stages, and the time it takes to measure the bounds of a large stage.
 
 ## Picking

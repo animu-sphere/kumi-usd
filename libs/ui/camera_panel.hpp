@@ -7,7 +7,7 @@
 
 namespace kumiusd::ui {
 
-// The free camera's field of view and clipping planes, as in usdview's dialog Adjust Free Camera. Lies over the view
+// The free camera's field of view, aspect ratio and clipping planes, as in usdview's dialog Adjust Free Camera. Lies over the view
 // without blocking it, so the camera can be moved meanwhile. Changes apply at once, by commands.
 class CameraPanel {
 public:
@@ -36,9 +36,10 @@ private:
     Submit submit_;
     // What the workbench had when it was last shown.
     workbench::Clipping clipping_;
-    double near_shown_ = 0, far_shown_ = 0;
-    kumihimo::Signal<bool> open_, perspective_, near_given_, far_given_;
-    NumberField fov_, near_, far_;
+    double near_shown_ = 0, far_shown_ = 0, aspect_shown_ = 1;
+    bool aspect_was_locked_ = false;
+    kumihimo::Signal<bool> open_, perspective_, near_given_, far_given_, aspect_locked_;
+    NumberField fov_, near_, far_, aspect_;
 };
 
 } // namespace kumiusd::ui

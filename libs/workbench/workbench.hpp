@@ -227,6 +227,19 @@ struct SetClipping {
     static constexpr Kind kind = Kind::view_state;
     Clipping clipping;
 };
+// Locks the free camera's aspect ratio or, without one, unlocks it. A free camera takes over from a camera prim. Views
+// that later start or are reset have the ratio too, also of other stages; one that takes over from a camera prim locks to
+// the prim's instead. Without a mask, locking also shows a full one, so that the ratio can be seen.
+struct LockAspect {
+    static constexpr std::string_view id = "camera.aspect";
+    static constexpr Kind kind = Kind::view_state;
+    std::optional<double> ratio; // Width by height.
+};
+struct ShowCameraGuides {
+    static constexpr std::string_view id = "view.camera_guides";
+    static constexpr Kind kind = Kind::view_state;
+    CameraGuides guides;
+};
 // How the view shows the stage. Stages that are opened later keep all of these.
 struct SetShading {
     static constexpr std::string_view id = "view.shading";
@@ -307,9 +320,9 @@ using Command =
     std::variant<OpenStage, ReopenStage, ReloadLayers, LoadPrims, SetVariant, SetVisibility, ShowGuides, SelectPrims,
                  SetPickMode, ShowPrimInfo, SelectProperty, ExpandPrim, SearchPrims, ShowPrimKinds, SliceValue, SetTime,
                  SetPlaying, StepTime, SetPlaybackRange, UseCamera, OrbitCamera, PanCamera, ZoomCamera, FrameSelection,
-                 ResetCamera, SetFieldOfView, SetClipping, SetShading, SetComplexity, ShowPurposes, SetLights,
-                 ShowBoundingBoxes, SetBackground, ShowHeadsUp, ShowOutput, UseRenderer, SetRendererSettings,
-                 PauseRenderer, StopRenderer, SetDebugFlag>;
+                 ResetCamera, SetFieldOfView, SetClipping, LockAspect, ShowCameraGuides, SetShading, SetComplexity,
+                 ShowPurposes, SetLights, ShowBoundingBoxes, SetBackground, ShowHeadsUp, ShowOutput, UseRenderer,
+                 SetRendererSettings, PauseRenderer, StopRenderer, SetDebugFlag>;
 
 std::string_view id(const Command&);
 Kind kind(const Command&);
@@ -432,6 +445,9 @@ public:
     pxr::SdfPath selected_camera() const;
     // The view at the current time, before it is fitted to a viewport. Needs a stage. Call settle() first.
     pxr::GfCamera camera() const;
+    // The aspect ratio of what the camera is to show, if it has one of its own: that of a camera prim, or the one that the
+    // free camera is locked to. Also needs a stage.
+    std::optional<double> camera_aspect() const;
     // The same, but nothing instead of a view that camera() would first have to choose or measure. To look without having
     // any effect.
     std::optional<pxr::GfCamera> known_camera() const;
@@ -503,6 +519,8 @@ private:
     Result run(const ResetCamera&);
     Result run(const SetFieldOfView&);
     Result run(const SetClipping&);
+    Result run(const LockAspect&);
+    Result run(const ShowCameraGuides&);
     Result run(const SetShading&);
     Result run(const SetComplexity&);
     Result run(const ShowPurposes&);

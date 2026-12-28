@@ -105,8 +105,8 @@ bool may_change_bounds(const UsdStageRefPtr& stage, const SdfPath& property) {
     return !starts({"inputs:", "outputs:", "info:"});
 }
 
-FreeCamera::FreeCamera(bool z_up, const Sphere& sphere, double fov) : z_up_(z_up) {
-    lens_.SetPerspectiveFromAspectRatioAndFieldOfView(1, float(fov), GfCamera::FOVVertical);
+FreeCamera::FreeCamera(bool z_up, const Sphere& sphere, double fov, double aspect) : z_up_(z_up) {
+    lens_.SetPerspectiveFromAspectRatioAndFieldOfView(float(aspect), float(fov), GfCamera::FOVVertical);
     frame(sphere);
 }
 
