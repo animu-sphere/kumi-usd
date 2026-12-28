@@ -10,6 +10,7 @@ Milestones that are not started, in intended order. [Current work](current.md) h
 
 | Decision | Needed by | How to decide |
 | --- | --- | --- |
+| Kumihimo's MCP server in place of [our own](../architecture/automation.md#decision-mcp-through-a-program-of-its-own) | Unscheduled | Offer the operations through it, with the UI hidden from agents, and run the test `agent` and the native tests against it |
 | Role of OpenStrata | M4 | Find out what is usable in practice for environments and distribution |
 | macOS, Linux and Metal | Unscheduled | Validate after Windows with Vulkan works |
 
