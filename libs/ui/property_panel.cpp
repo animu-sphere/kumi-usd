@@ -60,7 +60,8 @@ PropertyPanel::PropertyPanel(authoring::Runtime& runtime, authoring::LoadedView 
     });
     view_.data("rows", authoring::Value<authoring::SharedRows<authoring::TableRow>>(items_))
         .value("summary", summary_)
-        .bind("selected", selected_);
+        .bind("selected", selected_)
+        .bind("widths", runtime.state("property_widths", authoring::ColumnWidths{}));
     // The runtime supplies these to the view it mounts, but not to one placed in it.
     placed_.scroll_boxes([&runtime](std::string_view id) { return runtime.scroll(id); })
         .virtual_layouts([&runtime](std::string_view id) { return runtime.virtual_layout(id); });

@@ -487,8 +487,6 @@ void follows_random_edits() {
             for (const auto* column : {"type", "vis", "guides", "draw_mode"}) {
                 const auto cell = authoring::table_cell_id("prims", row.path.GetString(), column);
                 check(host.runtime->semantic(cell).value->value == anew.runtime->semantic(cell).value->value);
-                const auto button = "prims-dimmed-" + std::string(column) + "-" + row.path.GetString();
-                check(bool(host.runtime->semantic(button)) == bool(anew.runtime->semantic(button)));
             }
             check(bool(host.runtime->semantic(toggle)) == bool(anew.runtime->semantic(toggle)));
         }
@@ -838,12 +836,10 @@ void scrolls_sideways() {
     host.send(Scroll{host.center("prims"), {48, 0}});
     check(offset() == 48);
     host.click("prims-item-/Group");
-    check(offset() == 48 && host.workbench.selection() == SdfPathVector{SdfPath("/Group")});
-    // An arrow key moves it back: https://github.com/animu-sphere/kumihimo/issues/719
+    // Neither a press nor a key moves it back.
     host.key(Key::down);
     host.key(Key::enter);
-    check(offset() == 0 && host.workbench.selection() == SdfPathVector{deep.GetParentPath().GetParentPath()});
-    host.send(Scroll{host.center("prims"), {48, 0}});
+    check(offset() == 48 && host.workbench.selection() == SdfPathVector{deep.GetParentPath().GetParentPath()});
     // The rows still scroll, below the header.
     const auto header = host.box("prims-header").origin.y;
     host.send(Scroll{host.center("prims"), {0, 480}});
@@ -860,6 +856,58 @@ void scrolls_sideways() {
     host.requested.push_back(workbench::SearchPrims{"P1"});
     host.settle();
     check(offset() == 0);
+}
+
+// A person drags the borders of the headers, and long texts do not make rows higher.
+void resizes_columns() {
+    const auto layer = SdfLayer::CreateAnonymous("resize.usda");
+    check(layer->ImportFromString(R"(#usda 1.0
+def Xform "A_name_that_takes_more_than_the_least_room" {}
+def DistantLight "Sun" {}
+)"));
+    Host host;
+    host.open(layer->GetIdentifier());
+    const auto width = [&](const std::string& id) { // Also of what is scrolled out of view.
+        const auto shown = host.runtime->presentation();
+        const auto node = shown.tree.find(id).value();
+        return std::ranges::find(shown.layout.boxes, node, &LayoutBox::node)->border_box.size.width;
+    };
+    const auto drag = [&](const char* id, float distance) {
+        const auto from = host.center(id);
+        check(ui::resizes_column(*host.runtime, from));
+        host.send(PointerDown{{1}, from, PointerButton::primary, {}});
+        host.send(PointerMove{{1}, {from.x + distance, from.y}, {}});
+        check(ui::resizes_column(*host.runtime, {from.x + distance, from.y + 100})); // Until the release.
+        host.send(PointerUp{{1}, {from.x + distance, from.y}, PointerButton::primary, {}});
+    };
+    check(!ui::resizes_column(*host.runtime, host.center("prims-item-/Sun")));
+    const auto row = host.box("prims-item-/Sun").size.height;
+    const auto pane = width("prims-columns"), type = width("prims-column-type");
+    check(width("prims") > pane); // The name needs more than the pane has.
+    const auto names = width("prims-column-name"), table = width("prims");
+
+    host.send(Scroll{host.center("prims"), {1000, 0}});
+    // The names keep their width while another column grows, and the table grows instead.
+    drag("prims-resize-type", 60);
+    check(width("prims-column-type") == type + 60 && width("prims-column-name") == names);
+    check(width("prims") == table + 60);
+    drag("prims-resize-type", -120);
+    check(width("prims-column-type") == type - 60 && host.box("prims-item-/Sun").size.height == row);
+    // Narrower names bring the other columns into view, and the table still fills the pane.
+    drag("prims-resize-name", -names);
+    check(width("prims-column-name") < 30 && width("prims") == pane);
+    check(host.executed.empty() && host.workbench.selection().empty());
+    // Other rows leave what a person chose.
+    host.requested.push_back(workbench::SearchPrims{"Sun"});
+    host.settle();
+    check(width("prims-column-name") < 30 && width("prims-column-type") == type - 60);
+
+    host.requested.push_back(workbench::SelectPrims{{SdfPath("/Sun")}});
+    host.settle();
+    const auto property = width("properties-column-name");
+    drag("properties-resize-name", 30);
+    check(width("properties-column-name") == property + 30);
+    drag("metadata-resize-name", -20);
 }
 
 // Only the rows near the visible ones are made, and any text in a value is only shown.
@@ -1842,6 +1890,7 @@ int main(int argc, char** argv) {
         shows_kinds_of_prims();
         toggles_visibility();
         scrolls_sideways();
+        resizes_columns();
         shows_many_properties();
         moves_the_camera(argv[1]);
         picks_in_the_scene(argv[1]);

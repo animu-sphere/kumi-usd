@@ -15,7 +15,6 @@ namespace {
 
 constexpr auto tree_id = "prims"; // In the view.
 constexpr auto toggle_visibility_id = "prims.toggle_visibility", toggle_guides_id = "prims.toggle_guides";
-constexpr std::string_view dimmed_prefix = "prims-dimmed-";
 constexpr kumihimo::Color dimmed{0.5f, 0.5f, 0.5f, 1};
 
 std::string describe(const PrimRow& row) {
@@ -26,10 +25,10 @@ std::string describe(const PrimRow& row) {
                                                                                            : "");
 }
 
-// About how wide the table must be so that no name wraps, given the other columns of the view. Measuring the text of every
-// row would cost more than a little unused room.
-float width_for(const std::vector<PrimRow>& rows) {
-    constexpr float others = 128 + 40 + 68 + 100, least = 120, most = 4000;
+// About how wide the first column must be to show every name whole. Measuring the text of every row would cost more than
+// a little unused room.
+float names_width(const std::vector<PrimRow>& rows) {
+    constexpr float least = 120, most = 4000;
     constexpr float level = 16, disclosure = 20, padding = 16, narrow = 9, wide = 16; // ASCII is narrow.
     float name = least;
     for (const auto& row : rows) {
@@ -38,7 +37,21 @@ float width_for(const std::vector<PrimRow>& rows) {
         for (const unsigned char byte : describe(row)) text += byte < 0x80 ? narrow : byte >= 0xC0 ? wide : 0;
         name = std::max(name, float(row.depth - 1) * level + disclosure + padding + text);
     }
-    return std::min(name, most) + others;
+    return std::min(name, most);
+}
+
+// How wide the table must be, given the width of the names and those a person gave the columns.
+float table_width(float names, const authoring::ColumnWidths& resized) {
+    // As the view declares them.
+    constexpr std::pair<std::string_view, float> others[] = {
+        {"type", 128.f}, {"vis", 40.f}, {"guides", 68.f}, {"draw_mode", 100.f}};
+    const auto width = [&](std::string_view column, float otherwise) {
+        const auto found = resized.points.find(column);
+        return found == resized.points.end() ? otherwise : found->second;
+    };
+    float all = width("name", names);
+    for (const auto& [column, declared] : others) all += width(column, declared);
+    return all;
 }
 
 // Where the descendants of a row end.
@@ -51,29 +64,11 @@ std::size_t behind(const std::vector<PrimRow>& rows, std::size_t at) {
 
 // V for what is visible and I for what is not, as in usdview, to press unless the prim cannot be edited. Dimmed if the
 // prim is hidden anyway.
-authoring::DataGridCell shown_cell(const PrimRow& row, workbench::Shown shown, bool dim, const char* column,
-                                   const char* command) {
+authoring::DataGridCell shown_cell(const PrimRow& row, workbench::Shown shown, bool dim, const char* command) {
     if (shown == workbench::Shown::no_say) return {};
     authoring::DataGridCell cell{shown == workbench::Shown::visible ? "V" : "I"};
-    if (!dim) {
-        if (!row.in_instance) cell.activate = command;
-        return cell;
-    }
-    // Until https://github.com/animu-sphere/kumihimo/issues/717 is done, a cell with a command has no style of its own,
-    // so this one holds a control that looks like its text.
-    const kumihimo::StyleDeclarations style{.justify = kumihimo::Justify::start,
-                                            .align = kumihimo::Align::start,
-                                            .min_height = 0.f,
-                                            .border = kumihimo::Edges{},
-                                            .padding = kumihimo::Edges{},
-                                            .background = kumihimo::Color{},
-                                            .color = dimmed};
-    if (row.in_instance)
-        cell.editor = authoring::Text(cell.text, {.style = style});
-    else
-        cell.editor = authoring::Button(
-            cell.text, command,
-            {.node = {.id = std::string(dimmed_prefix) + column + "-" + row.path.GetString(), .style = style}});
+    if (!row.in_instance) cell.activate = command;
+    if (dim) cell.color = dimmed;
     return cell;
 }
 
@@ -82,9 +77,9 @@ authoring::TreeTableRow item_of(const PrimRow& row) {
     authoring::TreeTableRow item{.key = row.path.GetString(), .cells = {{describe(row)}, {row.type}}};
     using enum workbench::Shown;
     item.cells.push_back(
-        shown_cell(row, row.visibility, row.visibility == visible && row.hidden_above, "vis", toggle_visibility_id));
+        shown_cell(row, row.visibility, row.visibility == visible && row.hidden_above, toggle_visibility_id));
     item.cells.push_back(
-        shown_cell(row, row.guides, row.visibility == invisible || row.hidden_above, "guides", toggle_guides_id));
+        shown_cell(row, row.guides, row.visibility == invisible || row.hidden_above, toggle_guides_id));
     item.cells.push_back({row.draw_mode});
     // Kumihimo rejects deeper trees, so what lies deeper is left out.
     if (row.branch && row.depth < kumihimo::max_tree_depth) {
@@ -187,8 +182,6 @@ pxr::SdfPath requested_prim(const authoring::Change& change) {
 // The prim of the cell that requested a command.
 pxr::SdfPath prim_of_cell(const authoring::Change& change, std::string_view column) {
     const std::string_view control = change.control();
-    if (control.starts_with(dimmed_prefix))
-        return pxr::SdfPath(std::string(control.substr(dimmed_prefix.size() + column.size() + 1)));
     // As table_cell_id() makes it: the length of the path is before the path.
     const auto path = control.find('/');
     if (path == std::string_view::npos || control.size() < path + column.size() + 1) return {};
@@ -208,7 +201,9 @@ PrimPanel::PrimPanel(authoring::Runtime& runtime, authoring::LoadedView view, Su
       items_(runtime.state("prim-items", share({}))),
       selected_(runtime.state("prim-selection", std::vector<std::string>{})),
       search_(runtime.state("prim_search", take(runtime.text_edit_state("")))),
-      summary_(runtime.state("prim-summary", std::string())), width_(runtime.state("prim-names-width", width_for({}))) {
+      summary_(runtime.state("prim-summary", std::string())), names_(names_width({})),
+      widths_(runtime.state("prim_widths", authoring::ColumnWidths{})),
+      width_(runtime.state("prim-table-width", table_width(names_, {}))) {
     const auto command = [&](const char* id, const char* label, std::function<void(authoring::Change&)> run) {
         view_.command(id, take(runtime.command(authoring::Command(id, label).run(std::move(run)))));
     };
@@ -230,7 +225,7 @@ PrimPanel::PrimPanel(authoring::Runtime& runtime, authoring::LoadedView view, Su
     });
     view_.data("tree", authoring::Value<Items>(items_))
         .list("selected", authoring::Value<std::vector<std::string>>(selected_));
-    view_.value("summary", summary_).bind("search", search_).bind("names_width", width_);
+    view_.value("summary", summary_).bind("search", search_).bind("widths", widths_).bind("table_width", width_);
     // The runtime supplies these to the view it mounts, but not to one placed in it.
     placed_.scroll_boxes([&runtime](std::string_view id) { return runtime.scroll(id); })
         .virtual_layouts([&runtime](std::string_view id) { return runtime.virtual_layout(id); });
@@ -243,7 +238,10 @@ bool PrimPanel::show(const workbench::Workbench& workbench) {
     const bool searched = !rows_ || rows->search != rows_->search;
     const bool selected = workbench.selection() != selection_;
     const bool edited = search_.read().text != rows->search;
-    if (rows == rows_ && !selected && !edited) return false;
+    const bool changed = rows != rows_;
+    if (changed) names_ = names_width(rows->rows);
+    const float width = table_width(names_, widths_.read());
+    if (!changed && !selected && !edited && width == width_.read()) return false;
 
     const std::unordered_set<pxr::SdfPath, pxr::SdfPath::Hash> selection(workbench.selection().begin(),
                                                                          workbench.selection().end());
@@ -254,15 +252,14 @@ bool PrimPanel::show(const workbench::Workbench& workbench) {
                 keys.push_back(row.path.GetString());
     // Selecting several rows must not scroll away from the one that was clicked.
     const bool reveal = !keys.empty() && (searched || (selected && selection.size() == 1));
-    const bool changed = rows != rows_;
     // Before the update, which must not take the workbench's own search for an edit.
     const auto shown = std::exchange(rows_, rows);
     take(runtime_.update([&](authoring::Change& change) {
         if (changed) {
             change.set(items_, shown ? follow(items_.read(), shown->rows, rows->rows) : share(rows->rows));
             change.set(summary_, describe(*rows));
-            change.set(width_, width_for(rows->rows));
         }
+        change.set(width_, width);
         if (reveal) change.reveal_item(tree_id, keys.front());
         change.set(selected_, keys);
         // Something other than typing changed the search, such as opening another stage.

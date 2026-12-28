@@ -26,4 +26,7 @@ kumihimo::authoring::RuntimeUpdate dispatch(kumihimo::authoring::Runtime&, const
 // Where a control shows its content, such as the scene, in logical units. Nothing if it has no area.
 std::optional<kumihimo::Rect> content_box(const kumihimo::authoring::Runtime&, std::string_view id);
 
+// Whether the pointer, which is at this point, resizes a column of a table or would with a press.
+bool resizes_column(const kumihimo::authoring::Runtime&, kumihimo::Point);
+
 } // namespace kumiusd::ui

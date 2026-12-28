@@ -10,8 +10,10 @@ view Prims {
     input selected: list<string>
     // Of a search; empty without one.
     input summary: string
-    // What the table needs so that the names fit. It is wider if there is room.
-    input names_width: float
+    // What the columns need. The table is wider if there is room.
+    input table_width: float
+    // Of the columns that were resized.
+    binding widths: column_widths
     binding search: text_edit
     command prims.select
     command prims.toggle
@@ -42,12 +44,13 @@ view Prims {
                     striped: true
                     height: 0
                     grow: 1
-                    min_width: names_width
-                    TableColumn { key: name  label: "Prim Name"  width: 1fr }
-                    TableColumn { key: type  label: "Type"  width: 128 }
-                    TableColumn { key: vis  label: "Vis"  width: 40 }
-                    TableColumn { key: guides  label: "Guides"  width: 68 }
-                    TableColumn { key: draw_mode  label: "Draw Mode"  width: 100 }
+                    min_width: table_width
+                    widths: bind(widths)
+                    TableColumn { key: name  label: "Prim Name"  width: 1fr  wrap: false }
+                    TableColumn { key: type  label: "Type"  width: 128  wrap: false }
+                    TableColumn { key: vis  label: "Vis"  width: 40  wrap: false }
+                    TableColumn { key: guides  label: "Guides"  width: 68  wrap: false }
+                    TableColumn { key: draw_mode  label: "Draw Mode"  width: 100  wrap: false }
                 }
             }
             VerticalScrollbar {

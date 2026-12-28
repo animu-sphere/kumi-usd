@@ -152,6 +152,8 @@ InspectorPanel::InspectorPanel(authoring::Runtime& runtime, authoring::LoadedVie
         .bind("variants_scroll", variants_scroll_)
         .bind("layers_offset", layers_offset_)
         .bind("layers_opinion", layers_opinion_);
+    for (const std::string table : {"value", "metadata", "layers", "composition"})
+        view_.bind(table + "_widths", runtime.state(table + "_widths", authoring::ColumnWidths{}));
     view_.value("opinion", opinion_)
         .value("value_summary", value_summary_)
         .value("value_note", value_note_)

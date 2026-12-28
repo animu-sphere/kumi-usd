@@ -27,6 +27,8 @@ public:
     bool take_exposed() { return std::exchange(exposed_, false); }
 
     void set_title(const std::wstring& title) { SetWindowTextW(handle_, title.c_str()); }
+    // Shows the pointer over the window's content as one that moves a vertical border, or as an arrow.
+    void show_resizing(bool);
     HWND handle() const { return handle_; }
     float scale() const; // Physical pixels per logical unit.
     bool minimized() const { return IsIconic(handle_) != 0; }
@@ -49,6 +51,7 @@ private:
     void type(wchar_t); // One UTF-16 unit of WM_CHAR.
 
     HWND handle_ = nullptr;
+    bool resizing_ = false; // The pointer shows it.
     bool closed_ = false, exposed_ = true, sizing_ = false;
     bool leaving_ = false;       // Windows tells when the pointer leaves the window.
     bool captured_ = false;      // Gets the pointer outside the window too, while a button is down.

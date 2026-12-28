@@ -10,6 +10,8 @@ view Properties {
     // The prim's path, or why there is none.
     input summary: string
     binding selected: string
+    // Of the columns that were resized.
+    binding widths: column_widths
     command properties.scroll
     Column {
         id: "property-panel"
@@ -29,6 +31,7 @@ view Properties {
                 selected: bind(selected)
                 virtual_rows: true
                 striped: true
+                widths: bind(widths)
                 width: 0
                 grow: 1
                 TableColumn { key: name  label: "Property Name"  width: 2fr }

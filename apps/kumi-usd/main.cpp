@@ -407,6 +407,8 @@ public:
             for (const auto& problem : update.diagnostics) std::cerr << problem.message << '\n';
             execute_requested(); // Before the next event, which may depend on the new state.
             decide_for_agents();
+            if (const auto* move = std::get_if<kumihimo::PointerMove>(&event.data))
+                window.show_resizing(ui::resizes_column(*runtime, move->position));
         }
         if (std::exchange(choosing, false)) {
             blocked = true;
