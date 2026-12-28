@@ -8,7 +8,7 @@ An adapter is added only when a plugin needs operations, diagnostics or runtime 
 
 ## First integrations
 
-Two candidates come first, because together they exercise a renderer and file formats through the standard contracts:
+Two came first, because together they exercise a renderer and file formats through the standard contracts:
 
 - [`hydra-merlin`](https://github.com/animu-sphere/hydra-merlin) renders meshes and Gaussian splats in one scene, and has the [presentation bridges](../architecture/gpu-presentation.md#what-exists-upstream) KumiUSD needs to study.
 - [`usd-3dgs-plugins`](https://github.com/animu-sphere/usd-3dgs-plugins) opens PLY, SPZ, SOG and `.splat` files as USD layers containing the standard `ParticleField3DGaussianSplat`.
@@ -31,7 +31,27 @@ Found while integrating Merlin, and fixed since. KumiUSD now pins 0.18.8:
 | Normals were not offered as an AOV | [#233](https://github.com/animu-sphere/hydra-merlin/issues/233) | 0.18.7 |
 | Normals were read back to the CPU in every frame that showed them | [#235](https://github.com/animu-sphere/hydra-merlin/issues/235) | 0.18.8 |
 
+Still open: trained splats [look washed out](#usd-3dgs-plugins) ([#237](https://github.com/animu-sphere/hydra-merlin/issues/237)).
+
 When a material has both a universal and a MaterialX surface, Merlin uses the universal one.
+
+## USD 3DGS plugins
+
+Four file format plugins, one each for PLY, SPZ, SOG and `.splat`. KumiUSD does not link them. A splat file opens as a stage or is referenced by one, and becomes a prim of the type `ParticleField3DGaussianSplat`, which Merlin draws among meshes. [Build and run](../guides/build.md#gaussian-splats) describes the setup, and the [support matrix](../reference/support-matrix.md#gaussian-splats) what was exercised.
+
+| Situation | What happens |
+| --- | --- |
+| Storm is the renderer | It draws nothing for the splats, and neither OpenUSD nor KumiUSD says so. The rest of the scene is drawn. The tree, the properties and the framing do not depend on the renderer |
+| A plugin is missing | The rest of a stage opens, with a warning that names the file and says that its format cannot be determined. A splat file by itself does not open, and the stage before it stays |
+| A plugin was built for OpenUSD 26.05 | The same, and the message also names the plugin that failed to load. OpenUSD passes on the reason in the system's code page, so it is unreadable if Windows is not in English |
+| A PLY file holds a mesh, or a file is damaged | It does not open, and the message has the plugin's reason with its code, such as `GSPLY-E001` |
+
+Known limits:
+
+- **Colors.** Training fits splats to sRGB images, but Merlin puts their colors into its linear image as they are, so they are encoded twice and look washed out. `usdrecord` shows the same. The OpenUSD schema does not say which color space it means. Reported as [hydra-merlin#237](https://github.com/animu-sphere/hydra-merlin/issues/237). KumiUSD cannot correct it, because the image also has meshes.
+- **Highlight.** Selected splats are [not highlighted](../reports/2026-12-28-openusd-defects.md#selected-gaussian-splats-are-not-highlighted), because of OpenUSD.
+- **Hints.** OpenUSD 26.08 does not deliver a splat's hints for projection and sorting to a renderer. Merlin says so for each prim on the standard error stream, and uses `perspective` and `zDepth`.
+- **`.json`.** The SOG plugin also claims this extension, for unpacked SOG files, so the file dialog lists it.
 
 ## Candidates
 

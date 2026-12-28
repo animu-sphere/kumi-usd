@@ -1,0 +1,49 @@
+#usda 1.0
+(
+    doc = """Three Gaussian splats around a flat, purely emissive wall, whose pixels follow from splats.ply.
+    /Camera sees y from -1 to 1. One splat is left of /Wall, one before it, and one behind it, which must never show."""
+    upAxis = "Y"
+)
+
+def Camera "Camera"
+{
+    token projection = "orthographic"
+    float horizontalAperture = 20
+    float verticalAperture = 20
+    float2 clippingRange = (1, 20)
+    double3 xformOp:translate = (0, 0, 10)
+    uniform token[] xformOpOrder = ["xformOp:translate"]
+}
+
+def Mesh "Wall" (
+    prepend apiSchemas = ["MaterialBindingAPI"]
+)
+{
+    rel material:binding = </Green>
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    point3f[] points = [(0, -3, 0), (3, -3, 0), (3, 3, 0), (0, 3, 0)]
+    float3[] extent = [(0, -3, 0), (3, 3, 0)]
+    uniform token subdivisionScheme = "none"
+}
+
+def "Splats" (
+    prepend references = @./splats.ply@
+)
+{
+}
+
+def Material "Green"
+{
+    token outputs:surface.connect = </Green/Surface.outputs:surface>
+
+    def Shader "Surface"
+    {
+        uniform token info:id = "UsdPreviewSurface"
+        color3f inputs:diffuseColor = (0, 0, 0)
+        color3f inputs:emissiveColor = (0.05, 0.4, 0.1)
+        float inputs:ior = 1
+        float inputs:roughness = 1
+        token outputs:surface
+    }
+}

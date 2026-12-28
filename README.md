@@ -84,7 +84,7 @@ Related projects:
 - [Kumihimo](https://github.com/animu-sphere/kumihimo), the UI runtime
 - [Hydra Merlin](https://github.com/animu-sphere/hydra-merlin), an optional Hydra renderer
 - [OpenStrata](https://github.com/animu-sphere/open-strata), which provides the OpenUSD SDK
-- [USD 3DGS plugins](https://github.com/animu-sphere/usd-3dgs-plugins) for Gaussian splats, not yet tried with KumiUSD
+- [USD 3DGS plugins](https://github.com/animu-sphere/usd-3dgs-plugins) for Gaussian splats, optional and shown with Merlin
 
 ## License
 
