@@ -29,8 +29,9 @@ void CameraInput::handle(const InputEvent& event, const authoring::RuntimeUpdate
             submit_(workbench::ZoomCamera{std::pow(0.88, -wheel->delta.y / 48)});
     } else if (const auto* key = std::get_if<KeyDown>(&event.data)) {
         // A text field claims the keys that type into it.
-        if (key->key == Key::f && key->modifiers == Modifiers{} && !key->repeat && !update.claimed)
-            submit_(workbench::FrameSelection{});
+        if (key->modifiers != Modifiers{} || key->repeat || update.claimed) return;
+        if (key->key == Key::f) submit_(workbench::FrameSelection{});
+        if (key->key == Key::j && workbench.has_former_view()) submit_(workbench::ToggleFramedView{});
     }
 }
 

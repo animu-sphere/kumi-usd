@@ -24,7 +24,8 @@ public:
 
     // Call while the runtime composes. Reads only the runtime, and fills the height it is given.
     kumihimo::authoring::Element compose() const;
-    // Shows the workbench's current state. False if the panel already did.
+    // Shows the workbench's current state. False if the panel already did, or if the window leaves it out: it then
+    // catches up when it is back.
     bool show(const workbench::Workbench&);
 
 private:

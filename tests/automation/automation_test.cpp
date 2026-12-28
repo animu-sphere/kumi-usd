@@ -67,6 +67,7 @@ std::vector<Command> commands() {
             PanCamera{std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()},
             ZoomCamera{5e-324},
             FrameSelection{},
+            ToggleFramedView{},
             ResetCamera{},
             SetFieldOfView{35.5},
             SetClipping{{false, 0.25, 1e6}},

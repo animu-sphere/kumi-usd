@@ -2168,6 +2168,69 @@ void frames(const std::string& fixture) {
     check(std::isfinite(workbench.view_height(1)) && workbench.view_height(1) > 0);
 }
 
+void toggles_the_framed_view(const std::string& fixture) {
+    Workbench workbench;
+    check_refused(workbench, {ToggleFramedView{}});
+    check_succeeds(workbench, {OpenStage{fixture}});
+    check(!workbench.has_former_view());
+    check_refused(workbench, {ToggleFramedView{}});
+    // There and back, with the lens.
+    check_succeeds(workbench, {SetFieldOfView{35}});
+    check_succeeds(workbench, {OrbitCamera{20, 10}});
+    check_succeeds(workbench, {SelectPrims{{object}}});
+    const auto before = workbench.camera();
+    check_succeeds(workbench, {FrameSelection{}});
+    const auto framed = workbench.camera();
+    check(framed != before && workbench.has_former_view());
+    check_succeeds(workbench, {ToggleFramedView{}});
+    check(workbench.camera() == before);
+    check_succeeds(workbench, {ToggleFramedView{}});
+    check(workbench.camera() == framed);
+    // Movements since then belong to the view that it leaves.
+    check_succeeds(workbench, {OrbitCamera{5, 0}});
+    const auto moved = workbench.camera();
+    check_succeeds(workbench, {ToggleFramedView{}});
+    check(workbench.camera() == before);
+    check_succeeds(workbench, {ToggleFramedView{}});
+    check(workbench.camera() == moved);
+    // A framing that is refused keeps the view to return to.
+    check_succeeds(workbench, {SelectPrims{{SdfPath("/World/Materials")}}});
+    check_refused(workbench, {FrameSelection{}});
+    check_succeeds(workbench, {ToggleFramedView{}});
+    check(workbench.camera() == before);
+    // A reset can be taken back too.
+    check_succeeds(workbench, {ResetCamera{}});
+    check(workbench.camera() != before);
+    check_succeeds(workbench, {ToggleFramedView{}});
+    check(workbench.camera() == before);
+    // A ratio that was locked since holds.
+    check_succeeds(workbench, {LockAspect{2}});
+    check_succeeds(workbench, {ToggleFramedView{}});
+    check(std::abs(workbench.camera().GetAspectRatio() - 2) < 1e-6);
+    check_succeeds(workbench, {LockAspect{}});
+
+    // Between a camera prim and the free camera, also after the stage was opened anew.
+    const SdfPath camera("/Camera");
+    check_succeeds(workbench, {OpenStage{fixture, camera}});
+    check(!workbench.has_former_view());
+    check_succeeds(workbench, {FrameSelection{}});
+    const auto free = workbench.camera();
+    check(workbench.scene_camera().IsEmpty());
+    check_succeeds(workbench, {ReopenStage{}});
+    check_succeeds(workbench, {ToggleFramedView{}});
+    check(workbench.scene_camera() == camera);
+    check_succeeds(workbench, {ToggleFramedView{}});
+    check(workbench.scene_camera().IsEmpty() && workbench.camera() == free);
+    // Not to a camera prim that is gone.
+    const auto stage = workbench.stage();
+    stage->SetEditTarget(stage->GetSessionLayer());
+    stage->GetPrimAtPath(camera).SetActive(false);
+    workbench.settle();
+    check(!workbench.has_former_view());
+    check_refused(workbench, {ToggleFramedView{}});
+    check(workbench.camera() == free);
+}
+
 // Every point stays where the camera prim showed it when a free camera takes over.
 void takes_over(Workbench& workbench, std::source_location where = std::source_location::current()) {
     const std::array<GfVec3d, 4> points{GfVec3d(0, 0, 0), {0.5, 0, 0}, {0, 0.5, 0}, {0, 0, 0.5}};
@@ -2803,6 +2866,7 @@ int main(int argc, char** argv) {
         limits_playback(argv[1]);
         moves_the_camera(argv[1]);
         frames(argv[1]);
+        toggles_the_framed_view(argv[1]);
         adjusts_the_free_camera(argv[1]);
         locks_the_aspect_ratio(argv[1]);
         looks_through_scene_cameras(argv[1]);

@@ -462,13 +462,29 @@ Result Workbench::run(const FrameSelection&) {
                             ? stage_bounds()
                             : bounds(stage(), selection, session_.time, display_.purposes, session_.instances);
     if (!sphere) return refused("The selected prims draw nothing that could be framed");
+    session_.former_view = view();
     auto camera = free_camera();
     camera.frame(*sphere);
     use(std::move(camera));
     return succeeded();
 }
 
+Result Workbench::run(const ToggleFramedView&) {
+    if (!has_former_view()) return refused("There is no view from before a framing or a reset to return to");
+    auto former = *std::exchange(session_.former_view, view());
+    if (const auto* camera = std::get_if<SdfPath>(&former)) {
+        session_.scene_camera = *camera;
+        return succeeded();
+    }
+    auto& camera = std::get<FreeCamera>(former);
+    if (display_.aspect) camera.set_aspect(*display_.aspect); // It may have been locked since.
+    free_camera_ = std::move(camera);
+    session_.scene_camera = {};
+    return succeeded();
+}
+
 Result Workbench::run(const ResetCamera&) {
+    session_.former_view = view();
     session_.scene_camera = has_camera(stage(), session_.first_camera) ? session_.first_camera : SdfPath();
     stage_bounds_.reset(); // The stage may have moved on since.
     free_camera_.reset();
@@ -745,6 +761,17 @@ FreeCamera Workbench::free_camera() const {
     if (!session_.scene_camera.IsEmpty()) return FreeCamera(camera(), z_up, stage_bounds());
     if (!free_camera_) free_camera_.emplace(z_up, stage_bounds(), display_.fov, display_.aspect.value_or(1));
     return *free_camera_;
+}
+
+Workbench::View Workbench::view() const {
+    if (!session_.scene_camera.IsEmpty()) return session_.scene_camera;
+    return free_camera();
+}
+
+bool Workbench::has_former_view() const {
+    if (!session_.former_view) return false;
+    const auto* camera = std::get_if<SdfPath>(&*session_.former_view);
+    return !camera || has_camera(stage(), *camera);
 }
 
 void Workbench::use(FreeCamera camera) {

@@ -81,6 +81,7 @@ The edit kind changes the stage but reaches nothing outside the session, because
 | `camera.pan` | Moves the camera in the plane of the view, by stage units | View state |
 | `camera.zoom` | Scales the distance to that point or, for an orthographic camera, what is shown | View state |
 | `camera.frame` | Fits the selected prims, or the whole stage without a selection, into the view | View state |
+| `camera.toggle_framed` | Returns to the [view before the last framing or reset](stage-session.md#implemented-camera), and the next time back again | View state |
 | `camera.reset` | Returns to the view that the stage opened with | View state |
 | `camera.fov` | Sets the free camera's [field of view](stage-session.md#implemented-camera), also for views that start later | View state |
 | `camera.clipping` | Chooses the free camera's clipping planes: computed or fixed, and either one given | View state |
@@ -112,6 +113,8 @@ Not implemented: cancellation, and the read and save kinds. They come with their
 
 The window is laid out as usdview's, which has no toolbar: a menu bar for the window, the prim tree with a menu bar of its own at the top left, the viewport with its own menu bar at the top right, the properties at the bottom left, the [inspector](stage-session.md#implemented-inspector) at the bottom right, and below, the Play button beside the frame slider and its fields. The borders between the four can be moved. Menus and items are named and placed as in usdview, except the Agent menu, and only those that work are there.
 
+The viewer-only mode leaves out the prim tree, the properties, the inspector, the scene debugger and the measurements at the bottom. The menus, the timeline, what agents ask for and error messages stay. The panels come back in their sizes and then show what changed meanwhile. usdview shows its scene debugger in a window of its own; here it is one of the panels, so opening it ends the mode.
+
 | Menu or button | Key | Command |
 | --- | --- | --- |
 | File > Open | Ctrl+O | `stage.open`, after the file dialog |
@@ -120,6 +123,7 @@ The window is laid out as usdview's, which has no toolbar: a menu bar for the wi
 | File > Quit | Ctrl+Q | None; closes the window |
 | Edit > Remove Session Visibility | | `prims.visibility`, for the selected prims |
 | Edit > Load, Edit > Unload | | `prims.load`, for the selected prims |
+| Window > Toggle Viewer-Only Mode | F11 | None; hides or shows the panels around the viewport |
 | Window > Debug Flags | | `debug.flag`, at once for each flag in the dialog |
 | Window > Hydra Scene Debugger | | None; shows or hides [the panel](stage-session.md#implemented-hydra-scene-debugger-and-debug-flags), which only looks |
 | Agent > Let Agents Connect | | None; [opens the window to agents](automation.md#implemented-mcp-for-the-open-window). usdview has no such menu |
@@ -141,6 +145,7 @@ The window is laid out as usdview's, which has no toolbar: a menu bar for the wi
 | Camera > Camera Guides, Camera Masking, Camera Reticles | | `view.camera_guides` |
 | Camera > Select Camera, Camera > Set As Active Camera | | `camera.use` |
 | Camera > Frame Selected | F | `camera.frame` |
+| Camera > Toggle Framed View | J | `camera.toggle_framed` |
 | Camera > Reset View | | `camera.reset` |
 | Camera > Copy Viewer Image, Save Viewer Image | | None; [reads the image](gpu-presentation.md#implemented-a-usd-scene-in-a-window), which the workbench does not have |
 | Camera > Auto Compute Clipping Planes | | `camera.clipping` |

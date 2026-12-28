@@ -208,6 +208,12 @@ struct FrameSelection {
     static constexpr std::string_view id = "camera.frame";
     static constexpr Kind kind = Kind::view_state;
 };
+// Exchanges the view with the one before the last FrameSelection or ResetCamera, so that doing it twice changes nothing.
+// Brings a camera prim or the free camera back with its lens, but no other settings.
+struct ToggleFramedView {
+    static constexpr std::string_view id = "camera.toggle_framed";
+    static constexpr Kind kind = Kind::view_state;
+};
 // Returns to the view that the stage opened with.
 struct ResetCamera {
     static constexpr std::string_view id = "camera.reset";
@@ -320,9 +326,9 @@ using Command =
     std::variant<OpenStage, ReopenStage, ReloadLayers, LoadPrims, SetVariant, SetVisibility, ShowGuides, SelectPrims,
                  SetPickMode, ShowPrimInfo, SelectProperty, ExpandPrim, SearchPrims, ShowPrimKinds, SliceValue, SetTime,
                  SetPlaying, StepTime, SetPlaybackRange, UseCamera, OrbitCamera, PanCamera, ZoomCamera, FrameSelection,
-                 ResetCamera, SetFieldOfView, SetClipping, LockAspect, ShowCameraGuides, SetShading, SetComplexity,
-                 ShowPurposes, SetLights, ShowBoundingBoxes, SetBackground, ShowHeadsUp, ShowOutput, UseRenderer,
-                 SetRendererSettings, PauseRenderer, StopRenderer, SetDebugFlag>;
+                 ToggleFramedView, ResetCamera, SetFieldOfView, SetClipping, LockAspect, ShowCameraGuides, SetShading,
+                 SetComplexity, ShowPurposes, SetLights, ShowBoundingBoxes, SetBackground, ShowHeadsUp, ShowOutput,
+                 UseRenderer, SetRendererSettings, PauseRenderer, StopRenderer, SetDebugFlag>;
 
 std::string_view id(const Command&);
 Kind kind(const Command&);
@@ -451,6 +457,8 @@ public:
     // The same, but nothing instead of a view that camera() would first have to choose or measure. To look without having
     // any effect.
     std::optional<pxr::GfCamera> known_camera() const;
+    // Whether ToggleFramedView has a view to return to. A camera prim may be gone since.
+    bool has_former_view() const;
     // How many stage units a viewport of this aspect ratio shows from bottom to top, at the point the camera looks at.
     // Also needs a stage.
     double view_height(double aspect) const { return free_camera().view_height(aspect); }
@@ -477,6 +485,7 @@ public:
     double frame_length() const; // The time codes from one frame to the next, above zero.
 
 private:
+    using View = std::variant<pxr::SdfPath, FreeCamera>; // Through a camera prim or the free camera.
     struct Session {
         std::unique_ptr<usd::OpenedStage> opened;
         pxr::SdfPathVector selection;
@@ -484,8 +493,9 @@ private:
         std::string property; // Of the only prim in the selection. Empty for none.
         ValueSlice slice;     // Of its value.
         PrimBrowsing browsing;
-        pxr::SdfPath first_camera; // To return to.
-        pxr::SdfPath scene_camera; // In use, unless empty.
+        pxr::SdfPath first_camera;       // To return to.
+        pxr::SdfPath scene_camera;       // In use, unless empty.
+        std::optional<View> former_view; // Before the last framing or reset.
         double time = 0;
         bool playing = false;
         std::optional<TimeRange> range; // Instead of the stage's own.
@@ -516,6 +526,7 @@ private:
     Result run(const PanCamera&);
     Result run(const ZoomCamera&);
     Result run(const FrameSelection&);
+    Result run(const ToggleFramedView&);
     Result run(const ResetCamera&);
     Result run(const SetFieldOfView&);
     Result run(const SetClipping&);
@@ -552,6 +563,7 @@ private:
     // The free camera in use, or the one that would take over from the camera prim.
     FreeCamera free_camera() const;
     void use(FreeCamera);
+    View view() const;
     Result succeeded(std::vector<usd::Diagnostic> = {}) const;
     // Edits those of the prims that `editable` accepts in the session layer. Refused, for the reason, if it accepts none.
     Result edit_prims(const pxr::SdfPathVector&, const std::function<bool(const pxr::UsdPrim&)>& editable,

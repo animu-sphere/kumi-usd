@@ -92,6 +92,8 @@ The panel for the field of view and the clipping planes is Validated by the same
 
 The locked aspect ratio, the camera masks, the frame and the reticles are Validated by the same tests, with Storm and Merlin, on 2026-12-28. By pixels, the edge of a full mask, a partial mask and one reticle of a free camera were checked; the frame, the other reticles and the ratio of a camera prim were checked only by the layout and by numbers.
 
+[Toggle Framed View](../architecture/stage-session.md#implemented-camera) and the [viewer-only mode](../architecture/commands.md#menus-and-shortcuts) are Validated by the same tests, with Storm and Merlin, on 2026-12-28. The views were compared by the camera's numbers, and the mode by the layout. All input was injected. Not exercised: the mode together with a waiting request of an agent.
+
 Not exercised: a real mouse, production stages, and the time it takes to measure the bounds of a large stage.
 
 ## Picking

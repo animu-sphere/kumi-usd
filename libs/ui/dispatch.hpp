@@ -23,6 +23,9 @@ template<class T> T take(kumihimo::Result<T> result) {
 // and the arrows move it, Enter and Space activate, and Escape cancels.
 kumihimo::authoring::RuntimeUpdate dispatch(kumihimo::authoring::Runtime&, const kumihimo::InputEvent&);
 
+// Whether the window has the element with this ID now. A change that scrolls one it does not have fails.
+bool placed(const kumihimo::authoring::Runtime&, std::string_view id);
+
 // Where a control shows its content, such as the scene, in logical units. Nothing if it has no area.
 std::optional<kumihimo::Rect> content_box(const kumihimo::authoring::Runtime&, std::string_view id);
 

@@ -1,0 +1,101 @@
+// The scene, with its menu bar above and what is shown over it.
+view Viewport {
+    // The menu bar over the viewport.
+    input view_menu: element
+    // What is drawn around the part of the view that the camera shows.
+    input camera_guides: element
+    // The free camera's lens, aspect ratio and clipping planes, over the view while it is open.
+    input camera_panel: element
+    // The heads-up display, by lines in each corner of the view; empty to show nothing there.
+    input hud_subtree: string
+    input hud_renderer: string
+    input hud_view: string
+    input hud_figures: string
+    // About the prim under the pointer, by lines; empty to show nothing.
+    input prim_info: string
+    Column {
+        id: view
+        pointer_through: true
+        width: 0
+        grow: 1
+        HostElement { element: view_menu }
+        ExternalTextureView {
+            id: viewport
+            label: "Viewport"
+            texture: "viewport"
+            height: 0
+            grow: 1
+            pointer_through: true
+            HostElement { element: camera_guides }
+            if hud_subtree != "" {
+                Text {
+                    id: "hud-subtree"
+                    text: hud_subtree
+                    margin: 8
+                    padding: 4 8
+                    background: #1F1F1FD9
+                    color: #FFFFFF
+                    pointer_through: true
+                    stack_horizontal: start
+                    stack_vertical: start
+                }
+            }
+            if hud_renderer != "" {
+                Text {
+                    id: "hud-renderer"
+                    text: hud_renderer
+                    margin: 8
+                    padding: 4 8
+                    background: #1F1F1FD9
+                    color: #FFFFFF
+                    pointer_through: true
+                    stack_horizontal: end
+                    stack_vertical: start
+                }
+            }
+            if hud_view != "" {
+                Text {
+                    id: "hud-view"
+                    text: hud_view
+                    margin: 8
+                    padding: 4 8
+                    background: #1F1F1FD9
+                    color: #FFFFFF
+                    pointer_through: true
+                    stack_horizontal: end
+                    stack_vertical: end
+                }
+            }
+            HostElement { element: camera_panel }
+            Column {
+                id: "view-bottom-left"
+                margin: 8
+                gap: 4
+                align: start
+                pointer_through: true
+                stack_horizontal: start
+                stack_vertical: end
+                if prim_info != "" {
+                    Text {
+                        id: "prim-info"
+                        text: prim_info
+                        padding: 8
+                        background: #1F1F1FD9
+                        color: #FFFFFF
+                        pointer_through: true
+                    }
+                }
+                if hud_figures != "" {
+                    Text {
+                        id: "hud-figures"
+                        text: hud_figures
+                        padding: 4 8
+                        background: #1F1F1FD9
+                        color: #FFFFFF
+                        pointer_through: true
+                    }
+                }
+            }
+        }
+    }
+}

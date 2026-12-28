@@ -61,6 +61,10 @@ kumihimo::authoring::RuntimeUpdate dispatch(kumihimo::authoring::Runtime& runtim
     return next;
 }
 
+bool placed(const kumihimo::authoring::Runtime& runtime, std::string_view id) {
+    return runtime.presentation().tree.find(id).has_value();
+}
+
 std::optional<kumihimo::Rect> content_box(const kumihimo::authoring::Runtime& runtime, std::string_view id) {
     const auto& shown = runtime.presentation();
     const auto node = shown.tree.find(id);

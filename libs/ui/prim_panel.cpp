@@ -234,6 +234,7 @@ PrimPanel::PrimPanel(authoring::Runtime& runtime, authoring::LoadedView view, Su
 authoring::Element PrimPanel::compose() const { return take(view_.compose(placed_)); }
 
 bool PrimPanel::show(const workbench::Workbench& workbench) {
+    if (!placed(runtime_, tree_id)) return false;
     const auto rows = workbench.prim_rows();
     const bool searched = !rows_ || rows->search != rows_->search;
     const bool selected = workbench.selection() != selection_;

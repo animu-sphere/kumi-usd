@@ -32,7 +32,8 @@ The tests `workbench` and `ui` need no window or GPU. The native tests operate t
 | Viewport | Adjust the free camera: field of view, near and far clipping planes; compute the planes or not | M4 | Works, with [other planes at first](../architecture/stage-session.md#implemented-camera): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Viewport | Lock the free camera's aspect ratio; camera masks, outline and reticles | M4 | Works, but [not in saved images](../architecture/stage-session.md#implemented-camera): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Viewport | Colors of the camera mask and the reticles; saved images with these | Unscheduled | |
-| Viewport | Return to the view before framing (Toggle Framed View); show camera guides (oracles) | Unscheduled | |
+| Viewport | Return to the view before framing (Toggle Framed View) | M4 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
+| Viewport | Show camera guides (oracles) | Unscheduled | |
 | Viewport | Picking by prim, model, instance and prototype; selection highlight; rollover info | M2 | Works, except that [all instances of a point instancer are highlighted](../architecture/gpu-presentation.md#decision-picking-reads-the-gpu-on-demand), as in usdview: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Viewport | Shading modes, complexity, purposes, lights, bounding boxes, background | M2 | Works, except for the mode Hidden Surface Wireframe, and with bounding boxes [only in Storm](../architecture/stage-session.md#implemented-display): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Viewport | Hidden Surface Wireframe; scene materials on and off; backface culling; colors of the highlight and the default material | Unscheduled | |
@@ -48,7 +49,7 @@ The tests `workbench` and `ui` need no window or GPU. The native tests operate t
 | Diagnostics | Hydra scene debugger, debug flags | M3 | Works, [without the log of notices](../architecture/stage-session.md#implemented-hydra-scene-debugger-and-debug-flags): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Diagnostics | USD validation | Unscheduled | |
 | Extension | Python interpreter and usdview Python plugins | Unscheduled | |
-| Application | Show only the viewport (Toggle Viewer Mode) | Unscheduled | |
+| Application | Show only the viewport (Toggle Viewer Mode) | M4 | Works: [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Application | Saved preferences and layout | Unscheduled | |
 
 ## Rules

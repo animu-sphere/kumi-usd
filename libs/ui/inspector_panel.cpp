@@ -184,6 +184,7 @@ void InspectorPanel::scroll_to_top(const char* id, authoring::Change& change) {
 }
 
 bool InspectorPanel::show(const workbench::Workbench& workbench) {
+    if (!placed(runtime_, "inspector")) return false;
     const auto section = section_.read();
     if (section == value_id) return show_value(workbench);
     if (section == layers_id) return show_layers(workbench);

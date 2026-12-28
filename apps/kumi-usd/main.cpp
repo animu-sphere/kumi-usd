@@ -349,7 +349,18 @@ public:
         });
         command("window.scene", "Hydra Scene Debugger", [this](authoring::Change& change) {
             change.set(*open_menu, std::string());
-            scene->toggle(change);
+            // Beside the scene alone it cannot be seen, so there this only makes sure that it is.
+            if (!viewer_only->read() || !scene->open().read()) scene->toggle(change);
+            change.set(*viewer_only, false);
+        });
+        // A person's own view of the window, like the sizes of its panes, so it is no command of the workbench.
+        viewer_only = runtime->state("viewer-only", false);
+        view.bind("viewer_only", *viewer_only);
+        command("window.viewer", "Toggle Viewer-Only Mode", [this](authoring::Change& change) {
+            change.set(*open_menu, std::string());
+            change.set(*open_prim_menu, std::string());
+            view_menu->close(change);
+            change.set(*viewer_only, !viewer_only->read());
         });
         view.bind("scene_open", scene->open());
         menu("menu.agent", "Agent menu", "agent", open_menu);
@@ -369,9 +380,15 @@ public:
             });
         }
         prim_info = runtime->state("prim-info", std::string());
-        view.value("prim_info", *prim_info).value("message", *message);
-        view.value("hud_renderer", *hud[0]).value("hud_view", *hud[1]);
-        view.value("hud_figures", *hud[2]).value("hud_subtree", *hud[3]);
+        view.value("message", *message);
+        scene_view.emplace(load_view("viewport.kumihimo"));
+        scene_view->value("prim_info", *prim_info);
+        scene_view->value("hud_renderer", *hud[0]).value("hud_view", *hud[1]);
+        scene_view->value("hud_figures", *hud[2]).value("hud_subtree", *hud[3]);
+        scene_view->element("camera_guides", [this] { return camera_frame->compose(); });
+        scene_view->element("camera_panel", [this] { return camera_panel->compose(); });
+        scene_view->element("view_menu", [this] { return view_menu->compose(); });
+        view.element("view", [this] { return take(scene_view->compose()); });
         view.value("path", (*status)[0]).value("cpu", (*status)[1]).value("gpu", (*status)[2]);
         view.element("prims", [this] { return prims->compose(); });
         view.element("properties", [this] { return properties->compose(); });
@@ -381,9 +398,6 @@ public:
         view.element("renderer_dialog", [this] { return renderer_dialog->compose(); });
         view.element("debug_flags", [this] { return debug_flags->compose(); });
         view.element("scene", [this] { return scene->compose(); });
-        view.element("camera_guides", [this] { return camera_frame->compose(); });
-        view.element("camera_panel", [this] { return camera_panel->compose(); });
-        view.element("view_menu", [this] { return view_menu->compose(); });
         take(runtime->mount(view));
         prims->show(workbench);
         properties->show(workbench);
@@ -468,6 +482,7 @@ public:
         if (key.modifiers == control && key.key == Key::q) return "app.quit";
         if (key.modifiers == control && key.key == Key::r) return "stage.reload";
         if (key.modifiers == both && key.key == Key::r) return "stage.reopen";
+        if (key.modifiers == kumihimo::Modifiers{} && key.key == Key::f11) return "window.viewer";
         // A text field takes it as a letter.
         if (key.modifiers == kumihimo::Modifiers{.shift = true} && key.key == Key::i && !update.claimed)
             return "pick.info";
@@ -906,6 +921,8 @@ public:
     kumihimo::Theme theme = kumihimo::dark_theme();
     std::optional<authoring::Runtime> runtime;
     using Text = std::optional<kumihimo::Signal<std::string>>;
+    std::optional<kumihimo::Signal<bool>> viewer_only; // Whether the window leaves out the panels around the scene.
+    std::optional<authoring::LoadedView> scene_view;
     Text open_menu, open_prim_menu;                 // The key of each menu bar's open menu; empty while all are closed.
     std::optional<kumihimo::Signal<bool>> loadable; // Whether a selected prim is.
     std::optional<kumihimo::Signal<bool>> visibility_set; // Whether the session says something about a selected prim's.
@@ -2866,6 +2883,69 @@ def "World" (
 
 // What a person does with a stage that they do not know yet: open it, search for a prim, select it, read its properties
 // and look at it. Only input to the window, so every part of the application takes part.
+// The window leaves out the panels, and brings them back as they were.
+void check_viewer_mode(Application& app) {
+    const auto shown = [&](const char* id) { return bool(app.runtime->semantic(id)); };
+    const auto presents = [&] {
+        app.dispatch_input();
+        app.settle();
+        expect(app.frame(), "the viewer-only mode presents");
+    };
+    const auto selection = app.workbench.selection();
+    const auto playing = app.workbench.playing();
+    require(app.workbench, workbench::SetPlaying{false});
+    presents();
+    const auto before = app.request.content;
+    choose(app, "menus-window", "viewer");
+    presents();
+    const auto alone = app.request.content;
+    expect(app.viewer_only->read() && !shown("prim-search") && !shown("properties") && !shown("inspector") &&
+               !shown("status-path"),
+           "the Window menu hides the panels");
+    expect(shown("play") && shown("menus-file") && shown("view-menus-camera"), "the menus and the timeline stay");
+    expect(alone.origin.x == 0 && alone.size.width * app.window.scale() == app.presenter.extent().width &&
+               alone.size.height > before.size.height + 100,
+           "the scene takes the place of the panels");
+    // What needs the panels waits for them, and everything else works.
+    require(app.workbench, workbench::SelectPrims{});
+    presents();
+    require(app.workbench, workbench::SelectPrims{{pxr::SdfPath("/World/Object")}});
+    presents();
+    press(app, 'F', {});
+    presents();
+    const auto framed = view_of(app.workbench);
+    press(app, 'J', {});
+    presents();
+    expect(view_of(app.workbench) != framed, "J returns to the view before the framing");
+    press(app, 'J', {});
+    presents();
+    expect(view_of(app.workbench) == framed, "J a second time returns to the framed view");
+    press(app, 'J', {});
+    presents();
+    press(app, VK_F11, {});
+    presents();
+    const auto after = app.request.content;
+    expect(!app.viewer_only->read() && after.origin.x == before.origin.x && after.origin.y == before.origin.y &&
+               after.size.width == before.size.width && after.size.height == before.size.height,
+           "F11 brings the panels back in their sizes");
+    expect(shown("prims-item-/World/Object") && shown("properties") && shown("status-path"),
+           "the panels show what was selected without them");
+    // The scene debugger is one of the panels, so opening it brings them back.
+    press(app, VK_F11, {});
+    presents();
+    choose(app, "menus-window", "scene");
+    presents();
+    expect(!app.viewer_only->read() && shown("scene-prims"), "the scene debugger opens with the panels");
+    choose(app, "menus-window", "scene");
+    presents();
+    expect(app.message->read().empty(), "nothing went wrong without the panels");
+    require(app.workbench, workbench::SelectPrims{selection});
+    require(app.workbench, workbench::ExpandPrim{pxr::SdfPath("/World"), false}); // The selection expanded it.
+    require(app.workbench, workbench::SetPlaying{playing});
+    app.settle();
+    expect_no_errors(app, "with the scene alone");
+}
+
 void check_workflow(Application& app, const Options& options) {
     const auto window = app.window.handle();
     const auto original = std::exchange(app.choose_stage, [&] { return path_of(options.stage); });
@@ -3214,6 +3294,7 @@ void smoke(Options options) {
         check_timeline(app);
         check_menus(app);
         check_hydra_scene(app);
+        check_viewer_mode(app);
         check_prims(app);
         check_properties(app);
         check_camera(app);
