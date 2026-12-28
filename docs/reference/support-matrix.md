@@ -118,6 +118,12 @@ Pausing and stopping is Validated only with a renderer made for the tests, in `n
 
 Not exercised: production stages, the time it takes to show the depth, the effect of the other settings, and a comparison with usdview's images.
 
+## Snapshots
+
+The [snapshots](../architecture/inspection.md#implemented-snapshots) are Validated by the test `inspection` without a window or GPU, and by the native tests above in the window with Storm and Merlin, on 2026-12-28. Paging through prims of every kind, prototypes, a stage of 100,000 prims, an array of 12,345 elements, changes between pages, and messages that are dropped were exercised. Only tests read them so far.
+
+Not exercised: production stages, the time that observing takes, and what an observation says while the window is minimized.
+
 ## Timeline
 
 The [timeline](../architecture/stage-session.md#implemented-timeline) is Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window, on 2026-12-28. Stepping, scrubbing, typing a time, and setting the playback range were exercised, also with frames of half a time code, a stage without a time range and one of nine million frames. All input was injected.

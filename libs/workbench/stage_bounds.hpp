@@ -25,6 +25,8 @@ public:
     void change(const pxr::UsdStageRefPtr&, const usd::StageChanges&);
     // A unit sphere if the stage draws nothing. Without a change, a new time alone measures nothing.
     const Sphere& measure(const pxr::UsdStageRefPtr&, pxr::UsdTimeCode, const Purposes&);
+    // What measure() would give without having to measure, or null.
+    const Sphere* known() const { return outdated_.empty() ? &sphere_ : nullptr; }
 
 private:
     // The part that a prim is in, or else the prim.

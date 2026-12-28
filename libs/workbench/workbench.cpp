@@ -594,6 +594,13 @@ GfCamera Workbench::camera() const {
     return free_camera().view(stage_bounds());
 }
 
+std::optional<GfCamera> Workbench::known_camera() const {
+    if (!stage()) return std::nullopt;
+    if (!session_.scene_camera.IsEmpty()) return camera();
+    const auto* bounds = stage_bounds_.known();
+    return free_camera_ && bounds ? std::optional(free_camera_->view(*bounds)) : std::nullopt;
+}
+
 std::shared_ptr<const SdfPathVector> Workbench::cameras() const {
     if (!cameras_) cameras_ = std::make_shared<const SdfPathVector>(find_cameras(stage()));
     return cameras_;

@@ -46,6 +46,7 @@ public:
     // Where a completed frame spent its time, in milliseconds. CPU and GPU times overlap, so they do not add up. A GPU
     // time is empty when it was not measured.
     struct Timings {
+        std::uint64_t frame = 0;       // As Counters::frames counted it.
         double cpu_fence_wait = 0;     // Until the GPU finished the last frame that used the slot.
         double cpu_swapchain_wait = 0; // To acquire a swapchain image, and in the call that presents it.
         double cpu_idle_wait = 0;      // For the whole device, which only recreating the swapchain does.

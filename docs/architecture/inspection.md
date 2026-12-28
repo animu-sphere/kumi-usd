@@ -1,6 +1,6 @@
 # Inspection
 
-**Status:** intended design. Of this page, only the properties of the selected prim [are implemented](stage-session.md#implemented-properties), for the UI and tests, and the native tests [verify the scene](#decision-the-scene-is-verified-apart-from-ui-replay).
+**Status:** intended design, except for the section marked as implemented. The native tests also [verify the scene](#decision-the-scene-is-verified-apart-from-ui-replay) as described.
 
 Inspection gives people, agents and tests one structured, read-only view of what the application is doing.
 
@@ -30,6 +30,36 @@ Snapshots carry the identifiers that apply to them: **stage revision**, **UI gen
 
 Lists and trees are paged, and expensive values such as large arrays are summarized until requested. A page names the revision it was read from. If the stage changes between pages, the reader is told instead of receiving a mixture.
 
+## Implemented: snapshots
+
+| Part | Code |
+| --- | --- |
+| Reads the session, the stage and what is in it, the presentation and the diagnostics | [`Observer`](../../libs/inspection/observer.hpp) |
+| Says what a window can tell about its frames | [`Host`](../../libs/inspection/host.hpp), which the [application](../../apps/kumi-usd/main.cpp) implements |
+| Keeps the last 1,000 messages that people were told | [`DiagnosticLog`](../../libs/inspection/diagnostic_log.hpp) |
+
+| Observation | Contents |
+| --- | --- |
+| `session` | What the [session owns](stage-session.md#what-a-session-owns), the view, the display settings, and the renderer's outputs and settings |
+| `stage` | Root layer, default prim, up axis, units, time range and rates, the number of layers in use |
+| `prims` | A prim and those below it: all or some levels, by name or all, and of the kinds that are asked for |
+| `properties`, `value`, `metadata`, `layers`, `composition` | About any object, selected or not, what the [property list](stage-session.md#implemented-properties) and the [inspector](stage-session.md#implemented-inspector) show about the selected one |
+| `presentation` | The renderer's transfers and memory as it reports them, KumiUSD's copies, counters, and the times of the last completed frame |
+| `diagnostics` | Messages with their source, the command that they belong to, the revision after it, and the last frame before it |
+
+- **Observing cannot change the session,** because it only has read access. It does not settle changes either: until the application has, which is once in each frame, the stage and the session are unavailable as outdated. A view that nobody has needed yet is unavailable too, since asking for it would choose it.
+- **What is unavailable says why:** the request is invalid, there is no such thing, the stage has moved on, it is not measured yet, or nothing here can tell. These reasons hold no text from the asset. Diagnostics can.
+- **An observation names the revision and the last frame that showed the stage,** with that frame's own revision and time and the first frame that showed this revision. While the two revisions differ, the window still shows the older state. The presentation and its times name their frames themselves.
+- **A page gives the query for the next one,** which carries the revision and the time of its values. After a change of the stage it is refused, so that pages never mix. A page has at most 1,000 rows.
+- **Prims are paged by path, not by number,** so a later page does not go through the earlier ones again. A page also ends after 100,000 prims, so a search can give an empty page and still go on.
+- **Arrays are read by the page, to their end.** Other values, targets and knots end at the inspector's limit of 5,000 rows, and the result says if that was not everything. Metadata, layers and composition are read whole for each page.
+- **The selection is not paged.** The session gives its size, and the first 1,000 prims and 100 instances of each.
+- **Ordinary frames pay nothing.** The native tests observe everything in each of 60 frames, and check by counters that this adds no frame, copy, readback or wait for the device to become idle. The time that observing takes on the main thread was not measured.
+
+The observations are C++ types. Their form as text comes with the [command trace](automation.md#command-trace) and the [transport](automation.md#transports) that need it. Also not implemented: UI generations and other observations of the UI, Hydra's scene indices, schemas, asset resolution and the history of commands.
+
+The test [`inspection`](../../tests/inspection/inspection_test.cpp) covers this without a window or GPU, and compares the pages of prims with OpenUSD's own order. The native tests check the frames, the presentation and the messages in the window.
+
 ## Verification artifacts
 
 UI replay, command traces, USD input fixtures and scene images check different things, so they are recorded separately and can be stored together when a case needs them. In particular, Kumihimo replay and snapshots leave out external textures and what the host paints over them, so they do not verify the rendered scene, which [has its own checks](#decision-the-scene-is-verified-apart-from-ui-replay). Complete determinism of GPU rendering is not promised; scene images are compared within tolerances.
@@ -54,6 +84,6 @@ The window shows two things that are made separately: the UI, and the image of t
 
 **Why not in the replay.** Kumihimo names [recorded bindings](https://github.com/animu-sphere/kumihimo/blob/5b7dd783ca1ffc7f1a1567e680542d4dc6f1b384/docs/roadmap/backlog.md) as a possible addition. A recording with the image in it would show that the stored image is drawn again, not that it is the right one for the stage. It would also tie a recording that [must run without a renderer](https://github.com/animu-sphere/kumihimo/blob/5b7dd783ca1ffc7f1a1567e680542d4dc6f1b384/docs/architecture/replay.md) to one GPU. KumiUSD therefore does not ask for it.
 
-**What this leaves open.** A UI recording and a scene check from different runs do not show that a certain image was on the screen at a certain step. The native tests can tell, because they read both in one process. Artifacts that are stored need the [identifiers above](#relating-observations) for it, which come with snapshots.
+**What this leaves open.** A UI recording and a scene check from different runs do not show that a certain image was on the screen at a certain step. The native tests can tell, because they read both in one process. Artifacts that are stored need the [identifiers above](#relating-observations) for it, which [snapshots](#implemented-snapshots) carry. Nothing stores such artifacts yet.
 
 Reconsider this if a defect needs the UI and the scene played back together to be found or shown.
