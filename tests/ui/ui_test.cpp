@@ -22,6 +22,7 @@
 #include <functional>
 #include <iostream>
 #include <iterator>
+#include <random>
 #include <source_location>
 #include <stdexcept>
 
@@ -390,6 +391,75 @@ void shows_unloaded_prims() {
     host.workbench.stage()->Unload(SdfPath("/Prim"));
     host.settle();
     check(host.rows() == "Part\nPrim (unloaded)\n");
+}
+
+// The panel changes only the rows that differ. They must be those that it would make anew.
+void follows_random_edits() {
+    std::mt19937 random(1);
+    const auto pick = [&](int count) { return int(random() % unsigned(count)); };
+    const auto layer = SdfLayer::CreateAnonymous("edited.usda");
+    layer->ImportFromString("#usda 1.0\ndef \"A\" {}\n");
+    Host host;
+    host.open(layer->GetIdentifier());
+    const auto stage = host.workbench.stage();
+    const auto name = [&] { return TfToken(std::string(1, char('A' + pick(5)))); };
+    const auto path = [&] {
+        auto result = SdfPath::AbsoluteRootPath();
+        for (int depth = 1 + pick(3); depth > 0; --depth) result = result.AppendChild(name());
+        return result;
+    };
+    for (int round = 0; round < 400; ++round) {
+        for (int edits = 1 + pick(3); edits > 0; --edits) {
+            const auto prim = stage->GetPrimAtPath(path());
+            switch (pick(7)) {
+                case 0:
+                case 1: {
+                    const auto spec = SdfCreatePrimInLayer(layer, path()); // Also below an inactive prim.
+                    spec->SetSpecifier(SdfSpecifierDef);
+                    spec->SetTypeName(pick(2) ? "Xform" : "Scope");
+                    break;
+                }
+                case 2:
+                    if (prim) stage->RemovePrim(prim.GetPath());
+                    break;
+                case 3:
+                    if (prim) prim.SetActive(pick(2) == 0);
+                    break;
+                case 4: { // Another order.
+                    const auto parent = stage->GetPrimAtPath(path());
+                    if (parent) parent.SetChildrenReorder({name(), name()});
+                    break;
+                }
+                default: {
+                    host.settle();
+                    const auto rows = host.workbench.prim_rows();
+                    const auto& row = rows->rows[std::size_t(pick(int(rows->rows.size())))];
+                    if (row.branch && !row.path.IsAbsoluteRootPath())
+                        host.requested.push_back(workbench::ExpandPrim{row.path, !row.expanded});
+                    host.settle();
+                }
+            }
+        }
+        host.settle();
+        if (round % 4) continue;
+        Host anew;
+        anew.panel->show(host.workbench);
+        for (const auto& row : host.workbench.prim_rows()->rows) {
+            const auto toggle = "prims-toggle-" + row.path.GetString();
+            for (auto* each : {&host, &anew})
+                ui::take(each->runtime->update(
+                    [&](authoring::Change& change) { change.reveal_item("prims", row.path.GetString()); }));
+            const auto left = host.runtime->semantic("prims-item-" + row.path.GetString());
+            const auto right = anew.runtime->semantic("prims-item-" + row.path.GetString());
+            check(left && right && left.value->name == right.value->name);
+            check(left.value->item_position == right.value->item_position &&
+                  left.value->expanded == right.value->expanded);
+            const auto type = authoring::table_cell_id("prims", row.path.GetString(), "type");
+            check(host.runtime->semantic(type).value->value == anew.runtime->semantic(type).value->value);
+            check(bool(host.runtime->semantic(toggle)) == bool(anew.runtime->semantic(toggle)));
+        }
+        check(host.runtime->semantic("prims").value->item_count == anew.runtime->semantic("prims").value->item_count);
+    }
 }
 
 // Every prim is reachable in a large stage, and only the rows near the visible ones are made.
@@ -1145,8 +1215,27 @@ void operates_the_view_menu() {
     }
     press({Key::b, control});
     check(!display().boxes.shown);
+    // Each way to type = or + raises the complexity. It stays at the ends.
+    using workbench::Complexity;
+    const Modifiers both{.shift = true, .control = true};
+    host.requested.push_back(workbench::SetComplexity{Complexity::low});
+    host.settle();
+    press({Key::minus, control});
+    check(display().complexity == Complexity::low);
+    press({Key::equal, control});
+    check(display().complexity == Complexity::medium);
+    press({Key::equal, both});
+    check(display().complexity == Complexity::high);
+    press({Key::plus, control});
+    check(display().complexity == Complexity::very_high);
+    press({Key::equal, control});
+    check(display().complexity == Complexity::very_high);
+    press({Key::minus, control});
+    check(display().complexity == Complexity::high);
     executed();
     press({Key::b, {}});
+    press({Key::equal, {}});
+    press({Key::minus, both});
     press({Key::digit0, {}});
     press({Key::digit5, control});
     press({.key = Key::b, .modifiers = control, .repeat = true});
@@ -1165,6 +1254,7 @@ int main(int argc, char** argv) {
         follows_the_stage(argv[1]);
         shows_unloaded_prims();
         switches_variants();
+        follows_random_edits();
         shows_many_prims();
         survives_deep_stages();
         inspects(argv[1]);

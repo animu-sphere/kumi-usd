@@ -94,7 +94,7 @@ Not exercised: a real mouse, production stages, and the time it takes to measure
 
 [Picking, the highlight and the information under the pointer](../architecture/stage-session.md#implemented-picking) are Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window with Storm and Merlin, on 2026-12-28. Meshes, point instances and native instances in every mode, Shift and Control, the background, and a highlight across changes of the stage were exercised. In the [measurement](../performance/baselines.md#2026-12-28-picking), both renderers gave the same answers at 50 points of each scene. All input was injected.
 
-Not exercised: a real mouse, production stages, nested point instancers in the window, Gaussian splats, curves and points, and renderers other than Storm and Merlin. With Merlin, a pick or a highlighted frame takes [about 50 ms at 1280×720 and 200 to 250 ms at 2560×1440](../performance/baselines.md#2026-12-28-picking).
+Not exercised: a real mouse, production stages, nested point instancers in the window, Gaussian splats, curves and points, and renderers other than Storm and Merlin. With Merlin, a highlighted frame takes [12 to 77 ms](../performance/baselines.md#2026-12-28-kumihimo-0115-and-merlin-0186).
 
 ## Display and images
 
@@ -122,6 +122,6 @@ Not exercised: a real mouse and keyboard, production stages, and how smooth scru
 
 ## Renderers and plugins
 
-Storm and [Hydra Merlin](../integrations/openusd-plugins.md#hydra-merlin) 0.18.5 are Validated in the configuration above, within its limits. All others are Unvalidated. The candidates, and what must be checked before claiming support, are in [OpenUSD plugins and renderers](../integrations/openusd-plugins.md).
+Storm and [Hydra Merlin](../integrations/openusd-plugins.md#hydra-merlin) 0.18.6 are Validated in the configuration above, within its limits. All others are Unvalidated. The candidates, and what must be checked before claiming support, are in [OpenUSD plugins and renderers](../integrations/openusd-plugins.md).
 
 usdview workflows are tracked in [usdview parity](../requirements/usdview-parity.md).

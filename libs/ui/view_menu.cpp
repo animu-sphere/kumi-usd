@@ -196,13 +196,23 @@ void ViewMenu::toggle(const std::string& setting) {
     if (next.lights != display_.lights) submit_(workbench::SetLights{next.lights});
 }
 
+// Stays at the ends, as in usdview.
+void ViewMenu::step_complexity(int by) {
+    const int next = int(display_.complexity) + by;
+    if (next >= 0 && next < int(complexities.size())) submit_(workbench::SetComplexity{workbench::Complexity(next)});
+}
+
 void ViewMenu::handle(const kumihimo::InputEvent& event, const authoring::RuntimeUpdate& update,
                       const workbench::Workbench& workbench) {
     using kumihimo::Key;
     const auto* key = std::get_if<kumihimo::KeyDown>(&event.data);
-    if (!key || key->repeat || update.consumed || key->modifiers != kumihimo::Modifiers{.control = true} ||
-        !workbench.stage())
-        return;
+    if (!key || key->repeat || update.consumed || !workbench.stage()) return;
+    // usdview's Ctrl+= and Ctrl++. Some keyboards have a key for the plus, others type it with Shift.
+    constexpr kumihimo::Modifiers control{.control = true}, both{.shift = true, .control = true};
+    if (key->key == Key::equal && key->modifiers == both) return step_complexity(1);
+    if (key->modifiers != control) return;
+    if (key->key == Key::equal || key->key == Key::plus) return step_complexity(1);
+    if (key->key == Key::minus) return step_complexity(-1);
     if (key->key == Key::b) return toggle("boxes");
     // usdview's keys. Its 5 is not in use, and its 9 is a mode that KumiUSD does not have.
     constexpr std::array<std::pair<Key, Shading>, 8> modes{{{Key::digit0, Shading::wireframe},

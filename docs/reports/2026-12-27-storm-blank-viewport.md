@@ -41,11 +41,12 @@ What brought the scene back differed between the two failures that were followed
 | Storm test, one after the other, no user input | 0 of 12 and 0 of 23 |
 | Storm test, six started at the same time | 0 of 18 |
 | Storm test, five loops with staggered starts | 2 of 25 |
+| Storm test on 2026-12-28, four at a time | 1 of 8 with Kumihimo 0.11.4, 0 of 8 with 0.11.5 |
 | One renderer, variant hidden and reset 300 times, four processes | 0 of 2,400 switches |
 | Two stages opened in turn, then the variant switched; up to 150 rounds, eight processes in two batches | 2 processes, in rounds 6 and 37. The other six were stopped by a time limit, their rounds not recorded |
 | Only the renderer opened again for the same stage, seven processes | 0 of 443 |
 
-Two more failures came outside these counts: one in an earlier single run of the test, and one in the unchanged part of the test after an added loop of 240 rounds had passed.
+Three more failures came outside these counts: one with Kumihimo 0.11.5, while the other tests ran, one in an earlier single run of the test, and one in the unchanged part of the test after an added loop of 240 rounds had passed.
 
 The failures seem to need a stage opened shortly before, and may need other load on the machine. The counts are too small to prove either.
 

@@ -106,7 +106,7 @@ The window is laid out as usdview's, which has no toolbar: a menu bar for the wi
 | Edit > Load, Edit > Unload | | `prims.load`, for the selected prims |
 | Show > Inactive Prims, Prototype Prims, Undefined Prims, Abstract Prims | | `prims.show` |
 | Display > Shading Mode | Ctrl+0 to Ctrl+4, Ctrl+6 to Ctrl+8 | `view.shading` |
-| Display > Complexity | | `view.complexity` |
+| Display > Complexity | Ctrl+= and Ctrl++ raise it, Ctrl+- lowers it | `view.complexity` |
 | Display > Bounding Box | Ctrl+B shows or hides them | `view.boxes` |
 | Display > Display Purposes | | `view.purposes` |
 | Display > Show Rollover Prim Info | Shift+I | `pick.info` |
@@ -122,7 +122,7 @@ The window is laid out as usdview's, which has no toolbar: a menu bar for the wi
 | Frame slider and Frame field | Left and Right, [without another focus](stage-session.md#implemented-timeline) | `time.set`, and `time.step` by the keys |
 | Start and End fields | | `playback.range` |
 
-The menus show the keys of their items; the application handles them. F10 enters the window's menu bar. Unlike in usdview, Space belongs to a control that has the focus, such as a row of the prim tree, and only otherwise plays or stops. usdview's Ctrl+= and Ctrl+- for the complexity are missing, because Kumihimo [has no such keys](https://github.com/animu-sphere/kumihimo/issues/687).
+The menus show the keys of their items, except those for the complexity, which belong to no single item; the application handles them. F10 enters the window's menu bar. Unlike in usdview, Space belongs to a control that has the focus, such as a row of the prim tree, and only otherwise plays or stops. The keys for the complexity are named by what they type without modifiers in the active keyboard layout. Where = or + needs Shift on another key, as on a Japanese keyboard, only the numeric pad's + raises it.
 
 The test `ui` chooses from every menu and submenu over the viewport, with every item there that is on or off, and presses their keys except Shift+I. The native tests choose items of all menu bars with the mouse, and press the other keys and some of the viewport's. No test presses Ctrl+Q.
 
