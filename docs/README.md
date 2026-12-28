@@ -24,9 +24,10 @@ Each fact has one owning page. Other pages link to it.
 | [Guides](guides/build.md) | How to build, run, test, release and connect an agent | Version pins |
 | [Integrations](integrations/openusd-plugins.md) | How plugins and renderers connect | Shared contracts |
 | [Reports](reports/2026-12-27-storm-blank-viewport.md) | What an investigation of a defect saw, tried and left open, as of its date | Support status |
+| [Releases](releases/v0.1.0.md) | What a release contains, and its known defects, as of its date. The page is also the text of the GitHub release | Support status |
 | [Roadmap](roadmap/current.md) | Unfinished work, exit criteria, open decisions | Completed work |
 
-Add `proposals/` and `releases/` when they have a first page: a proposal when a design needs comparison before adoption, and a [release page](guides/release.md#steps) at the first release.
+Add `proposals/` when it has a first page, that is, when a design needs comparison before adoption.
 
 ## Status of the architecture pages
 
@@ -78,6 +79,10 @@ Architecture pages describe **intended design**, except for sections marked as i
 ### Reports
 
 [2026-12-27: Storm sometimes shows an empty viewport](reports/2026-12-27-storm-blank-viewport.md) · [2026-12-28: Defects found in OpenUSD 26.08](reports/2026-12-28-openusd-defects.md) · [2026-12-28: Storm sometimes lights a scene wrongly](reports/2026-12-28-storm-wrong-lighting.md)
+
+### Releases
+
+[0.1.0](releases/v0.1.0.md)
 
 ### Roadmap
 
