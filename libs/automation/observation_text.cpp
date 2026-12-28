@@ -196,12 +196,18 @@ JsObject write_observation(const Session& session) {
     result["frame_length"] = write(session.frame_length);
     result["view"] = write_observed(session.view, write_view);
     const auto& display = session.display;
-    result["display"] =
-        JsObject{{"shading", write(display.shading)},          {"complexity", write(display.complexity)},
-                 {"purposes", write_struct(display.purposes)}, {"lights", write_struct(display.lights)},
-                 {"boxes", write_struct(display.boxes)},       {"background", write(display.background)},
-                 {"hud", write_struct(display.heads_up)},      {"output", write(display.output)},
-                 {"clipping", write_struct(display.clipping)}, {"fov", write(display.fov)}};
+    result["display"] = JsObject{{"shading", write(display.shading)},
+                                 {"complexity", write(display.complexity)},
+                                 {"purposes", write_struct(display.purposes)},
+                                 {"lights", write_struct(display.lights)},
+                                 {"boxes", write_struct(display.boxes)},
+                                 {"background", write(display.background)},
+                                 {"hud", write_struct(display.heads_up)},
+                                 {"output", write(display.output)},
+                                 {"clipping", write_struct(display.clipping)},
+                                 {"fov", write(display.fov)},
+                                 {"aspect", write(display.aspect)},
+                                 {"camera_guides", write_struct(display.guides)}};
     result["renderer"] = write_observed(session.renderer, write_controls);
     return result;
 }

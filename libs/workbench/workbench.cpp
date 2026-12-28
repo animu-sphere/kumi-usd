@@ -497,6 +497,22 @@ Result Workbench::run(const SetClipping& command) {
     return succeeded();
 }
 
+Result Workbench::run(const LockAspect& command) {
+    if (command.ratio && !(*command.ratio >= least_aspect && *command.ratio <= greatest_aspect))
+        return refused("The aspect ratio is not between 0.01 and 100");
+    auto camera = free_camera();
+    if (command.ratio) camera.set_aspect(*command.ratio);
+    use(std::move(camera));
+    display_.aspect = command.ratio;
+    if (command.ratio && display_.guides.mask == CameraMask::none) display_.guides.mask = CameraMask::full;
+    return succeeded();
+}
+
+Result Workbench::run(const ShowCameraGuides& command) {
+    display_.guides = command.guides;
+    return succeeded();
+}
+
 Result Workbench::run(const SetShading& command) {
     display_.shading = command.shading;
     return succeeded();
@@ -727,11 +743,12 @@ const Sphere& Workbench::stage_bounds() const {
 FreeCamera Workbench::free_camera() const {
     const bool z_up = UsdGeomGetStageUpAxis(stage()) == UsdGeomTokens->z;
     if (!session_.scene_camera.IsEmpty()) return FreeCamera(camera(), z_up, stage_bounds());
-    if (!free_camera_) free_camera_.emplace(z_up, stage_bounds(), display_.fov);
+    if (!free_camera_) free_camera_.emplace(z_up, stage_bounds(), display_.fov, display_.aspect.value_or(1));
     return *free_camera_;
 }
 
 void Workbench::use(FreeCamera camera) {
+    if (!session_.scene_camera.IsEmpty() && display_.aspect) display_.aspect = camera.aspect(); // The view stays.
     free_camera_ = std::move(camera);
     session_.scene_camera = {};
 }
@@ -740,6 +757,12 @@ GfCamera Workbench::camera() const {
     if (!session_.scene_camera.IsEmpty())
         return UsdGeomCamera(stage()->GetPrimAtPath(session_.scene_camera)).GetCamera(session_.time);
     return free_camera().view(stage_bounds(), display_.clipping);
+}
+
+std::optional<double> Workbench::camera_aspect() const {
+    if (session_.scene_camera.IsEmpty()) return display_.aspect;
+    const double ratio = camera().GetAspectRatio();
+    return ratio > 0 && std::isfinite(ratio) ? std::optional(ratio) : std::nullopt;
 }
 
 std::optional<GfCamera> Workbench::known_camera() const {

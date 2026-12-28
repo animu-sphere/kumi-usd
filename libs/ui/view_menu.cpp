@@ -10,6 +10,7 @@ namespace kumiusd::ui {
 
 namespace authoring = kumihimo::authoring;
 using workbench::Background;
+using workbench::CameraMask;
 using workbench::Complexity;
 using workbench::DisplaySettings;
 using workbench::PickMode;
@@ -34,6 +35,8 @@ constexpr std::array shadings{Choice{"wireframe", Shading::wireframe},
                               Choice{"geometry_flat", Shading::geometry_flat}};
 constexpr std::array complexities{Choice{"low", Complexity::low}, Choice{"medium", Complexity::medium},
                                   Choice{"high", Complexity::high}, Choice{"very_high", Complexity::very_high}};
+constexpr std::array masks{Choice{"none", CameraMask::none}, Choice{"partial", CameraMask::partial},
+                           Choice{"full", CameraMask::full}};
 constexpr std::array backgrounds{Choice{"black", Background::black}, Choice{"dark_grey", Background::dark_grey},
                                  Choice{"light_grey", Background::light_grey}, Choice{"white", Background::white}};
 constexpr std::array pick_modes{Choice{"prims", PickMode::prims}, Choice{"models", PickMode::models},
@@ -62,6 +65,9 @@ constexpr std::array switches{
     Switch{"dome_light", [](DisplaySettings& display) -> bool& { return display.lights.dome; }},
     Switch{"dome_visible", [](DisplaySettings& display) -> bool& { return display.lights.dome_visible; }},
     Switch{"auto_clipping", [](DisplaySettings& display) -> bool& { return display.clipping.automatic; }},
+    Switch{"camera_line", [](DisplaySettings& display) -> bool& { return display.guides.frame; }},
+    Switch{"reticles_inside", [](DisplaySettings& display) -> bool& { return display.guides.reticles_inside; }},
+    Switch{"reticles_outside", [](DisplaySettings& display) -> bool& { return display.guides.reticles_outside; }},
     Switch{"hud", [](DisplaySettings& display) -> bool& { return display.heads_up.shown; }},
     Switch{"hud_subtree", [](DisplaySettings& display) -> bool& { return display.heads_up.subtree; }},
     Switch{"hud_camera", [](DisplaySettings& display) -> bool& { return display.heads_up.camera; }},
@@ -177,6 +183,11 @@ ViewMenu::ViewMenu(authoring::Runtime& runtime, authoring::LoadedView view, Subm
            [](Complexity value) { return workbench::SetComplexity{value}; });
     choice("view.background", "Background color", "color", backgrounds,
            [](Background value) { return workbench::SetBackground{value}; });
+    choice("view.camera_mask", "Camera masking", "mode", masks, [this](CameraMask value) {
+        auto guides = display_.guides;
+        guides.mask = value;
+        return workbench::ShowCameraGuides{guides};
+    });
     choice("pick.mode", "What a click selects", "mode", pick_modes,
            [](PickMode value) { return workbench::SetPickMode{value}; });
     item(
@@ -193,7 +204,7 @@ ViewMenu::ViewMenu(authoring::Runtime& runtime, authoring::LoadedView view, Subm
         },
         "path");
     for (const char* name :
-         {"shading", "complexity", "background", "picks", "camera", "more_cameras", "renderer", "output"}) {
+         {"shading", "complexity", "background", "mask", "picks", "camera", "more_cameras", "renderer", "output"}) {
         texts_.emplace(name, runtime_.state(std::string("view-") + name, std::string()));
         view_.value(name, texts_.at(name));
     }
@@ -273,6 +284,7 @@ void ViewMenu::toggle(const std::string& setting) {
     if (next.boxes != display_.boxes) submit_(workbench::ShowBoundingBoxes{next.boxes});
     if (next.lights != display_.lights) submit_(workbench::SetLights{next.lights});
     if (next.clipping != display_.clipping) submit_(workbench::SetClipping{next.clipping});
+    if (next.guides != display_.guides) submit_(workbench::ShowCameraGuides{next.guides});
     if (next.heads_up != display_.heads_up) submit_(workbench::ShowHeadsUp{next.heads_up});
 }
 
@@ -320,6 +332,7 @@ bool ViewMenu::show(const workbench::Workbench& workbench) {
     std::map<std::string, std::string> texts{{"shading", key_of(shadings, display_.shading)},
                                              {"complexity", key_of(complexities, display_.complexity)},
                                              {"background", key_of(backgrounds, display_.background)},
+                                             {"mask", key_of(masks, display_.guides.mask)},
                                              {"picks", key_of(pick_modes, workbench.pick_mode())},
                                              {"camera", workbench.scene_camera().GetString()},
                                              {"output", display_.output.GetString()}};

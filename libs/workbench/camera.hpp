@@ -46,7 +46,7 @@ bool may_change_bounds(const pxr::UsdStageRefPtr&, const pxr::SdfPath& property)
 class FreeCamera {
 public:
     // Looks at the whole sphere along -Z, or along +Y where Z is up.
-    FreeCamera(bool z_up, const Sphere&, double fov = default_fov);
+    FreeCamera(bool z_up, const Sphere&, double fov = default_fov, double aspect = 1);
     // Shows what another camera does, and turns around the point it focuses on. Without a focus distance, that point is
     // beside the center of the stage's sphere.
     FreeCamera(const pxr::GfCamera&, bool z_up, const Sphere& stage);
@@ -60,6 +60,9 @@ public:
 
     // Changes the lens, without moving. False for an orthographic camera, which has no field of view.
     bool set_fov(double degrees);
+    // Sets the width of what the lens shows by its height, which stays.
+    void set_aspect(double ratio) { lens_.SetHorizontalAperture(float(lens_.GetVerticalAperture() * ratio)); }
+    double aspect() const { return lens_.GetAspectRatio(); }
 
     // The camera with its clipping planes. A plane that is given holds, and the other one gives way to it.
     pxr::GfCamera view(const Sphere& stage, const Clipping&) const;

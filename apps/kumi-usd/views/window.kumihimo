@@ -18,7 +18,9 @@ view Window {
     input gpu: string
     // The menu bar over the viewport.
     input view_menu: element
-    // The free camera's lens and clipping planes, over the view while it is open.
+    // What is drawn around the part of the view that the camera shows.
+    input camera_guides: element
+    // The free camera's lens, aspect ratio and clipping planes, over the view while it is open.
     input camera_panel: element
     // The renderer's settings, in a dialog while it is open.
     input renderer_dialog: element
@@ -156,6 +158,7 @@ view Window {
                         height: 0
                         grow: 1
                         pointer_through: true
+                        HostElement { element: camera_guides }
                         if hud_subtree != "" {
                             Text {
                                 id: "hud-subtree"

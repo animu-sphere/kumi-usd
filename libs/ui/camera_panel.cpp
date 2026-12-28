@@ -24,10 +24,13 @@ CameraPanel::CameraPanel(authoring::Runtime& runtime, authoring::LoadedView view
     : runtime_(runtime), view_(std::move(view)), submit_(std::move(submit)),
       open_(runtime.state("camera-panel-open", false)), perspective_(runtime.state("camera-perspective", true)),
       near_given_(runtime.state("camera_near_given", false)), far_given_(runtime.state("camera_far_given", false)),
+      aspect_locked_(runtime.state("camera_aspect_locked", false)),
       fov_(runtime, view_, "fov", "camera-fov",
            [this](double degrees) { submit_(workbench::SetFieldOfView{degrees}); }),
       near_(runtime, view_, "near", "camera-near", [this](double plane) { give(&Clipping::near_plane, plane); }),
-      far_(runtime, view_, "far", "camera-far", [this](double plane) { give(&Clipping::far_plane, plane); }) {
+      far_(runtime, view_, "far", "camera-far", [this](double plane) { give(&Clipping::far_plane, plane); }),
+      aspect_(runtime, view_, "aspect", "camera-aspect",
+              [this](double ratio) { submit_(workbench::LockAspect{ratio}); }) {
     const auto command = [&](const char* id, const char* label, std::function<void(authoring::Change&)> run) {
         view_.command(id, take(runtime_.command(authoring::Command(id, label).run(std::move(run)))));
     };
@@ -41,9 +44,13 @@ CameraPanel::CameraPanel(authoring::Runtime& runtime, authoring::LoadedView view
         if (given != clipping_.far_plane.has_value())
             give(&Clipping::far_plane, given ? std::optional(far_shown_) : std::nullopt);
     });
+    (void)runtime.on_accept(aspect_locked_, [this](const bool& locked) {
+        if (locked != aspect_was_locked_)
+            submit_(workbench::LockAspect{locked ? std::optional(aspect_shown_) : std::nullopt});
+    });
     command("camera.close_panel", "Close", [this](authoring::Change& change) { change.set(open_, false); });
     view_.bind("open", open_).bind("perspective", perspective_);
-    view_.bind("near_given", near_given_).bind("far_given", far_given_);
+    view_.bind("near_given", near_given_).bind("far_given", far_given_).bind("aspect_locked", aspect_locked_);
 }
 
 authoring::Element CameraPanel::compose() const { return take(view_.compose(placed_)); }
@@ -62,24 +69,28 @@ bool CameraPanel::show(const workbench::Workbench& workbench) {
     clipping_ = workbench.display().clipping;
     near_shown_ = planes.GetMin();
     far_shown_ = planes.GetMax();
+    aspect_shown_ = std::clamp(double(camera.GetAspectRatio()), workbench::least_aspect, workbench::greatest_aspect);
+    aspect_was_locked_ = workbench.display().aspect.has_value();
     const bool perspective = camera.GetProjection() == pxr::GfCamera::Perspective;
     const double fov = perspective ? camera.GetFieldOfView(pxr::GfCamera::FOVVertical) : workbench::default_fov;
     const bool near_given = clipping_.near_plane.has_value(), far_given = clipping_.far_plane.has_value();
 
-    bool same =
-        perspective_.read() == perspective && near_given_.read() == near_given && far_given_.read() == far_given;
+    bool same = perspective_.read() == perspective && near_given_.read() == near_given &&
+                far_given_.read() == far_given && aspect_locked_.read() == aspect_was_locked_;
     const auto follow = [&](NumberField& field, double value, double least, double greatest) {
         if (field.follow(std::clamp(value, least, greatest), describe(value))) same = false;
     };
     follow(fov_, fov, workbench::least_fov, workbench::greatest_fov);
     follow(near_, near_shown_, workbench::nearest_plane, workbench::farthest_plane);
     follow(far_, far_shown_, workbench::nearest_plane, workbench::farthest_plane);
+    follow(aspect_, aspect_shown_, workbench::least_aspect, workbench::greatest_aspect);
     if (same) return false;
     take(runtime_.update([&](authoring::Change& change) {
         change.set(perspective_, perspective);
         change.set(near_given_, near_given);
         change.set(far_given_, far_given);
-        for (const auto* field : {&fov_, &near_, &far_}) field->write(change);
+        change.set(aspect_locked_, aspect_was_locked_);
+        for (const auto* field : {&fov_, &near_, &far_, &aspect_}) field->write(change);
     }));
     return true;
 }
