@@ -1372,6 +1372,7 @@ def DistantLight "Light"
         app.settle();
         app.frame();
         for (int i = 0; i < 30 && app.changed; ++i) app.frame();
+        expect(!app.changed, "a still view converges before its image is read");
         auto read = app.viewport.read();
         expect(bool(read), "the view has an image");
         return std::move(*read);
