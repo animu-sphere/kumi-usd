@@ -2,9 +2,17 @@
 #include <workbench/value_text.hpp>
 #pragma warning(push, 0)
 #include <pxr/base/tf/stringUtils.h>
+#include <pxr/base/work/loops.h>
+#include <pxr/usd/usd/attributeQuery.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/primRange.h>
+#include <pxr/usd/usdGeom/camera.h>
+#include <pxr/usd/usdGeom/imageable.h>
+#include <pxr/usd/usdGeom/modelAPI.h>
+#include <pxr/usd/usdGeom/tokens.h>
+#include <pxr/usd/usdGeom/visibilityAPI.h>
 #pragma warning(pop)
+#include <algorithm>
 #include <utility>
 
 PXR_NAMESPACE_USING_DIRECTIVE
@@ -16,6 +24,50 @@ namespace {
 // The prototypes, if they are shown.
 std::vector<UsdPrim> prototypes(const UsdStageRefPtr& stage, const PrimKinds& kinds) {
     return kinds.prototypes ? stage->GetPrototypes() : std::vector<UsdPrim>{};
+}
+
+Shown visibility_at(const UsdAttributeQuery& query, double time) {
+    TfToken value;
+    return query.Get(&value, time) && value == UsdGeomTokens->invisible ? Shown::invisible : Shown::visible;
+}
+
+bool has_draw_mode(const UsdPrim& prim) {
+    TfToken mode;
+    const auto attribute = UsdGeomModelAPI(prim).GetModelDrawModeAttr();
+    return attribute && attribute.Get(&mode) && mode != UsdGeomTokens->inherited;
+}
+
+// What usdview's further columns show, by its rules in UsdviewqUtils::PrimInfo.
+void read_columns(const UsdPrim& prim, double time, PrimRow& row) {
+    row.in_instance = prim.IsInstanceProxy() || prim.IsInPrototype() || prim.IsPrototype();
+    if (!row.active) return;
+    if (const UsdGeomImageable imageable{prim}) {
+        const UsdAttributeQuery query(imageable.GetVisibilityAttr());
+        row.visibility = visibility_at(query, time);
+        row.visibility_animated = query.ValueMightBeTimeVarying();
+    }
+    if (prim.IsA<UsdGeomCamera>()) {
+        TfToken guides;
+        const auto attribute = UsdGeomVisibilityAPI(prim).GetGuideVisibilityAttr();
+        const bool shown = attribute && attribute.Get(&guides) && guides == UsdGeomTokens->visible;
+        row.guides = shown ? Shown::visible : Shown::invisible;
+    }
+    if (row.defined && !row.in_instance && !prim.IsPseudoRoot() && prim.IsModel()) {
+        row.draw_mode = one_line(UsdGeomModelAPI(prim).ComputeModelDrawMode().GetString());
+        if (!has_draw_mode(prim))
+            for (auto above = prim.GetParent(); above && !row.draw_mode_inherited; above = above.GetParent())
+                row.draw_mode_inherited = has_draw_mode(above);
+    }
+}
+
+// Tells each row whether an ancestor hides it. All ancestors of a row have rows.
+void pass_down_visibility(std::vector<PrimRow>& rows) {
+    std::vector<bool> hides; // Whether the last row of each depth hides what is below it.
+    for (auto& row : rows) {
+        hides.resize(row.depth - 1);
+        row.hidden_above = !hides.empty() && hides.back();
+        hides.push_back(row.hidden_above || row.visibility == Shown::invisible);
+    }
 }
 
 PrimRow row_of(const UsdPrim& prim, std::size_t depth) {
@@ -97,7 +149,7 @@ bool shows(const PrimKinds& kinds, const UsdPrim& prim) {
     return predicate(kinds)(prim) && (kinds.prototypes || !prim.IsInPrototype());
 }
 
-PrimRows read_prim_rows(const UsdStageRefPtr& stage, const PrimBrowsing& browsing, Revision revision) {
+PrimRows read_prim_rows(const UsdStageRefPtr& stage, const PrimBrowsing& browsing, double time, Revision revision) {
     PrimRows result{.revision = revision, .search = browsing.search};
     if (!stage) return result;
     if (browsing.search.empty()) {
@@ -106,6 +158,28 @@ PrimRows read_prim_rows(const UsdStageRefPtr& stage, const PrimBrowsing& browsin
         search(stage, browsing, result);
         result.rows = fold(std::move(result.rows), browsing.collapsed);
     }
+    // Resolving values takes most of the time, and OpenUSD reads a stage from several threads safely.
+    WorkParallelForN(result.rows.size(), [&](std::size_t begin, std::size_t end) {
+        for (auto i = begin; i < end; ++i)
+            read_columns(stage->GetPrimAtPath(result.rows[i].path), time, result.rows[i]);
+    });
+    pass_down_visibility(result.rows);
+    result.animated = std::ranges::any_of(result.rows, &PrimRow::visibility_animated);
+    return result;
+}
+
+std::optional<PrimRows> at_time(const PrimRows& rows, const UsdStageRefPtr& stage, double time) {
+    std::optional<PrimRows> result;
+    for (std::size_t i = 0; rows.animated && i < rows.rows.size(); ++i) {
+        const auto& row = rows.rows[i];
+        if (!row.visibility_animated) continue;
+        const UsdGeomImageable imageable(stage->GetPrimAtPath(row.path));
+        const auto visibility = visibility_at(UsdAttributeQuery(imageable.GetVisibilityAttr()), time);
+        if (visibility == row.visibility) continue;
+        if (!result) result = rows;
+        result->rows[i].visibility = visibility;
+    }
+    if (result) pass_down_visibility(result->rows);
     return result;
 }
 

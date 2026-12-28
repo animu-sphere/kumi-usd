@@ -13,6 +13,37 @@ Each entry records:
 - known differences between the compared configurations;
 - where the raw data and the command to reproduce it are kept.
 
+## 2026-12-28: more columns and sideways scrolling in the prim tree
+
+**In short:** the columns for visibility, guides and draw mode, and scrolling sideways, make the prim tree slower. With 100,000 prims below one expanded parent, expanding it takes 294 ms instead of 207, and showing a deactivated prim 56 instead of 30.
+
+In milliseconds from the input until the frame that shows it is submitted: p50, with p95 and p99 in parentheses, over 30 samples in three runs.
+
+| Step | | 1,000 prims | 10,000 prims | 100,000 prims |
+| --- | --- | --- | --- | --- |
+| Expand the parent of all prims | Before | 15.5 (17.6, 29.5) | 27.5 (33.0, 36.2) | 207.0 (222.9, 222.9) |
+| Expand the parent of all prims | Now | 20.9 (26.0, 32.3) | 37.1 (43.0, 43.3) | 294.1 (309.0, 311.9) |
+| Deactivate a prim that has a row | Before | 6.5 (8.5, 8.6) | 9.0 (13.5, 15.0) | 30.1 (34.6, 34.8) |
+| Deactivate a prim that has a row | Now | 13.7 (16.1, 17.2) | 17.6 (19.3, 19.8) | 56.0 (57.0, 57.9) |
+| Select a prim | Before | 15.7 (18.0, 25.7) | 15.9 (21.1, 23.2) | 16.0 (20.1, 22.5) |
+| Select a prim | Now | 19.6 (21.5, 22.6) | 19.5 (24.6, 26.1) | 21.1 (24.5, 25.3) |
+| Scroll the tree | Before | 9.8 (10.9, 11.1) | 9.1 (12.7, 13.5) | 9.7 (12.3, 14.9) |
+| Scroll the tree | Now | 13.1 (16.7, 17.7) | 12.2 (13.3, 14.4) | 12.5 (14.9, 16.8) |
+| End a search | Before | 14.6 (17.8, 18.9) | 26.9 (32.6, 33.1) | 208.8 (237.0, 265.3) |
+| End a search | Now | 19.2 (25.5, 25.5) | 34.8 (38.5, 38.7) | 284.3 (299.0, 309.5) |
+
+- **"Before" was not measured anew.** It is the record of the [next entry](#2026-12-28-kumihimo-0115-and-merlin-0186), with Kumihimo 0.11.5 instead of 0.11.8. Steps that do not concern the tree also took longer this time, so a part of each difference is not due to the columns. It was not separated.
+- **Sideways scrolling was not measured apart from the columns.** An earlier build of the same day with the columns alone took 48 ms for deactivating with 100,000 prims, and 320 for expanding.
+- **Reading the columns from several threads helped.** In single runs with five samples and 100,000 prims, before the frame, expanding took 379 ms with one thread and 319 with several, and deactivating 107 and 45.
+
+**Conditions.** Otherwise as for the next entry, with the KumiUSD commit that adds this one, Storm, and driver 597.16. All prims are of the type Scope, so each has a visibility, and none is animated.
+
+**Correctness.** The tests `workbench` and `ui` compare the rows and the panel after random edits with new ones.
+
+Not measured: animated visibility, deep hierarchies, models, and other machines.
+
+**Reproduce** with the [interaction benchmark](../guides/build.md#interaction-benchmark). All samples are in [`2026-12-28-rtx-a5000-prim-columns.json`](../../benchmarks/interaction/results/2026-12-28-rtx-a5000-prim-columns.json).
+
 ## 2026-12-28: Kumihimo 0.11.5 and Merlin 0.18.6
 
 **In short:** with 100,000 prims, a deactivated prim shows after 30 ms instead of 240, because the prim tree now makes only the rows that differ. With Merlin, a pick takes 1 ms at 1280×720 and 4 ms at 2560×1440 instead of 48 and 213. A highlight with Merlin takes a quarter to 40% of the time, but still 12 to 77 ms a frame.

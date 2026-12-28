@@ -28,6 +28,14 @@ template<class V> void fields(SetVariant& command, V&& visit) {
     visit("variant_set", command.variant_set);
     visit("variant", command.variant);
 }
+template<class V> void fields(SetVisibility& command, V&& visit) {
+    visit("paths", command.paths);
+    visit("visibility", command.visibility);
+}
+template<class V> void fields(ShowGuides& command, V&& visit) {
+    visit("paths", command.paths);
+    visit("shown", command.shown);
+}
 template<class V> void fields(SelectPrims& command, V&& visit) {
     visit("paths", command.paths);
     visit("instances", command.instances);

@@ -5,8 +5,10 @@
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/variantSets.h>
 #include <pxr/usd/usdGeom/camera.h>
+#include <pxr/usd/usdGeom/imageable.h>
 #include <pxr/usd/usdGeom/metrics.h>
 #include <pxr/usd/usdGeom/tokens.h>
+#include <pxr/usd/usdGeom/visibilityAPI.h>
 #pragma warning(pop)
 #include <algorithm>
 #include <cmath>
@@ -31,6 +33,16 @@ bool has_camera(const UsdStageRefPtr& stage, const SdfPath& path) {
 bool loadable(const UsdPrim& prim) {
     return prim && prim.IsActive() && !prim.IsPrototype() && !prim.IsInPrototype() &&
            (prim.IsGroup() || prim.HasAuthoredPayloads());
+}
+
+bool in_instance(const UsdPrim& prim) { return prim.IsInstanceProxy() || prim.IsInPrototype() || prim.IsPrototype(); }
+
+// Whether a property is shown in the prim tree.
+bool has_column(const SdfPath& path) {
+    if (!path.IsPrimPropertyPath()) return false;
+    const auto& name = path.GetNameToken();
+    return name == UsdGeomTokens->visibility || name == UsdGeomTokens->guideVisibility ||
+           name == UsdGeomTokens->modelDrawMode;
 }
 
 TimeRange range_of(const UsdStageRefPtr& stage) { return {stage->GetStartTimeCode(), stage->GetEndTimeCode()}; }
@@ -162,8 +174,7 @@ Result Workbench::run(const SetVariant& command) {
     const auto name = "<" + command.prim.GetString() + ">";
     if (!has_prim(command.prim)) return refused("The stage has no prim at " + name);
     const auto prim = stage()->GetPrimAtPath(command.prim);
-    if (prim.IsInstanceProxy() || prim.IsInPrototype() || prim.IsPrototype())
-        return refused(name + " is in an instance, so it cannot be edited");
+    if (in_instance(prim)) return refused(name + " is in an instance, so it cannot be edited");
     const auto sets = prim.GetVariantSets();
     if (!sets.HasVariantSet(command.variant_set))
         return refused(name + " has no variant set \"" + command.variant_set + "\"");
@@ -182,6 +193,58 @@ Result Workbench::run(const SetVariant& command) {
     }
     settle();
     return succeeded(std::move(diagnostics));
+}
+
+Result Workbench::edit_prims(const SdfPathVector& paths, const std::function<bool(const UsdPrim&)>& editable,
+                             const std::function<bool(UsdPrim)>& edit, std::string reason) {
+    SdfPathSet accepted;
+    for (const auto& path : paths) {
+        if (!has_prim(path)) return refused("The stage has no prim at <" + path.GetString() + ">");
+        const auto prim = stage()->GetPrimAtPath(path);
+        if (prim.IsActive() && !in_instance(prim) && editable(prim)) accepted.insert(path);
+    }
+    if (accepted.empty()) return refused(std::move(reason));
+    std::vector<Diagnostic> diagnostics;
+    const auto edit_all = [&] {
+        bool done = true;
+        for (const auto& path : accepted) done = edit(stage()->GetPrimAtPath(path)) && done;
+        return done;
+    };
+    const bool done = session_.opened->edit_session(edit_all, diagnostics);
+    settle();
+    if (done) return succeeded(std::move(diagnostics));
+    diagnostics.push_back({Diagnostic::Severity::error, "Cannot edit all of the prims"});
+    return {Outcome::failed, std::move(diagnostics), revision_};
+}
+
+Result Workbench::run(const SetVisibility& command) {
+    const auto edit = [&](UsdPrim prim) {
+        const auto attribute = UsdGeomImageable(prim).GetVisibilityAttr();
+        if (command.visibility == Visibility::from_files)
+            return !stage()->GetSessionLayer()->GetAttributeAtPath(attribute.GetPath()) ||
+                   prim.RemoveProperty(UsdGeomTokens->visibility);
+        const auto& wanted =
+            command.visibility == Visibility::invisible ? UsdGeomTokens->invisible : UsdGeomTokens->inherited;
+        TfToken now;
+        if (!attribute.ValueMightBeTimeVarying() && attribute.Get(&now) && now == wanted) return true;
+        return attribute.Set(wanted);
+    };
+    return edit_prims(
+        command.paths, [](const UsdPrim& prim) { return bool(UsdGeomImageable(prim)); }, edit,
+        "No prim to show or hide is active, imageable and outside of instances");
+}
+
+Result Workbench::run(const ShowGuides& command) {
+    const auto edit = [&](UsdPrim prim) {
+        // Applying it again would only make OpenUSD compose the prim anew.
+        const auto api =
+            prim.HasAPI<UsdGeomVisibilityAPI>() ? UsdGeomVisibilityAPI(prim) : UsdGeomVisibilityAPI::Apply(prim);
+        return api &&
+               api.CreateGuideVisibilityAttr().Set(command.shown ? UsdGeomTokens->visible : UsdGeomTokens->invisible);
+    };
+    return edit_prims(
+        command.paths, [](const UsdPrim& prim) { return prim.IsA<UsdGeomCamera>(); }, edit,
+        "No prim to show or hide the guides of is an active camera outside of instances");
 }
 
 Result Workbench::not_opened(const std::string& path, std::vector<Diagnostic> diagnostics) {
@@ -552,6 +615,13 @@ void Workbench::drop_outdated(const usd::StageChanges& changes) {
             std::ranges::any_of(prim_rows_->rows, [&](const PrimRow& row) { return parents.contains(row.path); });
     }
 
+    prim_rows_outdated_ = prim_rows_outdated_ || std::ranges::any_of(changes.resynced, has_column) ||
+                          std::ranges::any_of(changes.changed, has_column);
+    // Changes of the root can place animated values at other times.
+    if (prim_rows_ && prim_rows_->animated &&
+        std::ranges::find(changes.changed, SdfPath::AbsoluteRootPath()) != changes.changed.end())
+        prim_rows_outdated_ = true;
+
     if (session_.selection.size() == 1) {
         const auto& prim = session_.selection.front();
         const auto of_prim = [&](const SdfPath& path) { return path.GetPrimPath() == prim || shared(path); };
@@ -619,6 +689,13 @@ bool Workbench::has_prim(const SdfPath& path) const {
 bool Workbench::selection_loadable() const {
     return std::ranges::any_of(session_.selection,
                                [this](const SdfPath& path) { return loadable(stage()->GetPrimAtPath(path)); });
+}
+
+bool Workbench::selection_has_session_visibility() const {
+    return std::ranges::any_of(session_.selection, [this](const SdfPath& path) {
+        return path.IsPrimPath() &&
+               stage()->GetSessionLayer()->GetAttributeAtPath(path.AppendProperty(UsdGeomTokens->visibility));
+    });
 }
 
 const Sphere& Workbench::stage_bounds() const {
@@ -691,9 +768,15 @@ std::shared_ptr<const SubtreeCounts> Workbench::subtree_counts() const {
 }
 
 std::shared_ptr<const PrimRows> Workbench::prim_rows() const {
-    if (prim_rows_ && !prim_rows_outdated_) return prim_rows_;
-    auto read = read_prim_rows(stage(), session_.browsing, revision_);
+    if (prim_rows_ && !prim_rows_outdated_) {
+        if (std::exchange(prim_rows_time_, session_.time) != session_.time)
+            if (auto rows = at_time(*prim_rows_, stage(), session_.time))
+                prim_rows_ = std::make_shared<const PrimRows>(*std::move(rows));
+        return prim_rows_;
+    }
+    auto read = read_prim_rows(stage(), session_.browsing, session_.time, revision_);
     prim_rows_outdated_ = false;
+    prim_rows_time_ = session_.time;
     // Whoever has the same rows already need not take them in again.
     if (!prim_rows_ || read != *prim_rows_) prim_rows_ = std::make_shared<const PrimRows>(std::move(read));
     return prim_rows_;

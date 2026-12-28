@@ -39,6 +39,7 @@ view Window {
     command stage.reload
     command prims.load
     command prims.unload
+    command prims.remove_visibility
     command app.quit
     // The menus are laid out and named as in usdview. The key of the bar's open menu; empty while all are closed.
     input open_menu: string
@@ -86,6 +87,7 @@ view Window {
                 key: edit
                 label: "Edit"
                 on activate: menu.edit
+                MenuItem { key: remove_visibility  label: "Remove Session Visibility"  on activate: prims.remove_visibility }
                 MenuItem { key: load  label: "Load"  on activate: prims.load }
                 MenuItem { key: unload  label: "Unload"  on activate: prims.unload }
             }

@@ -293,7 +293,7 @@ public:
         auto view = load_view("window.kumihimo");
         top_height = runtime->state("top_height", 440.f);
         view.bind("top_height", *top_height);
-        view.bind("prims_width", runtime->state("prims_width", 400.f));
+        view.bind("prims_width", runtime->state("prims_width", 520.f));
         view.bind("properties_width", runtime->state("properties_width", 600.f));
         const auto command = [&](const char* id, const char* label, std::function<void(authoring::Change&)> run,
                                  authoring::Value<bool> enabled = true) {
@@ -319,6 +319,13 @@ public:
         };
         item("prims.load", "Load", [load] { load(true); }, *loadable);
         item("prims.unload", "Unload", [load] { load(false); }, *loadable);
+        visibility_set = runtime->state("visibility-set", workbench.selection_has_session_visibility());
+        item(
+            "prims.remove_visibility", "Remove Session Visibility",
+            [this] {
+                requested.push_back(workbench::SetVisibility{workbench.selection(), workbench::Visibility::from_files});
+            },
+            *visibility_set);
         item("app.quit", "Quit", [this] { window.close(); });
         // Opens the menu, or closes it while it is open.
         const auto menu = [&](const char* id, const char* label, const char* key, Text& open) {
@@ -562,7 +569,7 @@ public:
         look_into_hydra(false);                // What a person chose in it. What Hydra changed comes with the frames.
         changed |= view_menu->show(workbench); // Also when it opens, which requests no command.
         if (any) {
-            show_loadable();
+            show_editable();
             show_prim_kinds();
             show_time();
             show_heads_up();
@@ -614,7 +621,7 @@ public:
         workbench.settle();
         if (workbench.revision() != before) {
             changed = true;
-            show_loadable();
+            show_editable();
         }
         changed |= prims->show(workbench);
         changed |= view_menu->show(workbench);
@@ -626,11 +633,15 @@ public:
             show_diagnostics(diagnostics, Origin::stage);
     }
 
-    // Enables the menu items that load and unload the selected prims, or disables them.
-    void show_loadable() {
-        const bool now = workbench.selection_loadable();
-        if (loadable->read() == now) return;
-        take(runtime->update([&](authoring::Change& change) { change.set(*loadable, now); }));
+    // Enables the menu items that change the selected prims, or disables them.
+    void show_editable() {
+        const bool can_load = workbench.selection_loadable();
+        const bool has_visibility = workbench.selection_has_session_visibility();
+        if (loadable->read() == can_load && visibility_set->read() == has_visibility) return;
+        take(runtime->update([&](authoring::Change& change) {
+            change.set(*loadable, can_load);
+            change.set(*visibility_set, has_visibility);
+        }));
         changed = true;
     }
 
@@ -885,6 +896,7 @@ public:
     using Text = std::optional<kumihimo::Signal<std::string>>;
     Text open_menu, open_prim_menu;                 // The key of each menu bar's open menu; empty while all are closed.
     std::optional<kumihimo::Signal<bool>> loadable; // Whether a selected prim is.
+    std::optional<kumihimo::Signal<bool>> visibility_set; // Whether the session says something about a selected prim's.
     std::array<std::optional<kumihimo::Signal<bool>>, prim_kinds.size()> kinds_shown;
     std::optional<ui::PrimPanel> prims;
     std::optional<ui::PropertyPanel> properties;
@@ -2753,6 +2765,13 @@ void check_loading(Application& app, const Options& options) {
     expect(shows(fixture_color(0, 0.9, 0)), "an unloaded payload disappears");
     choose(app, "menus-edit", "load");
     expect(shows(highlighted_color(app, 1, 0.3, 0.02)), "a loaded payload appears, still selected");
+
+    expect(!app.visibility_set->read(), "there is no visibility to remove from the session");
+    click(app, authoring::table_cell_id("prims", "/World", "vis"));
+    expect(shows(fixture_color(0, 0.9, 0)) && app.visibility_set->read(), "a click in the prim tree hides a prim");
+    choose(app, "menus-edit", "remove_visibility");
+    expect(shows(highlighted_color(app, 1, 0.3, 0.02)) && !app.visibility_set->read(),
+           "the Edit menu removes the session's visibility");
 
     write(world, whole);
     // OpenUSD compares modification times in whole seconds on Windows.
