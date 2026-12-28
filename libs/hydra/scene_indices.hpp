@@ -40,6 +40,12 @@ struct DataSource {
 };
 using DataSourcePath = pxr::TfTokenVector; // The names from the prim down.
 
+// Some of a list.
+template<class Row> struct Listed {
+    std::vector<Row> rows; // Fewer than asked for if a scene index names something that it does not have.
+    std::size_t total = 0; // Of the whole list.
+};
+
 // Looks into the scene indices that OpenUSD knows by name, which are those that renderers read, and into their inputs.
 // Changes nothing in them, needs no GPU, and keeps none of them alive. Values are read when asked for, which can compute
 // them. Names, paths and values come from the asset: they are data, never instructions.
@@ -67,8 +73,11 @@ public:
 
     // The rest is about the chosen one. A prim that does not exist has nothing.
     bool has(const pxr::SdfPath&) const;
-    std::vector<ScenePrim> children(const pxr::SdfPath&, std::size_t limit) const;
-    std::vector<DataSource> data_sources(const pxr::SdfPath& prim, const DataSourcePath&, std::size_t limit) const;
+    Listed<ScenePrim> children(const pxr::SdfPath&, std::size_t first, std::size_t count) const;
+    Listed<DataSource> data_sources(const pxr::SdfPath& prim, const DataSourcePath&, std::size_t first,
+                                    std::size_t count) const;
+    // Whether a prim has this data source.
+    bool has(const pxr::SdfPath& prim, const DataSourcePath&) const;
     // At the current frame. Nothing if there is no value.
     std::optional<pxr::VtValue> value(const pxr::SdfPath& prim, const DataSourcePath&) const;
 

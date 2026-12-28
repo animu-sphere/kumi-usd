@@ -150,8 +150,9 @@ void ScenePanel::add_prims(Content& content, const hydra::ScenePrim& prim, std::
     content.prims[at].branch = true;
     if (!expanded_prims_.contains(prim.path)) return;
     const auto room = row_limit - content.prims.size();
-    const auto children = scene_.children(prim.path, room + 1); // One more tells that some are left out.
-    for (const auto& child : children) {
+    const auto children = scene_.children(prim.path, 0, room);
+    if (children.total > room) content.complete = false;
+    for (const auto& child : children.rows) {
         if (content.prims.size() == row_limit) {
             content.complete = false;
             break;
@@ -159,11 +160,14 @@ void ScenePanel::add_prims(Content& content, const hydra::ScenePrim& prim, std::
         add_prims(content, child, depth + 1);
     }
     content.prims[at].expanded = content.prims.size() > at + 1;
-    content.prims[at].branch = !children.empty();
+    content.prims[at].branch = children.total > 0;
 }
 
 void ScenePanel::add_sources(Content& content, const hydra::DataSourcePath& path, std::size_t depth) {
-    for (const auto& [name, kind] : scene_.data_sources(prim_, path, row_limit - content.sources.size() + 1)) {
+    const auto room = row_limit - content.sources.size();
+    const auto sources = scene_.data_sources(prim_, path, 0, room);
+    if (sources.total > room) content.complete = false;
+    for (const auto& [name, kind] : sources.rows) {
         if (content.sources.size() == row_limit) {
             content.complete = false;
             return;

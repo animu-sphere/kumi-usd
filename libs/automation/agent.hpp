@@ -22,6 +22,9 @@ namespace kumiusd::automation {
 //   observe.session, observe.stage, observe.presentation    None.
 //   observe.prims                                            As inspection::PrimQuery, with the kinds one by one.
 //   observe.properties, .value, .metadata, .layers, .composition    `path`, and as inspection::Page.
+//   observe.hydra_scenes                                     None.
+//   observe.hydra_prims, .hydra_sources, .hydra_value        As inspection::HydraQuery.
+//   observe.debug_flags                                      As inspection::FlagQuery.
 //   observe.diagnostics                                      `after` and `count`.
 //   command.list        None. The commands with their arguments, and what this agent may do with each.
 //   command.run         `command`, its `arguments`, and `based_on`, the revision that the agent has seen, if it matters.

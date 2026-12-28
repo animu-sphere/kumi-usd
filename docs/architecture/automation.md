@@ -36,7 +36,7 @@ Code in the application's process can work as an agent through [`Agent::call`](.
 
 | Operation | Does |
 | --- | --- |
-| `observe.session`, `.stage`, `.prims`, `.properties`, `.value`, `.metadata`, `.layers`, `.composition`, `.presentation`, `.diagnostics` | Gives an [observation](inspection.md#implemented-snapshots) |
+| `observe.session`, `.stage`, `.prims`, `.properties`, `.value`, `.metadata`, `.layers`, `.composition`, `.presentation`, `.diagnostics`, `.hydra_scenes`, `.hydra_prims`, `.hydra_sources`, `.hydra_value`, `.debug_flags` | Gives an [observation](inspection.md#implemented-snapshots) |
 | `command.list` | Lists the [commands](commands.md#implemented-commands) with their arguments, defaults and choices, and what agents may do with each |
 | `command.run` | Runs a command, or lets it wait for approval |
 | `command.result`, `command.withdraw` | Tells what became of a request that had to wait, or gives it up |

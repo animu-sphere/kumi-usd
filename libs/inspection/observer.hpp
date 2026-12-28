@@ -1,11 +1,14 @@
 #pragma once
 
+#include <hydra/scene_indices.hpp>
 #include <inspection/diagnostic_log.hpp>
 #include <inspection/host.hpp>
 #include <inspection/observed.hpp>
+#include <workbench/debug_flags.hpp>
 #include <workbench/workbench.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -125,6 +128,58 @@ struct Diagnostics {
     std::optional<std::uint64_t> next; // The number to continue after. Nothing if these were the last.
 };
 
+// ---- Hydra ----
+// The scene as Hydra had it for the last frame, whose time is that of the values.
+
+struct HydraScenes {
+    static constexpr std::size_t row_limit = 1000;
+
+    State state;
+    std::vector<hydra::SceneIndexEntry> rows; // The first of them, as many as the limit allows.
+    std::size_t total = 0;
+};
+
+// Asks about a prim in one of them.
+struct HydraQuery {
+    static constexpr std::size_t count_limit = 1000;
+
+    std::string index; // The key of the scene index. Empty for the first one.
+    pxr::SdfPath prim = pxr::SdfPath::AbsoluteRootPath();
+    std::vector<std::string> source = {}; // The names from the prim down to a data source.
+    std::size_t first = 0;                // From here on, a page needs the number of the pages before.
+    std::size_t count = 100;
+    // Counts what this scene index passed on since it was first asked about, also as time passes. Refused if it has
+    // another number by now.
+    std::optional<std::uint64_t> scene = {};
+};
+template<class Row> struct HydraPage {
+    State state;
+    HydraQuery query; // With the scene index and its number, whether they were given or not.
+    std::vector<Row> rows;
+    std::size_t total = 0;          // Of all pages.
+    std::optional<HydraQuery> next; // Nothing after the last one.
+};
+struct HydraValue : HydraPage<workbench::ValueRow> {
+    static constexpr std::size_t line_limit = 5000; // Of a value that is no array.
+
+    std::string type;
+    bool array = false;   // The rows are its elements, otherwise lines.
+    bool complete = true; // All pages together have the whole value.
+};
+
+// Which of OpenUSD's debug flags to list, by name.
+struct FlagQuery {
+    static constexpr std::size_t count_limit = 1000;
+
+    std::string name;  // Lists only flags whose name contains this, in upper or lower case.
+    std::string after; // Continues after this flag.
+    std::size_t count = 100;
+};
+struct Flags {
+    std::vector<workbench::DebugFlag> rows;
+    std::optional<FlagQuery> next; // Nothing after the last page.
+};
+
 // Tells people, agents and tests what the application is doing. Changes nothing, reads no image back and waits for
 // nothing. Use it from the workbench's thread. What it borrows outlives it.
 //
@@ -150,6 +205,15 @@ public:
     // The messages after the one with this number, oldest first.
     Observed<Diagnostics> diagnostics(std::uint64_t after = 0, std::size_t count = 100) const;
 
+    // The scene indices that OpenUSD knows by name, and their inputs. Hydra can be asked only while the last frame
+    // shows the current revision, because until then it still refers to prims that may be gone.
+    Observed<HydraScenes> hydra_scenes() const;
+    Observed<HydraPage<hydra::ScenePrim>> hydra_prims(const HydraQuery& = {}) const; // The children of the prim.
+    Observed<HydraPage<hydra::DataSource>> hydra_sources(const HydraQuery&) const;   // Of the prim, or in another one.
+    Observed<HydraValue> hydra_value(const HydraQuery&) const;
+    // They belong to the process, so they need no stage.
+    Observed<Flags> debug_flags(const FlagQuery& = {}) const;
+
 private:
     State state() const;
     // Why the stage cannot be read as of a revision, if it cannot.
@@ -158,10 +222,22 @@ private:
     // Cuts rows that were read as a whole down to the page.
     template<class Rows, class Row> Observed<Paged<Rows>> cut(Rows, std::vector<Row> Rows::*, const Page&) const;
     template<class Rows> Observed<Paged<Rows>> paged(Rows, std::size_t total, const Page&) const;
+    std::optional<Unavailable> hydra_unreadable() const;
+    // The scene index that the query asks about. Completes the query.
+    Observed<const hydra::SceneIndices*> look(HydraQuery&) const;
+    // Says where the next page starts.
+    template<class Page> Observed<Page> finish(Page) const;
 
     const workbench::Workbench& workbench_;
     const DiagnosticLog& log_;
     const Host* host_;
+    // Those that were asked about. Each hears that its scene changed, which is all that they cost a frame.
+    struct Watched {
+        hydra::SceneIndices scene;
+        std::uint64_t number = 0;
+    };
+    mutable std::map<std::string, Watched> watched_; // By their keys.
+    mutable std::uint64_t last_number_ = 0;          // Given to any of them.
 };
 
 } // namespace kumiusd::inspection

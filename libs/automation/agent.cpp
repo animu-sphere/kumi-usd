@@ -82,6 +82,27 @@ const std::map<std::string, Observation, std::less<>> observations{
      [](const Observer& from, const JsObject& arguments) { return observe(from, &Observer::layers, arguments); }},
     {"observe.composition",
      [](const Observer& from, const JsObject& arguments) { return observe(from, &Observer::composition, arguments); }},
+    {"observe.hydra_scenes",
+     [](const Observer& from, const JsObject& arguments) {
+         read_nothing(arguments);
+         return reply(from.hydra_scenes());
+     }},
+    {"observe.hydra_prims",
+     [](const Observer& from, const JsObject& arguments) {
+         return reply(from.hydra_prims(read_hydra_query(arguments)));
+     }},
+    {"observe.hydra_sources",
+     [](const Observer& from, const JsObject& arguments) {
+         return reply(from.hydra_sources(read_hydra_query(arguments)));
+     }},
+    {"observe.hydra_value",
+     [](const Observer& from, const JsObject& arguments) {
+         return reply(from.hydra_value(read_hydra_query(arguments)));
+     }},
+    {"observe.debug_flags",
+     [](const Observer& from, const JsObject& arguments) {
+         return reply(from.debug_flags(read_flag_query(arguments)));
+     }},
     {"observe.diagnostics",
      [](const Observer& from, const JsObject& arguments) {
          const auto [after, count] = read_messages_query(arguments);

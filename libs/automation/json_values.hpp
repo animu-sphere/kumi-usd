@@ -86,6 +86,11 @@ inline JsValue write(const SdfPathVector& values) {
     for (const auto& value : values) result.push_back(write(value));
     return result;
 }
+inline JsValue write(const std::vector<std::string>& values) {
+    JsArray result;
+    for (const auto& value : values) result.push_back(write(value));
+    return result;
+}
 template<class T> JsValue write(const std::optional<T>& value) { return value ? write(*value) : JsValue(); }
 inline JsValue write(const Instances& instances) {
     JsObject result;
@@ -180,6 +185,10 @@ inline const JsObject& object(const JsValue& from) {
     return from.GetJsObject();
 }
 inline void read(const JsValue& from, SdfPathVector& values) {
+    values.clear();
+    for (const auto& each : array(from)) read(each, values.emplace_back());
+}
+inline void read(const JsValue& from, std::vector<std::string>& values) {
     values.clear();
     for (const auto& each : array(from)) read(each, values.emplace_back());
 }

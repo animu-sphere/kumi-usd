@@ -145,6 +145,7 @@ void offers_the_operations(const std::string& fixture) {
             arguments[argument] = type == "string"    ? JsValue(argument == "command" ? "time.step" : "/World/Object")
                                   : type == "boolean" ? JsValue(true)
                                   : type == "object"  ? JsValue(JsObject{})
+                                  : type == "array"   ? JsValue(JsArray{JsValue("xform")})
                                                       : JsValue(1);
         }
         const auto result = call(app, name, arguments);
@@ -152,7 +153,7 @@ void offers_the_operations(const std::string& fixture) {
         check(!failed(result) || text(content(result), "reason") != "invalid" ||
               write_line(content(result)).find("argument") == std::string::npos);
     }
-    check(names.size() == 14);
+    check(names.size() == 19);
 
     check(!failed(call(app, "observe_prims")));
     // A client that shows a model only text gives it the same.

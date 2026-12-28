@@ -6,7 +6,7 @@ M3 authors only to the session layer and saves nothing, as before. Later milesto
 
 ## Order of work
 
-1. **Hydra's scene indices and OpenUSD's debug flags as observations,** so that agents see what [people do](../architecture/stage-session.md#implemented-hydra-scene-debugger-and-debug-flags).
+1. **The exit criteria on a real scene:** the same operations by a person and by an agent, on one of the [published scenes](../performance/workloads.md#published-scenes). So far only tests with small scenes have done both.
 
 The known defect with [Storm's empty viewport](../reports/2026-12-27-storm-blank-viewport.md) is still open, and makes the Storm test fail now and then. It has no place in this order yet.
 

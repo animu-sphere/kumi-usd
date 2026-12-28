@@ -24,6 +24,12 @@ pxr::JsObject write_observation(const inspection::Paged<workbench::CompositionRo
 pxr::JsObject write_observation(const inspection::Presentation&);
 pxr::JsObject write_observation(const inspection::Diagnostics&, std::size_t count); // As it was asked for.
 
+pxr::JsObject write_observation(const inspection::HydraScenes&);
+pxr::JsObject write_observation(const inspection::HydraPage<hydra::ScenePrim>&);
+pxr::JsObject write_observation(const inspection::HydraPage<hydra::DataSource>&);
+pxr::JsObject write_observation(const inspection::HydraValue&);
+pxr::JsObject write_observation(const inspection::Flags&); // Their texts come from OpenUSD and its plugins.
+
 pxr::JsObject write_unavailable(const inspection::Unavailable&); // `why` and `reason`.
 pxr::JsArray write_diagnostics(const std::vector<usd::Diagnostic>&);
 
@@ -31,6 +37,8 @@ pxr::JsArray write_diagnostics(const std::vector<usd::Diagnostic>&);
 inspection::PrimQuery read_prim_query(const pxr::JsObject&);
 // Of an object and its page.
 std::pair<pxr::SdfPath, inspection::Page> read_page(const pxr::JsObject&);
+inspection::HydraQuery read_hydra_query(const pxr::JsObject&);
+inspection::FlagQuery read_flag_query(const pxr::JsObject&);
 // Of the messages: the number to start after, and how many.
 std::pair<std::uint64_t, std::size_t> read_messages_query(const pxr::JsObject&);
 

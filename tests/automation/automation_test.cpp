@@ -4,6 +4,9 @@
 #include <automation/command_text.hpp>
 #include <automation/command_trace.hpp>
 #pragma warning(push, 0)
+#include <pxr/imaging/hd/retainedDataSource.h>
+#include <pxr/imaging/hd/retainedSceneIndex.h>
+#include <pxr/imaging/hd/sceneIndex.h>
 #include <pxr/base/js/json.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/prim.h>
@@ -312,12 +315,25 @@ JsObject run_of(const char* command, JsObject arguments = {}) {
     return {{"command", JsValue(command)}, {"arguments", std::move(arguments)}};
 }
 
+// A window that has always just shown the stage.
+struct Window : kumiusd::inspection::Host {
+    explicit Window(const Workbench& workbench) : workbench(workbench) {}
+    kumiusd::inspection::Observed<kumiusd::inspection::Frame> last_frame() const override {
+        return kumiusd::inspection::Frame{.id = 1, .revision = workbench.revision()};
+    }
+    kumiusd::inspection::Observed<kumiusd::inspection::Presentation> presentation() const override {
+        return kumiusd::inspection::Unavailable{kumiusd::inspection::Unavailable::Why::unsupported, "Not here"};
+    }
+    const Workbench& workbench;
+};
+
 struct Session {
     Session() { workbench.use(&renderer); }
     FakeRenderer renderer;
     Workbench workbench;
     kumiusd::inspection::DiagnosticLog log;
-    kumiusd::inspection::Observer observer{workbench, log};
+    Window window{workbench};
+    kumiusd::inspection::Observer observer{workbench, log, &window};
 };
 
 void keeps_asset_text_apart() {
@@ -357,6 +373,46 @@ void keeps_asset_text_apart() {
     check(evil_in("observe.layers", at("/Evil.evil:Evil")) >= 3);
     check(evil_in("observe.composition", at("/Evil")) >= 3);
     check(evil_in("observe.diagnostics") == 1);
+
+    // Hydra's names can come from the scene too.
+    const auto scene = HdRetainedSceneIndex::New();
+    const TfToken name("Evil");
+    scene->AddPrims({{prim, name,
+                      HdRetainedContainerDataSource::New(
+                          name, HdRetainedTypedSampledDataSource<std::string>::New("Evil"), TfToken("Evil2"),
+                          HdRetainedTypedSampledDataSource<VtStringArray>::New(VtStringArray{"Evil", "Evil"}))}});
+    HdSceneIndexNameRegistry::GetInstance().RegisterNamedSceneIndex("Evil", scene);
+    const auto in_hydra = [](const char* source = nullptr) {
+        JsObject query{{"prim", JsValue("/Evil")}, {"count", JsValue(1)}};
+        if (source) query["source"] = JsArray{JsValue(source)};
+        return query;
+    };
+    check(evil_in("observe.hydra_scenes") == 2);              // Its key and its name.
+    check(evil_in("observe.hydra_prims") == 3);               // The index, the path and the type.
+    check(evil_in("observe.hydra_sources", in_hydra()) == 5); // Also the index and the prim for the next page.
+    check(evil_in("observe.hydra_value", in_hydra("Evil")) == 4);
+    check(evil_in("observe.hydra_value", in_hydra("Evil2")) == 7);
+    const auto elements = result_of(agent.call("observe.hydra_value", in_hydra("Evil2")));
+    const auto second = result_of(agent.call("observe.hydra_value", member(member(elements, "asset"), "next")));
+    check(second.at("first").GetUInt64() == 1 && !member(second, "asset").contains("next") &&
+          second.at("array").GetBool() && second.at("complete").GetBool());
+    count_evil(agent.call("observe.hydra_value", in_hydra("EvilNone")));
+    count_evil(agent.call("observe.hydra_prims", {{"index", JsValue("EvilNone")}}));
+    check_error(agent.call("observe.hydra_value", {{"source", JsValue("Evil")}}), "invalid");
+
+    // What the list of flags says is what the command takes.
+    const auto flag = [&] {
+        const auto rows = result_of(agent.call("observe.debug_flags", {{"name", JsValue("USD_CHANGES")}})).at("rows");
+        return rows.GetJsArray().at(0).GetJsObject();
+    };
+    check(!flag().at("on").GetBool());
+    check(outcome_of(agent.call("command.run", run_of("debug.flag", {{"name", flag().at("name")}}))) == "succeeded");
+    check(flag().at("on").GetBool());
+    check(workbench.execute({SetDebugFlag{"USD_CHANGES", false}}).outcome == Outcome::succeeded);
+    const auto some = result_of(agent.call("observe.debug_flags", {{"count", JsValue(1)}}));
+    check(result_of(agent.call("observe.debug_flags", member(member(some, "asset"), "next"))).at("rows") !=
+          some.at("rows"));
+
     count_evil(agent.call("command.run", run_of("selection.set", {{"paths", JsArray{JsValue("/EvilNowhere")}}})));
     count_evil(agent.call("observe.properties", at("/EvilNowhere")));
     count_evil(agent.call("observe.properties", at("Evil Evil")));
