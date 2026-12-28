@@ -17,6 +17,15 @@ kumihimo::Modifiers modifiers() {
     return {down(VK_SHIFT), down(VK_CONTROL), down(VK_MENU), down(VK_LWIN) || down(VK_RWIN)};
 }
 
+// Of a mouse message, which says itself whether Shift and Control were held. The state of the keys can already be another
+// one, for example after another window became active.
+kumihimo::Modifiers mouse_modifiers(WPARAM w) {
+    auto result = modifiers();
+    result.shift = (w & MK_SHIFT) != 0;
+    result.control = (w & MK_CONTROL) != 0;
+    return result;
+}
+
 std::optional<kumihimo::Key> key(WPARAM code) {
     using kumihimo::Key;
     if (code >= 'A' && code <= 'Z') return Key(int(Key::a) + int(code - 'A'));
@@ -130,14 +139,14 @@ template<class Event> void Window::push(Event event) {
     input_.push_back({std::chrono::duration_cast<std::chrono::microseconds>(now), std::move(event)});
 }
 
-void Window::press(kumihimo::PointerButton button, LPARAM position) {
+void Window::press(kumihimo::PointerButton button, WPARAM held, LPARAM position) {
     SetCapture(handle_);
     captured_ = true;
-    push(kumihimo::PointerDown{mouse, logical(position), button, modifiers()});
+    push(kumihimo::PointerDown{mouse, logical(position), button, mouse_modifiers(held)});
 }
 
 void Window::release(kumihimo::PointerButton button, WPARAM held, LPARAM position) {
-    push(kumihimo::PointerUp{mouse, logical(position), button, modifiers()});
+    push(kumihimo::PointerUp{mouse, logical(position), button, mouse_modifiers(held)});
     if (held & (MK_LBUTTON | MK_MBUTTON | MK_RBUTTON)) return;
     captured_ = false; // Before the message that this sends.
     ReleaseCapture();
@@ -179,7 +188,7 @@ LRESULT Window::handle_message(UINT type, WPARAM w, LPARAM l) {
                 TRACKMOUSEEVENT track{sizeof(track), TME_LEAVE, handle_, 0};
                 leaving_ = TrackMouseEvent(&track) != FALSE;
             }
-            push(PointerMove{mouse, logical(l), modifiers()});
+            push(PointerMove{mouse, logical(l), mouse_modifiers(w)});
             return 0;
         case WM_MOUSELEAVE:
             leaving_ = false;
@@ -187,13 +196,13 @@ LRESULT Window::handle_message(UINT type, WPARAM w, LPARAM l) {
             if (!captured_) push(PointerCancel{mouse});
             return 0;
         case WM_LBUTTONDOWN:
-            press(PointerButton::primary, l);
+            press(PointerButton::primary, w, l);
             return 0;
         case WM_MBUTTONDOWN:
-            press(PointerButton::middle, l);
+            press(PointerButton::middle, w, l);
             return 0;
         case WM_RBUTTONDOWN:
-            press(PointerButton::secondary, l);
+            press(PointerButton::secondary, w, l);
             return 0;
         case WM_LBUTTONUP:
             release(PointerButton::primary, w, l);
@@ -223,7 +232,7 @@ LRESULT Window::handle_message(UINT type, WPARAM w, LPARAM l) {
             const auto distance = float(GET_WHEEL_DELTA_WPARAM(w)) / WHEEL_DELTA * notch;
             push(Scroll{{float(at.x) / scale(), float(at.y) / scale()},
                         type == WM_MOUSEWHEEL ? Point{0, -distance} : Point{distance, 0},
-                        modifiers()});
+                        mouse_modifiers(w)});
             return 0;
         }
         case WM_KEYDOWN:
