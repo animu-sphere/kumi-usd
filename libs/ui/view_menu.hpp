@@ -10,7 +10,7 @@
 
 namespace kumiusd::ui {
 
-// The menu bar over the viewport: how the scene is shown, what a click selects, and the camera. Shows the workbench's
+// The menu bar over the viewport: the renderer, how the scene is shown, what a click selects, and the camera. Shows the workbench's
 // settings, and changes them only by submitting commands. Also takes the keys that its items show, except those that
 // also work elsewhere in the window.
 class ViewMenu {
@@ -19,10 +19,12 @@ public:
     // What a person wants of the image in the view, which the workbench does not have.
     enum class ImageRequest { copy, save };
     using Request = std::function<void(ImageRequest)>;
+    using OpenSettings = std::function<void(kumihimo::authoring::Change&)>; // All of the renderer's, in a dialog.
 
     // Construct it before the runtime mounts. `submit` and `request` are called while the runtime handles input, so they
     // must only keep what they are given, for execution afterwards. The view is apps/kumi-usd/views/view_menu.kumihimo.
-    ViewMenu(kumihimo::authoring::Runtime&, kumihimo::authoring::LoadedView, Submit submit, Request request);
+    ViewMenu(kumihimo::authoring::Runtime&, kumihimo::authoring::LoadedView, Submit submit, Request request,
+             OpenSettings open_settings);
     ViewMenu(const ViewMenu&) = delete;
     ViewMenu& operator=(const ViewMenu&) = delete;
 
@@ -31,8 +33,9 @@ public:
     // Shows the workbench's current state. False if the menu already did.
     bool show(const workbench::Workbench&);
     // Submits what a key asks for: Ctrl with a digit chooses a shading mode, with = or + raises the complexity and
-    // with - lowers it, with B shows bounding boxes or hides them, and with D the heads-up display. Give it every event after the runtime, with what
-    // the runtime made of it.
+    // with - lowers it, with B shows bounding boxes or hides them, and with D the heads-up display, with P pauses the
+    // renderer or lets it go on, and with \ stops it or starts it again. Give it every event after the runtime, with
+    // what the runtime made of it.
     void handle(const kumihimo::InputEvent&, const kumihimo::authoring::RuntimeUpdate&, const workbench::Workbench&);
 
     // The key of the open menu; empty while all are closed.
@@ -56,7 +59,10 @@ private:
     // By their names in the view.
     std::map<std::string, kumihimo::Signal<std::string>> texts_;
     std::map<std::string, kumihimo::Signal<bool>> switches_;
-    kumihimo::Signal<std::vector<kumihimo::authoring::ViewRecord>> camera_items_;
+    using Records = std::vector<kumihimo::authoring::ViewRecord>;
+    kumihimo::Signal<Records> camera_items_;
+    // The renderer's outputs and those of its settings that are on or off.
+    kumihimo::Signal<Records> output_items_, flag_items_;
 };
 
 } // namespace kumiusd::ui

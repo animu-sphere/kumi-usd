@@ -74,9 +74,14 @@ HeadsUpText heads_up(const workbench::Workbench& workbench, const RenderFigures&
     if (!shown.shown) return result;
 
     Lines renderer;
-    renderer.add("Hydra", figures.renderer);
+    const auto* controls = workbench.renderer();
+    renderer.add("Hydra", figures.renderer + (controls && controls->paused()    ? " (paused)"
+                                              : controls && controls->stopped() ? " (stopped)"
+                                                                                : ""));
     renderer.add("Hgi", figures.hgi);
     renderer.add("Size", std::to_string(figures.width) + " x " + std::to_string(figures.height));
+    if (const auto& output = workbench.display().output; output != workbench::DisplaySettings{}.output)
+        renderer.add("AOV", output.GetString());
     result.renderer = renderer.take();
 
     if (shown.camera) {

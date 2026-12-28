@@ -68,6 +68,30 @@ constexpr std::array switches{
     Switch{"hud_gpu", [](DisplaySettings& display) -> bool& { return display.heads_up.gpu; }},
 };
 
+std::vector<authoring::ViewRecord> output_items(const pxr::TfTokenVector& outputs) {
+    std::vector<authoring::ViewRecord> result;
+    for (const auto& output : outputs) result.push_back({{"name", output.GetString()}});
+    return result;
+}
+
+std::vector<authoring::ViewRecord> flag_items(const std::vector<workbench::RendererSetting>& settings) {
+    std::vector<authoring::ViewRecord> result;
+    for (const auto& setting : settings)
+        if (const auto* on = std::get_if<bool>(&setting.value))
+            result.push_back({{"key", setting.key.GetString()}, {"label", setting.name}, {"on", *on}});
+    return result;
+}
+
+// Null if the renderer cannot do it.
+std::optional<workbench::Command> toggle_pause(const workbench::Renderer* renderer) {
+    if (!renderer || !renderer->can_pause()) return {};
+    return workbench::PauseRenderer{!renderer->paused()};
+}
+std::optional<workbench::Command> toggle_stop(const workbench::Renderer* renderer) {
+    if (!renderer || !renderer->can_stop()) return {};
+    return workbench::StopRenderer{!renderer->stopped()};
+}
+
 // The name of each camera, or its path if another has the same name.
 std::vector<authoring::ViewRecord> camera_items(const pxr::SdfPathVector& cameras) {
     std::vector<authoring::ViewRecord> result;
@@ -83,11 +107,13 @@ std::vector<authoring::ViewRecord> camera_items(const pxr::SdfPathVector& camera
 
 } // namespace
 
-ViewMenu::ViewMenu(authoring::Runtime& runtime, authoring::LoadedView view, Submit submit, Request request)
+ViewMenu::ViewMenu(authoring::Runtime& runtime, authoring::LoadedView view, Submit submit, Request request,
+                   OpenSettings open_settings)
     : runtime_(runtime), view_(std::move(view)), submit_(std::move(submit)),
       open_(runtime.state("open-view-menu", std::string())),
       submenus_(runtime.state("open-view-submenus", std::vector<std::string>{})),
-      camera_items_(runtime.state("scene-cameras", std::vector<authoring::ViewRecord>{})) {
+      camera_items_(runtime.state("scene-cameras", Records{})), output_items_(runtime.state("outputs", Records{})),
+      flag_items_(runtime.state("renderer-flags", Records{})) {
     using Run = std::function<void(authoring::Change&)>;
     const auto command = [&](const char* id, const char* label, Run run, const char* parameter = nullptr,
                              authoring::Value<bool> enabled = true) {
@@ -125,6 +151,7 @@ ViewMenu::ViewMenu(authoring::Runtime& runtime, authoring::LoadedView view, Subm
             change.set(open_, next);
         });
     };
+    menu("menu.renderer", "Renderer menu", "renderer");
     menu("menu.display", "Display menu", "display");
     menu("menu.select", "Select menu", "select");
     menu("menu.camera", "Camera menu", "camera");
@@ -158,7 +185,7 @@ ViewMenu::ViewMenu(authoring::Runtime& runtime, authoring::LoadedView view, Subm
             submit_(workbench::UseCamera{path.empty() ? pxr::SdfPath() : pxr::SdfPath(path)});
         },
         "path");
-    for (const char* name : {"shading", "complexity", "background", "picks", "camera", "more_cameras"}) {
+    for (const char* name : {"shading", "complexity", "background", "picks", "camera", "more_cameras", "output"}) {
         texts_.emplace(name, runtime_.state(std::string("view-") + name, std::string()));
         view_.value(name, texts_.at(name));
     }
@@ -169,7 +196,33 @@ ViewMenu::ViewMenu(authoring::Runtime& runtime, authoring::LoadedView view, Subm
     };
     for (const auto& each : switches) add_switch(std::string(each.name));
     add_switch("prim_info");
-    add_switch("camera_selected");
+    for (const char* name : {"camera_selected", "has_settings", "can_pause", "can_stop", "paused", "stopped"})
+        add_switch(name);
+    item(
+        "view.aov", "Hydra AOV",
+        [this](authoring::Change& change) {
+            submit_(workbench::ShowOutput{pxr::TfToken(std::get<std::string>(change.arguments().at("name")))});
+        },
+        "name");
+    item(
+        "renderer.toggle", "Hydra setting",
+        [this](authoring::Change& change) {
+            const auto& key = std::get<std::string>(change.arguments().at("key"));
+            for (const auto& flag : flag_items_.read())
+                if (std::get<std::string>(flag.at("key")) == key)
+                    submit_(workbench::SetRendererSettings{{{pxr::TfToken(key), !std::get<bool>(flag.at("on"))}}});
+        },
+        "key");
+    item("renderer.settings", "More Hydra settings", std::move(open_settings));
+    // The menu is open, so what it shows is current.
+    item(
+        "renderer.pause", "Pause Render",
+        [this](authoring::Change&) { submit_(workbench::PauseRenderer{!switches_.at("paused").read()}); }, nullptr,
+        switches_.at("can_pause"));
+    item(
+        "renderer.stop", "Stop Render",
+        [this](authoring::Change&) { submit_(workbench::StopRenderer{!switches_.at("stopped").read()}); }, nullptr,
+        switches_.at("can_stop"));
     item(
         "camera.use_selected", "Set as active camera",
         [this](authoring::Change&) { submit_(workbench::UseCamera{selected_camera_}); }, nullptr,
@@ -180,7 +233,9 @@ ViewMenu::ViewMenu(authoring::Runtime& runtime, authoring::LoadedView view, Subm
     item("image.save", "Save viewer image", [request](authoring::Change&) { request(ImageRequest::save); });
     view_.value("open", open_)
         .list("submenus", authoring::Value<std::vector<std::string>>(submenus_))
-        .list("cameras", authoring::Value<std::vector<authoring::ViewRecord>>(camera_items_));
+        .list("cameras", authoring::Value<Records>(camera_items_))
+        .list("outputs", authoring::Value<Records>(output_items_))
+        .list("flags", authoring::Value<Records>(flag_items_));
 }
 
 authoring::Element ViewMenu::compose() const { return take(view_.compose()); }
@@ -221,6 +276,11 @@ void ViewMenu::handle(const kumihimo::InputEvent& event, const authoring::Runtim
     if (key->key == Key::minus) return step_complexity(-1);
     if (key->key == Key::b) return toggle("boxes");
     if (key->key == Key::d) return toggle("hud");
+    const auto submit = [&](std::optional<workbench::Command> command) {
+        if (command) submit_(std::move(*command));
+    };
+    if (key->key == Key::p) return submit(toggle_pause(workbench.renderer()));
+    if (key->key == Key::backslash) return submit(toggle_stop(workbench.renderer()));
     // usdview's keys. Its 5 is not in use, and its 9 is a mode that KumiUSD does not have.
     constexpr std::array<std::pair<Key, Shading>, 8> modes{{{Key::digit0, Shading::wireframe},
                                                             {Key::digit1, Shading::wireframe_on_surface},
@@ -242,7 +302,8 @@ bool ViewMenu::show(const workbench::Workbench& workbench) {
                                              {"complexity", key_of(complexities, display_.complexity)},
                                              {"background", key_of(backgrounds, display_.background)},
                                              {"picks", key_of(pick_modes, workbench.pick_mode())},
-                                             {"camera", workbench.scene_camera().GetString()}};
+                                             {"camera", workbench.scene_camera().GetString()},
+                                             {"output", display_.output.GetString()}};
     std::map<std::string, bool> values{{"prim_info", prim_info_}, {"camera_selected", !selected_camera_.IsEmpty()}};
     for (const auto& each : switches) values[std::string(each.name)] = each.of(display_);
     // Finding them visits the whole stage, so they are only read for a person who may choose one.
@@ -254,15 +315,33 @@ bool ViewMenu::show(const workbench::Workbench& workbench) {
     else if (other_cameras)
         texts["more_cameras"] = "";
 
+    // Likewise only read while they are shown.
+    auto outputs = output_items_.read(), flags = flag_items_.read();
+    if (const auto* renderer = workbench.renderer(); renderer && open_.read() == "renderer") {
+        const auto settings = renderer->settings();
+        outputs = output_items(renderer->outputs());
+        flags = flag_items(settings);
+        values["has_settings"] = !settings.empty();
+        values["can_pause"] = renderer->can_pause();
+        values["can_stop"] = renderer->can_stop();
+        values["paused"] = renderer->paused();
+        values["stopped"] = renderer->stopped();
+    }
+    const bool other_items = outputs != output_items_.read() || flags != flag_items_.read();
+
     const auto differs = [](const auto& shown, const auto& wanted) {
         return std::ranges::any_of(wanted,
                                    [&](const auto& each) { return shown.at(each.first).read() != each.second; });
     };
-    if (!other_cameras && !differs(texts_, texts) && !differs(switches_, values)) return false;
+    if (!other_cameras && !other_items && !differs(texts_, texts) && !differs(switches_, values)) return false;
     take(runtime_.update([&](authoring::Change& change) {
         for (const auto& [name, text] : texts) change.set(texts_.at(name), text);
         for (const auto& [name, value] : values) change.set(switches_.at(name), value);
         if (other_cameras) change.set(camera_items_, camera_items(*cameras));
+        if (other_items) {
+            change.set(output_items_, outputs);
+            change.set(flag_items_, flags);
+        }
     }));
     cameras_ = std::move(cameras);
     return true;

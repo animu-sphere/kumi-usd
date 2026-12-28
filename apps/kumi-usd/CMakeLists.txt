@@ -4,8 +4,8 @@ target_link_libraries(kumi-usd PRIVATE kumiusd_host_win32 kumiusd_hgi_vulkan kum
 add_dependencies(kumi-usd kumihimo_vulkan_shaders)
 # Checks the views and writes them beside the program, which reads them when it starts.
 kumihimo_add_documents(kumi-usd ROOT views OUTPUT_DIRECTORY views
-    FILES views/inspector.kumihimo views/prims.kumihimo views/properties.kumihimo views/timeline.kumihimo
-        views/view_menu.kumihimo views/window.kumihimo)
+    FILES views/inspector.kumihimo views/prims.kumihimo views/properties.kumihimo
+        views/renderer_dialog.kumihimo views/timeline.kumihimo views/view_menu.kumihimo views/window.kumihimo)
 add_custom_command(TARGET kumi-usd POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:kumi-usd>/shaders"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${KUMIHIMO_VULKAN_PRIMITIVE_SHADERS}
@@ -32,7 +32,11 @@ if(BUILD_TESTING)
     # These need a desktop session, a Vulkan 1.3 device and the Khronos validation layer.
     add_test(NAME native.storm_scene_window COMMAND kumi-usd --smoke "${fixture}")
     add_test(NAME native.merlin_scene_window COMMAND kumi-usd --smoke --renderer HdMerlinRendererPlugin "${fixture}")
-    set_tests_properties(native.storm_scene_window native.merlin_scene_window PROPERTIES
+    # With a renderer of the tests, which can be paused and stopped.
+    add_test(NAME native.renderer_controls COMMAND kumi-usd --smoke --renderer KumiTestRendererPlugin "${fixture}")
+    add_dependencies(kumi-usd kumiusd_test_renderer)
+    list(APPEND runtime_path "PXR_PLUGINPATH_NAME=path_list_append:$<TARGET_PROPERTY:kumiusd_test_renderer,BINARY_DIR>/plugin")
+    set_tests_properties(native.storm_scene_window native.merlin_scene_window native.renderer_controls PROPERTIES
         ENVIRONMENT "HGIVULKAN_DEBUG=1;HGI_ENABLE_VULKAN=1"
         ENVIRONMENT_MODIFICATION "${runtime_path}"
         FAIL_REGULAR_EXPRESSION "OpenUSD error;VULKAN_ERROR;Coding Error" # Also catches errors raised while shutting down.

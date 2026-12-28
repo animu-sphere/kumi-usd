@@ -18,9 +18,14 @@ public:
     // What the viewport shows at a position in it, from 0 to 1 and from its upper left corner.
     using Pick = std::function<std::optional<workbench::Hit>(double x, double y)>;
 
+    // Whether `Pick` can tell now. Otherwise, a click changes nothing.
+    using CanPick = std::function<bool()>;
+
     // `viewport` is as for CameraInput. Both can get the same events.
-    PickInput(const kumihimo::authoring::Runtime& runtime, std::string viewport, Pick pick, Submit submit)
-        : runtime_(runtime), viewport_(std::move(viewport)), pick_(std::move(pick)), submit_(std::move(submit)) {}
+    PickInput(const kumihimo::authoring::Runtime& runtime, std::string viewport, CanPick can_pick, Pick pick,
+              Submit submit)
+        : runtime_(runtime), viewport_(std::move(viewport)), can_pick_(std::move(can_pick)), pick_(std::move(pick)),
+          submit_(std::move(submit)) {}
 
     // Give it every event after the runtime, with what the runtime made of it.
     void handle(const kumihimo::InputEvent&, const kumihimo::authoring::RuntimeUpdate&, const workbench::Workbench&);
@@ -35,6 +40,7 @@ private:
 
     const kumihimo::authoring::Runtime& runtime_;
     std::string viewport_;
+    CanPick can_pick_;
     Pick pick_;
     Submit submit_;
     std::optional<kumihimo::Point> pointer_; // Over the scene, and not over a control on it. Nothing during a press.

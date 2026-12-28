@@ -60,6 +60,7 @@ struct DisplaySettings {
     BoundingBoxes boxes;
     Background background = Background::dark_grey;
     HeadsUp heads_up;
+    pxr::TfToken output{"color"}; // Which of the renderer's outputs (AOVs) to show.
     bool operator==(const DisplaySettings&) const = default;
 };
 

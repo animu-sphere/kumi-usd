@@ -3,19 +3,22 @@
 #include <hgi_vulkan/sampled_image.hpp>
 #include <hydra/scene_renderer.hpp>
 #include <win32/presenter.hpp>
+#include <workbench/renderer.hpp>
 #include <array>
+#include <map>
 #include <optional>
 
 namespace kumiusd {
 
 // Shows what Hydra renders as an external texture: renders, copies the result into the frame slot's own image on the
-// GPU, and binds that image to the UI's renderer.
-class Viewport {
+// GPU, and binds that image to the UI's renderer. Lets commands control the renderer.
+class Viewport : public workbench::Renderer {
 public:
     Viewport(hgi_vulkan::Device&, const win32::VulkanDevice&, pxr::UsdStageRefPtr, const pxr::TfToken& renderer);
-    // Renders another stage from now on, with a new instance of the renderer. Call outside a frame.
+    // Renders another stage from now on, with a new instance of the renderer that has the same settings, but is neither
+    // paused nor stopped. Call outside a frame.
     void open(pxr::UsdStageRefPtr);
-    ~Viewport(); // After the presenter, whose destructor waits for the last consumer.
+    ~Viewport() override; // After the presenter, whose destructor waits for the last consumer.
     Viewport(const Viewport&) = delete;
     Viewport& operator=(const Viewport&) = delete;
 
@@ -38,13 +41,30 @@ public:
     // CPU time of the last render through Hydra, in milliseconds, including any wait inside the renderer.
     double cpu_render() const { return cpu_render_; }
 
-    bool converged() const { return scene_->converged(); }
+    // Whether pick() can tell what the last image shows.
+    bool can_pick() const { return scene_->can_pick(); }
+
+    pxr::TfTokenVector outputs() const override { return outputs_; }
+    std::vector<workbench::RendererSetting> settings() const override;
+    bool set(const pxr::TfToken& key, const workbench::SettingValue&) override;
+    bool can_pause() const override { return scene_->can_pause(); }
+    bool can_stop() const override { return scene_->can_stop(); }
+    bool paused() const override { return paused_; }
+    bool stopped() const override { return stopped_; }
+    bool pause(bool) override;
+    bool stop(bool) override;
+
+    // Whether another frame of the same view would look the same.
+    bool rests() const { return paused_ || scene_->converged(); }
     pxr::VtDictionary statistics() const { return scene_->statistics(); }
 
 private:
     hgi_vulkan::Device& hgi_;
     win32::VulkanDevice device_;
     pxr::TfToken renderer_;
+    pxr::TfTokenVector outputs_;
+    std::map<pxr::TfToken, pxr::VtValue> settings_; // Those that were set, for the next stage.
+    bool paused_ = false, stopped_ = false;
     std::optional<hydra::SceneRenderer> scene_; // Always there, except while open() replaces it.
     VkSampler sampler_ = VK_NULL_HANDLE;
     std::optional<std::uint32_t> last_slot_; // Of the last rendered image.

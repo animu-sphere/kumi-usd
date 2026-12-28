@@ -18,7 +18,7 @@ void PickInput::handle(const InputEvent& event, const authoring::RuntimeUpdate& 
         if (update.claimed || press->modifiers.alt || press->button != PointerButton::primary || !workbench.stage())
             return;
         const auto at = position_in_view(press->position);
-        if (!at) return;
+        if (!at || !can_pick_()) return;
         const auto gesture = press->modifiers.shift     ? workbench::PickGesture::add
                              : press->modifiers.control ? workbench::PickGesture::toggle
                                                         : workbench::PickGesture::replace;
@@ -40,7 +40,7 @@ const std::vector<std::string>& PickInput::under_pointer(const workbench::Workbe
     if (!std::exchange(outdated_, false)) return lines_;
     lines_.clear();
     const auto at = shown_ && pointer_ ? position_in_view(*pointer_) : std::nullopt;
-    if (!at) return lines_;
+    if (!at || !can_pick_()) return lines_;
     if (const auto hit = pick_(at->x, at->y)) lines_ = workbench::describe(workbench.stage(), *hit, workbench.time());
     return lines_;
 }

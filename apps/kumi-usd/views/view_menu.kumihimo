@@ -3,16 +3,43 @@ record SceneCamera {
     label: string
 }
 
+// One of the renderer's outputs.
+record Output {
+    name: string
+}
+
+// A setting of the renderer that is on or off.
+record Flag {
+    key: string
+    label: string
+    on: bool
+}
+
 // The menu bar over the viewport, laid out and named as in usdview. libs/ui supplies the names. Only what works is here.
 view ViewMenu {
     // The key of the open menu, and of the open submenu in it.
     input open: string
     input submenus: list<string>
+    command menu.renderer
     command menu.display
     command menu.select
     command menu.camera
     command menu.lights
     command menu.view_submenu(name: string)
+    // What the renderer in use offers, and the name of the output in the view.
+    input outputs: list<Output>
+    input output: string
+    input flags: list<Flag>
+    input has_settings: bool
+    input can_pause: bool
+    input can_stop: bool
+    input paused: bool
+    input stopped: bool
+    command view.aov(name: string)
+    command renderer.toggle(key: string)
+    command renderer.settings
+    command renderer.pause
+    command renderer.stop
     // How the scene is shown. Each of these has the key of the chosen item.
     input shading: string
     input complexity: string
@@ -62,6 +89,33 @@ view ViewMenu {
             label: "Viewport menu"
             open: open
             submenus: submenus
+            MenuBarMenu {
+                key: renderer
+                label: "Renderer"
+                on activate: menu.renderer
+                MenuItem {
+                    key: settings
+                    label: "Hydra Settings"
+                    disabled: !has_settings
+                    on activate: menu.view_submenu(name: "settings")
+                    for flag in flags {
+                        MenuItem { key: flag.key  label: flag.label  checked: flag.on  on activate: renderer.toggle(key: flag.key) }
+                    }
+                    MenuSeparator { }
+                    MenuItem { key: more  label: "More..."  on activate: renderer.settings }
+                }
+                MenuItem {
+                    key: outputs
+                    label: "Hydra AOVs"
+                    on activate: menu.view_submenu(name: "outputs")
+                    for each in outputs {
+                        MenuItem { key: each.name  label: each.name  checked: output == each.name  radio: true  on activate: view.aov(name: each.name) }
+                    }
+                }
+                MenuSeparator { }
+                MenuItem { key: pause  label: "Pause Render"  shortcut: "Ctrl+P"  checked: paused  disabled: !can_pause  on activate: renderer.pause }
+                MenuItem { key: stop  label: "Stop Render"  shortcut: "Ctrl+\\"  checked: stopped  disabled: !can_stop  on activate: renderer.stop }
+            }
             MenuBarMenu {
                 key: display
                 label: "Display"

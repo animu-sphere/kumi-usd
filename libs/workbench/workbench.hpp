@@ -7,6 +7,7 @@
 #include <workbench/picking.hpp>
 #include <workbench/prim_rows.hpp>
 #include <workbench/property_rows.hpp>
+#include <workbench/renderer.hpp>
 #include <workbench/stage_bounds.hpp>
 #include <workbench/subtree_counts.hpp>
 #include <workbench/value_rows.hpp>
@@ -16,6 +17,7 @@
 #include <memory>
 #include <optional>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -224,11 +226,37 @@ struct ShowHeadsUp {
     static constexpr Kind kind = Kind::view_state;
     HeadsUp heads_up;
 };
+// Shows one of the renderer's outputs (AOVs), such as the depth, instead of the color.
+struct ShowOutput {
+    static constexpr std::string_view id = "view.aov";
+    static constexpr Kind kind = Kind::view_state;
+    pxr::TfToken output{"color"};
+};
+// Changes settings that the renderer has, by their keys. Changes all of them or, if the renderer does not accept one,
+// none. Stages that are opened later keep them.
+struct SetRendererSettings {
+    static constexpr std::string_view id = "renderer.settings";
+    static constexpr Kind kind = Kind::view_state;
+    std::vector<std::pair<pxr::TfToken, SettingValue>> values;
+};
+// Lets the renderer wait with an image that it is still improving, or go on. Refused if it cannot do that.
+struct PauseRenderer {
+    static constexpr std::string_view id = "renderer.pause";
+    static constexpr Kind kind = Kind::view_state;
+    bool paused = true;
+};
+// Ends the renderer's work on the image, or starts it anew. Refused if it cannot do that.
+struct StopRenderer {
+    static constexpr std::string_view id = "renderer.stop";
+    static constexpr Kind kind = Kind::view_state;
+    bool stopped = true;
+};
 using Command =
     std::variant<OpenStage, ReopenStage, ReloadLayers, LoadPrims, SetVariant, SelectPrims, SetPickMode, ShowPrimInfo,
                  SelectProperty, ExpandPrim, SearchPrims, ShowPrimKinds, SliceValue, SetTime, SetPlaying, StepTime,
                  SetPlaybackRange, UseCamera, OrbitCamera, PanCamera, ZoomCamera, FrameSelection, ResetCamera,
-                 SetShading, SetComplexity, ShowPurposes, SetLights, ShowBoundingBoxes, SetBackground, ShowHeadsUp>;
+                 SetShading, SetComplexity, ShowPurposes, SetLights, ShowBoundingBoxes, SetBackground, ShowHeadsUp,
+                 ShowOutput, SetRendererSettings, PauseRenderer, StopRenderer>;
 
 std::string_view id(const Command&);
 Kind kind(const Command&);
@@ -317,6 +345,9 @@ public:
     // after changes that can matter, but not when only the time changes. Also needs a stage. Call settle() first.
     const Sphere& stage_bounds() const;
     const DisplaySettings& display() const { return display_; }
+    // The renderer that commands control. Null without one, which refuses them. It must stay until another replaces it.
+    const Renderer* renderer() const { return renderer_; }
+    void use(Renderer* renderer) { renderer_ = renderer; }
     // Those to draw around the selected prims at the current time: none without a selection, or while time passes unless
     // the settings say so. Measured again only after a change of the stage, the time, the selection or the purposes. Call
     // settle() first.
@@ -377,6 +408,10 @@ private:
     Result run(const ShowBoundingBoxes&);
     Result run(const SetBackground&);
     Result run(const ShowHeadsUp&);
+    Result run(const ShowOutput&);
+    Result run(const SetRendererSettings&);
+    Result run(const PauseRenderer&);
+    Result run(const StopRenderer&);
     // Drops what was read from the stage and may differ after the changes.
     void drop_outdated(const usd::StageChanges&);
     // Forgets the prims that no longer exist.
@@ -397,12 +432,14 @@ private:
     void use(FreeCamera);
     Result succeeded(std::vector<usd::Diagnostic> = {}) const;
     Result refused(std::string reason) const;
+    Result failed(std::string reason) const;
 
     Session session_;
     Revision revision_ = 0;
     PickMode pick_mode_ = PickMode::prims;
     bool prim_info_ = false;
     DisplaySettings display_;
+    Renderer* renderer_ = nullptr;
     mutable std::shared_ptr<const PrimRows> prim_rows_;         // The last ones. Null before the first.
     mutable bool prim_rows_outdated_ = false;                   // They must be read again.
     mutable std::shared_ptr<const PropertyRows> property_rows_; // Null when they must be read again.

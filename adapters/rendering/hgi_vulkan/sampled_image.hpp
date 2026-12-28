@@ -21,11 +21,14 @@ public:
     SampledImage(const SampledImage&) = delete;
     SampledImage& operator=(const SampledImage&) = delete;
 
-    // Copies a linear color texture of the same extent, turned upright (HgiVulkan renders upside down), and submits
+    // Whether the values of a copied texture are linear, or already as they are to be shown.
+    enum class Encoding { linear, display };
+
+    // Copies a color texture of the same extent, turned upright (HgiVulkan renders upside down), and submits
     // the copy with everything queued in the Hgi. Work submitted to the queue afterwards finds the image in
     // SHADER_READ_ONLY_OPTIMAL, visible to fragment shaders. The source is safe to destroy through Hgi at once.
     // Unless `timestamps` is null, writes two of its queries, from `first`, before and after the copy.
-    void copy_from(const pxr::HgiTextureHandle& source, VkQueryPool timestamps = VK_NULL_HANDLE,
+    void copy_from(const pxr::HgiTextureHandle& source, Encoding, VkQueryPool timestamps = VK_NULL_HANDLE,
                    std::uint32_t first = 0);
 
     // The pixels of the last copy: tightly packed sRGB RGBA, top row first. Waits for the GPU. The image stays as it is
@@ -40,6 +43,7 @@ private:
     Device& device_;
     VkExtent2D extent_;
     pxr::HgiTextureHandle texture_;
+    pxr::HgiTextureHandle unencoded_; // For values that must not be encoded. Null before the first.
 };
 
 } // namespace kumiusd::hgi_vulkan

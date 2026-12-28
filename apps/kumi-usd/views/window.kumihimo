@@ -18,6 +18,8 @@ view Window {
     input gpu: string
     // The menu bar over the viewport.
     input view_menu: element
+    // The renderer's settings, in a dialog while it is open.
+    input renderer_dialog: element
     // The Play button, the frame slider and the fields beside it.
     input timeline: element
     // What went wrong last; empty if nothing did.
@@ -219,5 +221,6 @@ view Window {
             Text { id: "status-cpu"  text: cpu }
             Text { id: "status-gpu"  text: gpu }
         }
+        HostElement { element: renderer_dialog }
     }
 }
