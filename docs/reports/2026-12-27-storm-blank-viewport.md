@@ -41,7 +41,7 @@ What brought the scene back differed between the two failures that were followed
 | Storm test, one after the other, no user input | 0 of 12 and 0 of 23 |
 | Storm test, six started at the same time | 0 of 18 |
 | Storm test, five loops with staggered starts | 2 of 25 |
-| Storm test on 2026-12-28 with Kumihimo 0.11.5, one after the other | 1 of 20, with the second of the messages above |
+| Storm test on 2026-12-28 with Kumihimo 0.11.5, one after the other | 1 of 19, with the second of the messages above |
 | Storm test on 2026-12-28, four at a time | 1 of 8 with Kumihimo 0.11.4, 0 of 8 with 0.11.5 |
 | Storm test on 2026-12-28, three builds and the Merlin test started together, 18 times | 12 of 18 before the move to Kumihimo 0.11.5, 5 of 18 with only the new version, 6 of 18 with the changes that followed |
 | One renderer, variant hidden and reset 300 times, four processes | 0 of 2,400 switches |
