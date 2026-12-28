@@ -58,6 +58,14 @@ Result Workbench::failed(std::string reason) const {
 
 Result Workbench::execute(const Request& request) {
     settle(); // So that the revision covers every change made before the command.
+    const auto before = revision_;
+    const auto time = session_.time;
+    auto result = check_and_run(request);
+    if (listener_) listener_(*this, {request, before, time, result});
+    return result;
+}
+
+Result Workbench::check_and_run(const Request& request) {
     if (request.revision && *request.revision != revision_)
         return refused("The request is based on revision " + std::to_string(*request.revision) +
                        ", but the stage is at revision " + std::to_string(revision_));
