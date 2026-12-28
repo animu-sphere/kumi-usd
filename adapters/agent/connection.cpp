@@ -27,6 +27,11 @@ constexpr const char* page = R"(
     "count": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 100},
     "revision": {"type": "integer", "minimum": 0, "description": "Refused if the stage is at another one."},
     "time": {"type": "number", "description": "The time code of the values. The session's without it."})";
+constexpr const char* hydra_page = R"(,
+    "index": {"type": "string", "description": "The scene index, by the member index of observe_hydra_scenes. The first one, which the renderer reads, without it."},
+    "first": {"type": "integer", "minimum": 0, "description": "The first row. From 1 on, pass scene too."},
+    "count": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 100},
+    "scene": {"type": "integer", "minimum": 0, "description": "The number of the scene that an earlier page gave. Refused if the scene has changed since, which it also does while time passes."})";
 constexpr const char* request = R"("request": {"type": "integer", "minimum": 1})";
 
 constexpr std::array entries{
@@ -65,6 +70,32 @@ constexpr std::array entries{
           R"("after": {"type": "integer", "minimum": 0, "description": "The number of the last message that you know."},
             "count": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 100})",
           ""},
+    Entry{"observe.hydra_scenes", "List Hydra's scene indices",
+          "The steps by which Hydra passes the scene to the renderer: first what the renderer reads, then its inputs, "
+          "one level deeper each.",
+          no_properties, ""},
+    Entry{"observe.hydra_prims", "List prims in Hydra",
+          "The children of a prim in a scene index, with Hydra's types, as of the last frame.",
+          R"("prim": {"type": "string", "default": "/"})", ""},
+    Entry{
+        "observe.hydra_sources", "List a prim's data sources in Hydra",
+        "What a scene index knows about a prim: the names in the prim itself, or in one of its containers or vectors.",
+        R"("prim": {"type": "string"},
+            "source": {"type": "array", "items": {"type": "string"}, "description": "The names from the prim down to a container or vector. The prim itself without it."})",
+        R"("prim")"},
+    Entry{"observe.hydra_value", "Read a value in Hydra",
+          "The value of a data source as of the last frame, by the elements of an array or by lines.",
+          R"("prim": {"type": "string"},
+            "source": {"type": "array", "items": {"type": "string"}, "description": "The names from the prim down, such as xform and matrix."})",
+          R"("prim", "source")"},
+    Entry{
+        "observe.debug_flags", "List OpenUSD's debug flags",
+        "The flags that the command debug.flag sets, with what they print and whether they are on. The output goes to "
+        "the console, not to you.",
+        R"("name": {"type": "string", "description": "Only flags whose name contains this."},
+            "after": {"type": "string", "description": "Continues after this flag."},
+            "count": {"type": "integer", "minimum": 1, "maximum": 1000, "default": 100})",
+        ""},
     Entry{
         "command.list", "List commands",
         "Every command with its arguments, their defaults and choices, and whether you may run it: allow, ask (a person "
@@ -161,8 +192,12 @@ Connection::Connection(kumihimo::authoring::Runtime& runtime, automation::Agent&
             {.name = entry.operation,
              .title = entry.title,
              .description = entry.description,
-             .input_schema = std::string(R"({"type": "object", "additionalProperties": false, "properties": {)") +
-                             entry.properties + R"(}, "required": [)" + entry.required + "]}",
+             .input_schema =
+                 std::string(R"({"type": "object", "additionalProperties": false, "properties": {)") +
+                 entry.properties +
+                 (std::string_view(entry.operation).starts_with("observe.hydra_") && *entry.properties ? hydra_page
+                                                                                                       : "") +
+                 R"(}, "required": [)" + entry.required + "]}",
              .reads = entry.reads,
              .run = [&agent, operation = entry.operation](const JsonValue::Object& arguments) {
                  return carry_out(agent, operation, arguments);

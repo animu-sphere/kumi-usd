@@ -55,6 +55,7 @@
 #include <iterator>
 #include <sstream>
 #include <stdexcept>
+#include <set>
 #include <string>
 #include <thread>
 #include <utility>
@@ -548,7 +549,7 @@ public:
         changed |= prims->show(workbench);
         changed |= renderer_dialog->show(workbench);
         changed |= debug_flags->show();
-        changed |= scene->show(false);         // What a person chose in it. What Hydra changed comes with the frames.
+        look_into_hydra(false);                // What a person chose in it. What Hydra changed comes with the frames.
         changed |= view_menu->show(workbench); // Also when it opens, which requests no command.
         if (any) {
             show_loadable();
@@ -658,8 +659,12 @@ public:
     void show_scene() {
         const auto now = std::chrono::steady_clock::now();
         if (workbench.animating() && now - scene_shown < std::chrono::milliseconds(100)) return;
-        changed |= scene->show(true);
+        look_into_hydra(true);
         scene_shown = now;
+    }
+    // Until a frame has shown a change of the stage, Hydra still refers to prims that may be gone.
+    void look_into_hydra(bool follow) {
+        if (shown_frame && shown_frame->revision == workbench.revision()) changed |= scene->show(follow);
     }
 
     // Shows what the workbench has and what was last measured over the view.
@@ -2427,13 +2432,15 @@ void check_observations(Application& app, bool merlin) {
     const auto& observer = app.observer;
     const pxr::SdfPath object("/World/Object"), points("/World/Object.points");
     std::uint64_t last = 0;
+    std::set<std::string> matrices;
     const auto observe = [&] {
         const auto session = observer.session();
         const auto presentation = observer.presentation();
         expect(session && session->state.frame && session->view && session->renderer && observer.stage() &&
                    observer.prims() && observer.properties(object) && observer.value(points) &&
                    observer.metadata(object) && observer.layers(object) && observer.composition(object) &&
-                   observer.diagnostics(),
+                   observer.diagnostics() && observer.hydra_scenes() && observer.hydra_prims() &&
+                   observer.hydra_sources({.prim = object}) && observer.debug_flags(),
                "everything can be observed between two frames");
         const auto& frame = *session->state.frame;
         expect(frame.id == app.presenter.counters().frames && frame.revision == app.workbench.revision() &&
@@ -2453,6 +2460,12 @@ void check_observations(Application& app, bool merlin) {
                    times.gpu_renderer.operator bool() == merlin && times.cpu_renderer.operator bool() == merlin,
                "the times are those that were measured, and no frame waits for the device to become idle");
         last = times.frame;
+        // What Hydra passed on for this frame, and not for another one.
+        const auto matrix = observer.hydra_value({.prim = object, .source = {"xform", "matrix"}});
+        expect(matrix && matrix->type == "GfMatrix4d" && matrix->rows.size() == 4 &&
+                   matrix->state.frame->id == frame.id,
+               "a value in Hydra can be observed");
+        matrices.insert(matrix->rows[3].value);
     };
     const auto step = [&] {
         app.workbench.advance(1.0 / 60);
@@ -2473,6 +2486,16 @@ void check_observations(Application& app, bool merlin) {
                after.swapchains == before.swapchains && app.viewport.copies().count == copies + 60,
            "observing adds no frame, no copy and no readback");
     if (merlin) check_merlin_copies(app, *transfers, 60);
+    expect(matrices.size() > 30, "a value in Hydra follows the time");
+    const auto nowhere = observer.hydra_sources({.prim = pxr::SdfPath("/Nowhere")});
+    expect(!nowhere && nowhere.unavailable().why == Why::missing, "Hydra has nothing at a path without a prim");
+    // Every scene index of the chain can be asked, also those that the panel does not show at first.
+    const auto scenes = observer.hydra_scenes();
+    std::cout << "Hydra's scene indices: " << scenes->total << '\n';
+    for (const auto& entry : scenes->rows)
+        expect(observer.hydra_prims({.index = entry.key}) &&
+                   observer.hydra_sources({.index = entry.key}).operator bool(),
+               "every scene index can be observed");
 
     const auto stage = app.workbench.stage();
     stage->SetEditTarget(stage->GetSessionLayer());
@@ -2481,12 +2504,15 @@ void check_observations(Application& app, bool merlin) {
     ground.SetActive(false);
     const auto unsettled = observer.stage();
     expect(!unsettled && unsettled.unavailable().why == Why::outdated, "an unsettled change is not mixed in");
+    expect(!observer.hydra_prims(), "Hydra is not asked about a stage that it has not seen");
     app.settle();
+    expect(!observer.hydra_prims(), "Hydra is not asked before a frame has passed the change on");
     const auto settled = observer.stage();
     expect(settled && settled->state.frame->id == shown && settled->state.frame->revision < settled->state.revision,
            "an observation tells that a change is not on the screen yet");
     for (int i = 0; i < 3; ++i) expect(app.frame(), "a changed stage presents");
     const auto later = observer.stage();
+    expect(observer.hydra_prims().operator bool(), "Hydra can be asked again after a frame");
     expect(later && later->state.frame->id == shown + 3 && later->state.frame->first == shown + 1 &&
                later->state.frame->revision == later->state.revision,
            "an observation names the frame that first showed a change");

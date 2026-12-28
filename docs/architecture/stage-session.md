@@ -281,12 +281,13 @@ Both are in the Window menu, as in usdview.
 - **The scene debugger shows the scene as Hydra passes it on:** the prims of a scene index, the data sources of the selected prim, and the value of the selected data source with its type. It takes the place of the properties and the inspector while it is open, where usdview opens a window.
 - **It starts at what the renderer reads.** OpenUSD 26.08 registers only [the last scene index of each render index](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hd/sceneIndexAdapterSceneDelegate.cpp) by name. The list has these, and below each its inputs. An input that several share is listed once. A selected prim stays selected in another scene index, so that the two can be compared.
 - **It only looks,** so what is selected or expanded in it belongs to the panel and is no command's. Reading a data source can make Hydra compute it.
+- **It waits for the frame after a change of the stage,** as [observations](inspection.md#implemented-snapshots) do, because until then Hydra still refers to prims that may be gone.
 - **It follows Hydra after each frame,** at most ten times a second while time passes. It is told that something changed, and then reads again what it shows. While it is closed, it reads nothing and Hydra tells it nothing. It keeps no scene index alive.
 - **Values are those of the current frame,** without the other samples of a motion blur, as in usdview. Each table has at most 5,000 rows, and the panel says so if that was not everything.
 - **The debug flags are those of all OpenUSD libraries that are loaded,** grouped by the part of the name before the first underscore. They belong to the process, not to the session: another stage keeps them, and nothing saves them. The `TF_DEBUG` environment variable sets them too.
 - **What a flag prints goes to the standard output,** not to the window. `debug.flag` takes one exact name, not one of OpenUSD's patterns.
 
-Not implemented: usdview's log of the notices that a scene index sends, going from a prim in the debugger to that in the stage, and [observing](inspection.md#implemented-snapshots) either by agents. An agent can turn a flag on or off, but gets no list of them.
+Not implemented: usdview's log of the notices that a scene index sends, and going from a prim in the debugger to that in the stage. Agents get the same by [observations](inspection.md#implemented-snapshots), and set the flags by the same command, but what a flag prints does not reach them.
 
 The test [`ui`](../../tests/ui/ui_test.cpp) operates both, the debugger on a small scene index of its own, and [`workbench`](../../tests/workbench/workbench_test.cpp) covers the command. The native tests open both from the menu and see a matrix follow the time, in the scene that Storm and Merlin draw.
 

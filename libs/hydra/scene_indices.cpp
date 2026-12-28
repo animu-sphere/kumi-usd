@@ -134,31 +134,36 @@ bool SceneIndices::has(const SdfPath& path) const {
     return impl_->index && !path.IsEmpty() && (path.IsAbsoluteRootPath() || impl_->index->GetPrim(path));
 }
 
-std::vector<ScenePrim> SceneIndices::children(const SdfPath& path, std::size_t limit) const {
-    std::vector<ScenePrim> result;
+bool SceneIndices::has(const SdfPath& prim, const DataSourcePath& path) const {
+    return has(prim) && find(impl_->index->GetPrim(prim).dataSource, path);
+}
+
+Listed<ScenePrim> SceneIndices::children(const SdfPath& path, std::size_t first, std::size_t count) const {
+    Listed<ScenePrim> result;
     if (!impl_->index) return result;
-    for (const auto& child : impl_->index->GetChildPrimPaths(path)) {
-        if (result.size() == limit) break;
-        result.push_back({child, impl_->index->GetPrim(child).primType.GetString()});
-    }
+    const auto paths = impl_->index->GetChildPrimPaths(path);
+    result.total = paths.size();
+    for (std::size_t i = std::min(first, paths.size()); i < paths.size() && result.rows.size() < count; ++i)
+        result.rows.push_back({paths[i], impl_->index->GetPrim(paths[i]).primType.GetString()});
     return result;
 }
 
-std::vector<DataSource> SceneIndices::data_sources(const SdfPath& prim, const DataSourcePath& path,
-                                                   std::size_t limit) const {
-    std::vector<DataSource> result;
+Listed<DataSource> SceneIndices::data_sources(const SdfPath& prim, const DataSourcePath& path, std::size_t first,
+                                              std::size_t count) const {
+    Listed<DataSource> result;
     if (!impl_->index) return result;
     const auto source = find(impl_->index->GetPrim(prim).dataSource, path);
+    const auto wanted = [&](std::size_t at) { return at >= first && at - first < count; };
     if (const auto container = HdContainerDataSource::Cast(source)) {
         TfToken::Set seen; // A container may repeat a name.
         for (const auto& name : container->GetNames()) {
-            if (result.size() == limit) break;
-            if (!seen.insert(name).second) continue;
-            if (const auto child = container->Get(name)) result.push_back({name, kind_of(child)});
+            if (!seen.insert(name).second || !wanted(result.total++)) continue;
+            if (const auto child = container->Get(name)) result.rows.push_back({name, kind_of(child)});
         }
     } else if (const auto vector = HdVectorDataSource::Cast(source)) {
-        for (std::size_t i = 0; i < std::min(limit, vector->GetNumElements()); ++i)
-            result.push_back({element_name(i), kind_of(vector->GetElement(i))});
+        result.total = vector->GetNumElements();
+        for (std::size_t i = first; i < result.total && wanted(i); ++i)
+            result.rows.push_back({element_name(i), kind_of(vector->GetElement(i))});
     }
     return result;
 }

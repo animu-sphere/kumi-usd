@@ -2,7 +2,11 @@
 #include "../workbench/fake_renderer.hpp"
 #include <inspection/observer.hpp>
 #pragma warning(push, 0)
+#include <pxr/base/tf/debug.h>
 #include <pxr/base/tf/stringUtils.h>
+#include <pxr/imaging/hd/retainedDataSource.h>
+#include <pxr/imaging/hd/retainedSceneIndex.h>
+#include <pxr/imaging/hd/sceneIndex.h>
 #include <pxr/usd/sdf/changeBlock.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/primSpec.h>
@@ -337,6 +341,131 @@ void keeps_messages() {
     check(observer.diagnostics(log.last())->rows.empty() && !observer.diagnostics(log.last())->next);
 }
 
+void looks_into_hydra() {
+    Scene stage("def \"Prim\"\n{\n}\n");
+    auto& workbench = stage.workbench;
+    FakeHost host;
+    const Observer observer(workbench, stage.log, &host);
+    check_not(stage.observer.hydra_scenes(), Why::unsupported);
+    check_not(observer.hydra_scenes(), Why::unmeasured);
+    host.last = Frame{.id = 1, .revision = workbench.revision()};
+    check(observer.hydra_scenes()->rows.empty());
+    check_not(observer.hydra_prims(), Why::missing);
+
+    const auto make = [&](const char* name) {
+        const auto scene = HdRetainedSceneIndex::New();
+        HdSceneIndexNameRegistry::GetInstance().RegisterNamedSceneIndex(name, scene);
+        return scene;
+    };
+    const TfToken group("group"), numbers("numbers"), list("list"), empty("empty");
+    const auto prim = [&](VtIntArray values) {
+        const HdDataSourceBaseHandle elements[] = {HdRetainedTypedSampledDataSource<float>::New(1.5f), nullptr};
+        return HdRetainedContainerDataSource::New(
+            group,
+            HdRetainedContainerDataSource::New(numbers, HdRetainedTypedSampledDataSource<VtIntArray>::New(values)),
+            list, HdRetainedSmallVectorDataSource::New(2, elements), empty, HdBlockDataSource::New());
+    };
+    auto first = make("A"), second = make("B");
+    const SdfPath world("/World"), mesh("/World/Mesh");
+    for (const char* path : {"/World", "/World/Mesh", "/World/Other", "/World/Third"})
+        first->AddPrims({{SdfPath(path), TfToken("mesh"), prim({3, 4, 5})}});
+    const auto scenes = observer.hydra_scenes();
+    check(scenes->total == 2 && scenes->rows[0].key == "A" && scenes->rows[1].key == "B" &&
+          scenes->state.frame->id == 1);
+
+    // Pages have every child once, in the first scene index unless another one is named.
+    std::vector<SdfPath> paths;
+    for (std::optional<HydraQuery> query = HydraQuery{.prim = world, .count = 2}; query;) {
+        const auto page = observer.hydra_prims(*query);
+        check(page && page->total == 3 && page->query.index == "A" && page->query.scene);
+        for (const auto& row : page->rows) paths.push_back(row.path);
+        query = page->next;
+    }
+    std::ranges::sort(paths);
+    check(paths == std::vector{mesh, SdfPath("/World/Other"), SdfPath("/World/Third")});
+    check(observer.hydra_prims({.prim = mesh})->rows.empty());
+    check_not(observer.hydra_prims({.prim = SdfPath("/Nowhere")}), Why::missing);
+    check_not(observer.hydra_prims({.index = "B", .prim = mesh}), Why::missing);
+    check_not(observer.hydra_prims({.index = "C"}), Why::missing);
+    check_not(observer.hydra_prims({.prim = SdfPath("World")}), Why::invalid);
+    check_not(observer.hydra_prims({.prim = mesh.AppendProperty(list)}), Why::invalid);
+    check_not(observer.hydra_prims({.prim = {}}), Why::invalid);
+    check_not(observer.hydra_prims({.source = {"group"}}), Why::invalid);
+    check_not(observer.hydra_prims({.prim = world, .first = 1}), Why::invalid);
+    for (const std::size_t count : {0, 1001}) check_not(observer.hydra_prims({.count = count}), Why::invalid);
+
+    using Kind = kumiusd::hydra::DataSource::Kind;
+    const auto kind = [&](std::vector<std::string> source, const char* name) {
+        const auto page = observer.hydra_sources({.prim = mesh, .source = std::move(source)});
+        for (const auto& row : page->rows)
+            if (row.name == name) return row.kind;
+        throw std::runtime_error(std::string("There is no data source ") + name);
+    };
+    check(kind({}, "group") == Kind::container && kind({}, "list") == Kind::vector && kind({}, "empty") == Kind::block);
+    check(kind({"group"}, "numbers") == Kind::value && kind({"list"}, "i0") == Kind::value);
+    check_not(observer.hydra_sources({.prim = mesh, .source = {"group", "none"}}), Why::missing);
+    check_not(observer.hydra_sources({.prim = SdfPath("/Nowhere")}), Why::missing);
+
+    const auto single = observer.hydra_value({.prim = mesh, .source = {"list", "i0"}});
+    check(single->type == "float" && !single->array && single->complete && single->rows.size() == 1 &&
+          single->rows[0].value == "1.5" && !single->next);
+    HydraQuery asked{.prim = mesh, .source = {"group", "numbers"}, .count = 2};
+    auto page = observer.hydra_value(asked);
+    check(page->array && page->total == 3 && page->rows.size() == 2 && page->next);
+    // Looking into the other one between two pages does no harm.
+    check(observer.hydra_prims({.index = "B"})->rows.empty());
+    const auto rest = observer.hydra_value(*page->next);
+    check(rest->rows.size() == 1 && rest->rows[0].index == "2" && rest->rows[0].value == "5" && !rest->next);
+    for (const char* name : {"group", "list", "empty"})
+        check_not(observer.hydra_value({.prim = mesh, .source = {name}}), Why::missing);
+    check_not(observer.hydra_value({.prim = mesh}), Why::missing);
+    check_not(observer.hydra_value({.prim = mesh, .source = {"list", "i2"}}), Why::missing);
+    asked.first = 3;
+    asked.scene = page->query.scene;
+    check_not(observer.hydra_value(asked), Why::invalid);
+
+    // Pages never mix two scenes, neither after a change nor when another scene index gets the name.
+    first->DirtyPrims({{mesh, HdDataSourceLocator(group)}});
+    check_not(observer.hydra_value(*page->next), Why::outdated);
+    page = observer.hydra_value({.prim = mesh, .source = {"group", "numbers"}, .count = 2});
+    first = {};
+    check_not(observer.hydra_value(*page->next), Why::missing);
+    first = make("A");
+    first->AddPrims({{mesh, TfToken("mesh"), prim({6, 7, 8})}});
+    check_not(observer.hydra_value(*page->next), Why::outdated);
+
+    // Hydra is behind the stage until the next frame.
+    workbench.stage()->GetPrimAtPath(SdfPath("/Prim")).SetActive(false);
+    check_not(observer.hydra_scenes(), Why::outdated);
+    workbench.settle();
+    check_not(observer.hydra_scenes(), Why::outdated);
+    check_not(observer.hydra_prims(), Why::outdated);
+    host.last->revision = workbench.revision();
+    check(observer.hydra_scenes()->total == 2);
+}
+
+void lists_debug_flags() {
+    Workbench workbench; // Without a stage.
+    DiagnosticLog log;
+    const Observer observer(workbench, log);
+    std::vector<DebugFlag> flags;
+    std::optional<FlagQuery> query = FlagQuery{.count = 7};
+    while (query) {
+        const auto page = observer.debug_flags(*query);
+        check(!page->rows.empty() && page->rows.size() <= 7);
+        flags.insert(flags.end(), page->rows.begin(), page->rows.end());
+        query = page->next;
+    }
+    check(flags.size() > 7 && flags == debug_flags());
+    run(workbench, SetDebugFlag{"USD_CHANGES"});
+    const auto found = observer.debug_flags({.name = "usd_changes"});
+    check(found->rows.size() == 1 && found->rows[0].name == "USD_CHANGES" && found->rows[0].on && !found->next);
+    run(workbench, SetDebugFlag{"USD_CHANGES", false});
+    check(!observer.debug_flags({.name = "usd_changes"})->rows[0].on);
+    check(observer.debug_flags({.name = "no such flag"})->rows.empty());
+    check_not(observer.debug_flags({.count = 0}), Why::invalid);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -349,6 +478,8 @@ int main(int argc, char** argv) {
         pages_through_values();
         bounds_each_page();
         keeps_messages();
+        looks_into_hydra();
+        lists_debug_flags();
         std::cout << "Inspection test passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

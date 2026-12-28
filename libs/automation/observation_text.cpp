@@ -11,6 +11,9 @@ namespace {
 
 constexpr auto names_of(PropertyRow::State) { return std::array{"value", "none", "blocked"}; }
 constexpr auto names_of(ValueRows::Kind) { return std::array{"none", "single", "array", "targets", "spline"}; }
+constexpr auto names_of(hydra::DataSource::Kind) {
+    return std::array{"container", "vector", "value", "block", "unknown"};
+}
 constexpr auto names_of(LayerRow::State) { return std::array{"used", "muted", "missing"}; }
 constexpr auto names_of(LoggedDiagnostic::Source) { return std::array{"command", "stage", "application", "graphics"}; }
 constexpr auto names_of(usd::Diagnostic::Severity) { return std::array{"warning", "error"}; }
@@ -51,6 +54,20 @@ template<class V> void page_fields(SdfPath& path, Page& page, V&& visit) {
     visit("count", page.count);
     visit("revision", page.revision);
     visit("time", page.time);
+}
+
+template<class V> void hydra_query_fields(HydraQuery& query, V&& visit) {
+    visit("index", query.index);
+    visit("prim", query.prim);
+    visit("source", query.source);
+    visit("first", query.first);
+    visit("count", query.count);
+    visit("scene", query.scene);
+}
+template<class V> void flag_query_fields(FlagQuery& query, V&& visit) {
+    visit("name", query.name);
+    visit("after", query.after);
+    visit("count", query.count);
 }
 
 JsObject write_state(const State& state) {
@@ -116,6 +133,22 @@ template<class Rows> JsObject write_page(const Paged<Rows>& page, SdfPath path, 
     result["rows"] = rows;
     result["first"] = write(page.first);
     result["total"] = write(page.total);
+    return result;
+}
+
+template<class Row> JsObject write_hydra_page(const HydraPage<Row>& page, JsArray rows) {
+    auto result = write_state(page.state);
+    const auto& query = page.query;
+    JsObject asset{{"index", write(query.index)}, {"prim", write(query.prim)}, {"source", write(query.source)}};
+    if (page.next) {
+        auto next = *page.next;
+        asset["next"] = write_members([&](auto&& visit) { hydra_query_fields(next, visit); });
+    }
+    result["asset"] = asset;
+    result["rows"] = rows;
+    result["first"] = write(query.first);
+    result["total"] = write(page.total);
+    result["scene"] = write(query.scene);
     return result;
 }
 
@@ -342,6 +375,71 @@ JsObject write_observation(const Diagnostics& diagnostics, std::size_t count) {
     if (diagnostics.next) asset["next"] = JsObject{{"after", write(*diagnostics.next)}, {"count", write(count)}};
     result["asset"] = asset;
     return result;
+}
+
+// The names of scene indices, types and data sources can come from a primvar or a plugin, so they count as the asset's.
+JsObject write_observation(const HydraScenes& scenes) {
+    auto result = write_state(scenes.state);
+    result["rows"] = write_rows(scenes.rows, [](const hydra::SceneIndexEntry& row) {
+        return JsObject{{"asset", JsObject{{"index", write(row.key)}, {"name", write(row.name)}}},
+                        {"depth", write(row.depth)}};
+    });
+    result["total"] = write(scenes.total);
+    return result;
+}
+
+JsObject write_observation(const HydraPage<hydra::ScenePrim>& page) {
+    return write_hydra_page(page, write_rows(page.rows, [](const hydra::ScenePrim& row) {
+                                return JsObject{
+                                    {"asset", JsObject{{"path", write(row.path)}, {"type", write(row.type)}}}};
+                            }));
+}
+
+JsObject write_observation(const HydraPage<hydra::DataSource>& page) {
+    return write_hydra_page(page, write_rows(page.rows, [](const hydra::DataSource& row) {
+                                return JsObject{{"asset", JsObject{{"name", write(row.name)}}},
+                                                {"kind", name(row.kind)}};
+                            }));
+}
+
+JsObject write_observation(const HydraValue& page) {
+    auto result = write_hydra_page(page, write_rows(page.rows, [](const ValueRow& row) {
+                                       return JsObject{{"asset", JsObject{{"value", write(row.value)}}},
+                                                       {"index", write(row.index)}};
+                                   }));
+    auto asset = result["asset"].GetJsObject();
+    asset["type"] = write(page.type);
+    result["asset"] = asset;
+    result["array"] = write(page.array);
+    result["complete"] = write(page.complete);
+    return result;
+}
+
+JsObject write_observation(const Flags& flags) {
+    JsObject result{{"rows", write_rows(flags.rows, [](const DebugFlag& row) {
+                         return JsObject{{"name", write(row.name)},
+                                         {"description", write(one_line(row.description))},
+                                         {"on", write(row.on)}};
+                     })}};
+    JsObject asset;
+    if (flags.next) {
+        auto next = *flags.next;
+        asset["next"] = write_members([&](auto&& visit) { flag_query_fields(next, visit); });
+    }
+    result["asset"] = asset;
+    return result;
+}
+
+HydraQuery read_hydra_query(const JsObject& arguments) {
+    HydraQuery query;
+    read_members(arguments, "the query", [&](auto&& visit) { hydra_query_fields(query, visit); });
+    return query;
+}
+
+FlagQuery read_flag_query(const JsObject& arguments) {
+    FlagQuery query;
+    read_members(arguments, "the query", [&](auto&& visit) { flag_query_fields(query, visit); });
+    return query;
 }
 
 PrimQuery read_prim_query(const JsObject& arguments) {

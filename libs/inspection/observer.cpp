@@ -1,4 +1,5 @@
 #include <inspection/observer.hpp>
+#include <workbench/value_text.hpp>
 #pragma warning(push, 0)
 #include <pxr/base/tf/stringUtils.h>
 #include <pxr/usd/sdf/layer.h>
@@ -9,6 +10,7 @@
 #pragma warning(pop)
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 #include <utility>
 
 PXR_NAMESPACE_USING_DIRECTIVE
@@ -299,6 +301,133 @@ Observed<Diagnostics> Observer::diagnostics(std::uint64_t after, std::size_t cou
     for (auto i = std::size_t(std::max(after, dropped) - dropped); i < kept.size() && result.rows.size() < count; ++i)
         result.rows.push_back(kept[i]);
     if (!result.rows.empty() && result.rows.back().number < log_.last()) result.next = result.rows.back().number;
+    return result;
+}
+
+std::optional<Unavailable> Observer::hydra_unreadable() const {
+    if (auto why = unreadable(std::optional<Revision>())) return why;
+    const auto frame = state().frame;
+    if (!frame) return frame.unavailable();
+    if (frame->revision != workbench_.revision())
+        return Unavailable{Why::outdated, "The stage has changed, and no frame has passed that on to Hydra yet"};
+    return std::nullopt;
+}
+
+Observed<HydraScenes> Observer::hydra_scenes() const {
+    if (auto why = hydra_unreadable()) return *std::move(why);
+    HydraScenes result{state(), hydra::SceneIndices::list()};
+    result.total = result.rows.size();
+    if (result.total > HydraScenes::row_limit) result.rows.resize(HydraScenes::row_limit);
+    return result;
+}
+
+Observed<const hydra::SceneIndices*> Observer::look(HydraQuery& query) const {
+    if (auto why = bad_count(query.count, HydraQuery::count_limit)) return *std::move(why);
+    if (!query.prim.IsAbsolutePath() || !query.prim.IsAbsoluteRootOrPrimPath())
+        return Unavailable{Why::invalid, "The path is not the absolute path of a prim"};
+    if (query.first > 0 && !query.scene)
+        return Unavailable{Why::invalid, "Only the first page can do without the scene's number of the others"};
+    if (auto why = hydra_unreadable()) return *std::move(why);
+    const auto entries = hydra::SceneIndices::list();
+    std::erase_if(watched_, [&](const auto& each) {
+        return std::ranges::find(entries, each.first, &hydra::SceneIndexEntry::key) == entries.end();
+    });
+    if (entries.empty()) return Unavailable{Why::missing, "Hydra has no scene index with a name"};
+    if (query.index.empty()) query.index = entries.front().key;
+    if (std::ranges::find(entries, query.index, &hydra::SceneIndexEntry::key) == entries.end())
+        return Unavailable{Why::missing, "Hydra has no scene index with this key"};
+    auto& [scene, number] = watched_[query.index];
+    scene.choose(query.index);
+    if (scene.take_changes()) number = ++last_number_;
+    if (query.scene && *query.scene != number)
+        return Unavailable{Why::outdated, "The scene in Hydra has changed since, as it also does when time passes"};
+    query.scene = number;
+    return &scene;
+}
+
+template<class Page> Observed<Page> Observer::finish(Page page) const {
+    const auto& query = page.query;
+    if (query.first > 0 && query.first >= page.total)
+        return Unavailable{Why::invalid, "The page starts after the last row"};
+    if (page.total - query.first > query.count) {
+        page.next = query;
+        page.next->first += query.count;
+    }
+    return page;
+}
+
+Observed<HydraPage<hydra::ScenePrim>> Observer::hydra_prims(const HydraQuery& asked) const {
+    HydraPage<hydra::ScenePrim> result{.state = state(), .query = asked};
+    auto& query = result.query;
+    if (!query.source.empty()) return Unavailable{Why::invalid, "Prims are not in a data source"};
+    const auto scene = look(query);
+    if (!scene) return scene.unavailable();
+    auto children = (*scene)->children(query.prim, query.first, query.count);
+    // One that only holds others may have nothing of its own.
+    if (children.total == 0 && !(*scene)->has(query.prim))
+        return Unavailable{Why::missing, "The scene index has no prim at this path"};
+    result.rows = std::move(children.rows);
+    result.total = children.total;
+    return finish(std::move(result));
+}
+
+Observed<HydraPage<hydra::DataSource>> Observer::hydra_sources(const HydraQuery& asked) const {
+    HydraPage<hydra::DataSource> result{.state = state(), .query = asked};
+    auto& query = result.query;
+    const auto scene = look(query);
+    if (!scene) return scene.unavailable();
+    const hydra::DataSourcePath path(query.source.begin(), query.source.end());
+    if (!(*scene)->has(query.prim)) return Unavailable{Why::missing, "The scene index has no prim at this path"};
+    if (!path.empty() && !(*scene)->has(query.prim, path))
+        return Unavailable{Why::missing, "The prim has no such data source"};
+    auto sources = (*scene)->data_sources(query.prim, path, query.first, query.count);
+    result.rows = std::move(sources.rows);
+    result.total = sources.total;
+    return finish(std::move(result));
+}
+
+Observed<HydraValue> Observer::hydra_value(const HydraQuery& asked) const {
+    HydraValue result{{.state = state(), .query = asked}};
+    auto& query = result.query;
+    const auto scene = look(query);
+    if (!scene) return scene.unavailable();
+    const hydra::DataSourcePath path(query.source.begin(), query.source.end());
+    if (path.empty() || !(*scene)->has(query.prim, path))
+        return Unavailable{Why::missing, "The prim has no such data source"};
+    const auto value = (*scene)->value(query.prim, path);
+    if (!value) return Unavailable{Why::missing, "This data source has no value of its own"};
+    if (value->IsEmpty()) return finish(std::move(result));
+    result.type = one_line(value->GetTypeName());
+    result.array = value->IsArrayValued();
+    if (result.array) {
+        result.total = value->GetArraySize();
+        const auto first = std::min(query.first, result.total);
+        std::vector<std::size_t> elements(std::min(query.count, result.total - first));
+        std::iota(elements.begin(), elements.end(), first);
+        auto lines = workbench::describe_each(*value, elements);
+        for (std::size_t i = 0; i < lines.size(); ++i)
+            result.rows.push_back({std::to_string(elements[i]), std::move(lines[i])});
+    } else {
+        auto lines = workbench::lines_of(*value, HydraValue::line_limit, result.complete);
+        result.total = lines.size();
+        for (auto i = query.first; i < lines.size() && result.rows.size() < query.count; ++i)
+            result.rows.push_back({{}, std::move(lines[i])});
+    }
+    return finish(std::move(result));
+}
+
+Observed<Flags> Observer::debug_flags(const FlagQuery& query) const {
+    if (auto why = bad_count(query.count, FlagQuery::count_limit)) return *std::move(why);
+    const auto wanted = TfStringToLowerAscii(query.name);
+    Flags result;
+    for (auto& flag : workbench::debug_flags()) {
+        if (flag.name <= query.after || TfStringToLowerAscii(flag.name).find(wanted) == std::string::npos) continue;
+        if (result.rows.size() == query.count) {
+            result.next = FlagQuery{query.name, result.rows.back().name, query.count};
+            break;
+        }
+        result.rows.push_back(std::move(flag));
+    }
     return result;
 }
 
