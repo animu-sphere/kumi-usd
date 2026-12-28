@@ -5,23 +5,13 @@ view Window {
     input properties: element
     // More about the selected prim or property.
     input inspector: element
-    // The heads-up display, by lines in each corner of the view; empty to show nothing there.
-    input hud_subtree: string
-    input hud_renderer: string
-    input hud_view: string
-    input hud_figures: string
-    // About the prim under the pointer, by lines; empty to show nothing.
-    input prim_info: string
+    // The scene with its menu bar. Without the panels, it takes their place too.
+    input view: element
+    input viewer_only: bool
     // The presentation path, CPU times and GPU times.
     input path: string
     input cpu: string
     input gpu: string
-    // The menu bar over the viewport.
-    input view_menu: element
-    // What is drawn around the part of the view that the camera shows.
-    input camera_guides: element
-    // The free camera's lens, aspect ratio and clipping planes, over the view while it is open.
-    input camera_panel: element
     // The renderer's settings, in a dialog while it is open.
     input renderer_dialog: element
     // The Hydra scene debugger, which takes the place of the properties and the inspector while it is open.
@@ -50,6 +40,7 @@ view Window {
     command menu.file
     command menu.edit
     command menu.window
+    command window.viewer
     command window.debug_flags
     command window.scene
     // The kinds of prims in the tree, which are checked while it shows them.
@@ -99,6 +90,8 @@ view Window {
                 key: window
                 label: "Window"
                 on activate: menu.window
+                MenuItem { key: viewer  label: "Toggle Viewer-Only Mode"  shortcut: "F11"  checked: viewer_only  on activate: window.viewer }
+                MenuSeparator { }
                 MenuItem { key: flags  label: "Debug Flags"  on activate: window.debug_flags }
                 MenuItem { key: scene  label: "Hydra Scene Debugger"  checked: scene_open  on activate: window.scene }
             }
@@ -109,145 +102,71 @@ view Window {
                 MenuItem { key: listen  label: "Let Agents Connect"  checked: listening  on activate: agent.listen }
             }
         }
-        VerticalSplitPane {
-            id: panes
-            label: "Resize upper and lower panels"
-            size: bind(top_height)
-            min_first: 160
-            min_second: 120
-            pointer_through: true
-            height: 0
-            grow: 1
-            HorizontalSplitPane {
-                id: "upper-panes"
-                label: "Resize prim tree"
-                size: bind(prims_width)
-                min_first: 160
-                min_second: 160
+        if viewer_only {
+            Row {
+                id: "only-view"
                 pointer_through: true
                 height: 0
                 grow: 1
-                Column {
-                    id: "tree-panel"
-                    MenuBar {
-                        id: "prim-menus"
-                        label: "Prim tree menu"
-                        open: open_prim_menu
-                        MenuBarMenu {
-                            key: show
-                            label: "Show"
-                            on activate: menu.show
-                            MenuItem { key: inactive  label: "Inactive Prims"  checked: inactive_shown  on activate: prims.show_inactive }
-                            MenuItem { key: prototypes  label: "Prototype Prims"  checked: prototypes_shown  on activate: prims.show_prototypes }
-                            MenuItem { key: undefined  label: "Undefined Prims (Overs)"  checked: undefined_shown  on activate: prims.show_undefined }
-                            MenuItem { key: abstract  label: "Abstract Prims (Classes)"  checked: abstract_shown  on activate: prims.show_abstract }
-                        }
-                    }
-                    HostElement { element: prims }
-                }
-                Column {
-                    id: view
-                    pointer_through: true
-                    width: 0
-                    grow: 1
-                    HostElement { element: view_menu }
-                    ExternalTextureView {
-                        id: viewport
-                        label: "Viewport"
-                        texture: "viewport"
-                        height: 0
-                        grow: 1
-                        pointer_through: true
-                        HostElement { element: camera_guides }
-                        if hud_subtree != "" {
-                            Text {
-                                id: "hud-subtree"
-                                text: hud_subtree
-                                margin: 8
-                                padding: 4 8
-                                background: #1F1F1FD9
-                                color: #FFFFFF
-                                pointer_through: true
-                                stack_horizontal: start
-                                stack_vertical: start
-                            }
-                        }
-                        if hud_renderer != "" {
-                            Text {
-                                id: "hud-renderer"
-                                text: hud_renderer
-                                margin: 8
-                                padding: 4 8
-                                background: #1F1F1FD9
-                                color: #FFFFFF
-                                pointer_through: true
-                                stack_horizontal: end
-                                stack_vertical: start
-                            }
-                        }
-                        if hud_view != "" {
-                            Text {
-                                id: "hud-view"
-                                text: hud_view
-                                margin: 8
-                                padding: 4 8
-                                background: #1F1F1FD9
-                                color: #FFFFFF
-                                pointer_through: true
-                                stack_horizontal: end
-                                stack_vertical: end
-                            }
-                        }
-                        HostElement { element: camera_panel }
-                        Column {
-                            id: "view-bottom-left"
-                            margin: 8
-                            gap: 4
-                            align: start
-                            pointer_through: true
-                            stack_horizontal: start
-                            stack_vertical: end
-                            if prim_info != "" {
-                                Text {
-                                    id: "prim-info"
-                                    text: prim_info
-                                    padding: 8
-                                    background: #1F1F1FD9
-                                    color: #FFFFFF
-                                    pointer_through: true
-                                }
-                            }
-                            if hud_figures != "" {
-                                Text {
-                                    id: "hud-figures"
-                                    text: hud_figures
-                                    padding: 4 8
-                                    background: #1F1F1FD9
-                                    color: #FFFFFF
-                                    pointer_through: true
-                                }
-                            }
-                        }
-                    }
-                }
+                HostElement { element: view }
             }
-            Column {
-                id: "lower-area"
+        } else {
+            VerticalSplitPane {
+                id: panes
+                label: "Resize upper and lower panels"
+                size: bind(top_height)
+                min_first: 160
+                min_second: 120
+                pointer_through: true
                 height: 0
                 grow: 1
-                if scene_open {
-                    HostElement { element: scene }
-                } else {
-                    HorizontalSplitPane {
-                        id: "lower-panes"
-                        label: "Resize properties"
-                        size: bind(properties_width)
-                        min_first: 160
-                        min_second: 160
-                        height: 0
-                        grow: 1
-                        HostElement { element: properties }
-                        HostElement { element: inspector }
+                HorizontalSplitPane {
+                    id: "upper-panes"
+                    label: "Resize prim tree"
+                    size: bind(prims_width)
+                    min_first: 160
+                    min_second: 160
+                    pointer_through: true
+                    height: 0
+                    grow: 1
+                    Column {
+                        id: "tree-panel"
+                        MenuBar {
+                            id: "prim-menus"
+                            label: "Prim tree menu"
+                            open: open_prim_menu
+                            MenuBarMenu {
+                                key: show
+                                label: "Show"
+                                on activate: menu.show
+                                MenuItem { key: inactive  label: "Inactive Prims"  checked: inactive_shown  on activate: prims.show_inactive }
+                                MenuItem { key: prototypes  label: "Prototype Prims"  checked: prototypes_shown  on activate: prims.show_prototypes }
+                                MenuItem { key: undefined  label: "Undefined Prims (Overs)"  checked: undefined_shown  on activate: prims.show_undefined }
+                                MenuItem { key: abstract  label: "Abstract Prims (Classes)"  checked: abstract_shown  on activate: prims.show_abstract }
+                            }
+                        }
+                        HostElement { element: prims }
+                    }
+                    HostElement { element: view }
+                }
+                Column {
+                    id: "lower-area"
+                    height: 0
+                    grow: 1
+                    if scene_open {
+                        HostElement { element: scene }
+                    } else {
+                        HorizontalSplitPane {
+                            id: "lower-panes"
+                            label: "Resize properties"
+                            size: bind(properties_width)
+                            min_first: 160
+                            min_second: 160
+                            height: 0
+                            grow: 1
+                            HostElement { element: properties }
+                            HostElement { element: inspector }
+                        }
                     }
                 }
             }
@@ -261,9 +180,11 @@ view Window {
             if message != "" {
                 Text { id: "status-message"  text: message  color: #FFB4A8 }
             }
-            Text { id: "status-path"  text: path }
-            Text { id: "status-cpu"  text: cpu }
-            Text { id: "status-gpu"  text: gpu }
+            if !viewer_only {
+                Text { id: "status-path"  text: path }
+                Text { id: "status-cpu"  text: cpu }
+                Text { id: "status-gpu"  text: gpu }
+            }
         }
         HostElement { element: renderer_dialog }
         HostElement { element: debug_flags }

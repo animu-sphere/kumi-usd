@@ -89,6 +89,9 @@ view ViewMenu {
     command camera.use(path: string)
     command camera.use_selected
     command camera.frame
+    // Whether there is a view from before a framing or a reset to return to.
+    input former_view: bool
+    command camera.toggle_framed
     command camera.reset
     // What is drawn around the part of the view that the camera shows: the key of the mask, and what is on or off.
     input mask: string
@@ -258,6 +261,7 @@ view ViewMenu {
                 MenuItem { key: use_selected  label: "Set As Active Camera"  disabled: !camera_selected  on activate: camera.use_selected }
                 MenuSeparator { }
                 MenuItem { key: frame  label: "Frame Selected"  shortcut: "F"  on activate: camera.frame }
+                MenuItem { key: toggle_framed  label: "Toggle Framed View"  shortcut: "J"  disabled: !former_view  on activate: camera.toggle_framed }
                 MenuItem { key: reset  label: "Reset View"  on activate: camera.reset }
                 MenuSeparator { }
                 MenuItem { key: copy  label: "Copy Viewer Image"  on activate: image.copy }

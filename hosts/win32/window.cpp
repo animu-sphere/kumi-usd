@@ -59,6 +59,8 @@ std::optional<kumihimo::Key> key(WPARAM code) {
             return Key::up;
         case VK_DOWN:
             return Key::down;
+        case VK_F11:
+            return Key::f11;
     }
     // Named by what the key types without modifiers, whatever its place on the keyboard.
     switch (MapVirtualKeyW(UINT(code), MAPVK_VK_TO_CHAR) & 0x7fffffffu) { // The top bit marks a dead key.

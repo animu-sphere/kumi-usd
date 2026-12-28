@@ -953,6 +953,37 @@ void shows_many_properties() {
 }
 
 // The mouse moves the camera over the scene only, and a drag goes on wherever the pointer goes.
+// While the window leaves the prim tree out, the panel keeps up, and shows the selected prim when it returns.
+void waits_out_of_the_window() {
+    const auto layer = SdfLayer::CreateAnonymous("many.usda");
+    for (int i = 0; i < 200; ++i) SdfCreatePrimInLayer(layer, SdfPath("/P" + std::to_string(i)));
+    for (const auto& prim : layer->GetRootPrims()) prim->SetSpecifier(SdfSpecifierDef);
+    std::optional<Signal<bool>> shown;
+    Host host([&](Host& self) {
+        if (!shown) shown = self.runtime->state("shown", true);
+        std::vector<authoring::Element> parts;
+        if (shown->read()) parts.push_back(self.panel->compose());
+        return authoring::Column(std::move(parts), {.style = {.height = Dimension::points(400)}});
+    });
+    const auto show = [&](bool now) {
+        (void)ui::take(host.runtime->update([&](authoring::Change& change) { change.set(*shown, now); }));
+        host.settle();
+    };
+    host.open(layer->GetIdentifier());
+    const std::string row = "prims-item-/P150";
+    check(!host.runtime->semantic(row));
+    show(false);
+    host.requested.push_back(workbench::SelectPrims{{SdfPath("/P150")}});
+    host.settle();
+    host.requested.push_back(workbench::SearchPrims{"P1"});
+    host.settle();
+    host.requested.push_back(workbench::SearchPrims{""});
+    host.settle();
+    check(!host.runtime->semantic("prims"));
+    show(true);
+    check(bool(host.runtime->semantic(row)));
+}
+
 void moves_the_camera(const std::string& fixture) {
     // The panels on the left, and on the right a scene of 300 x 400 with a caption and a control over it.
     Host host([](Host& self) {
@@ -1039,8 +1070,19 @@ void moves_the_camera(const std::string& fixture) {
     send(KeyDown{Key::f, {}, true});
     send(KeyDown{Key::f, {.control = true}});
     check(executed() == Ids{"camera.frame"});
+    // J returns from it, and does nothing without a view to return to.
+    send(KeyDown{Key::j});
+    send(KeyDown{Key::j, {}, true});
+    send(KeyDown{Key::j, {.control = true}});
+    check(executed() == Ids{"camera.toggle_framed"});
+    host.open(fixture);
+    send(KeyDown{Key::j});
+    check(executed().empty());
+    send(KeyDown{Key::f});
+    executed();
     host.click("prim-search");
     send(KeyDown{Key::f});
+    send(KeyDown{Key::j});
     check(executed().empty());
 }
 
@@ -1540,8 +1582,16 @@ void operates_the_view_menu() {
     host.settle();
     choose("camera", "use_selected");
     check(host.workbench.scene_camera() == solo);
+    host.click("view-menus-camera");
+    host.click(item("camera", "toggle_framed")); // Nothing was framed yet.
+    check(host.workbench.scene_camera() == solo);
+    host.click("view-menus-camera");
     choose("camera", "reset");
     check(host.workbench.scene_camera().IsEmpty() && host.images.empty());
+    choose("camera", "toggle_framed");
+    check(host.workbench.scene_camera() == solo);
+    choose("camera", "toggle_framed");
+    check(host.workbench.scene_camera().IsEmpty());
     choose("camera", "copy");
     choose("camera", "save");
     using ImageRequest = ui::ViewMenu::ImageRequest;
@@ -2049,6 +2099,7 @@ int main(int argc, char** argv) {
         scrolls_sideways();
         resizes_columns();
         shows_many_properties();
+        waits_out_of_the_window();
         moves_the_camera(argv[1]);
         adjusts_the_free_camera(argv[1]);
         picks_in_the_scene(argv[1]);

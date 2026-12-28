@@ -72,6 +72,7 @@ template<class V> void fields(PanCamera& command, V&& visit) {
 }
 template<class V> void fields(ZoomCamera& command, V&& visit) { visit("factor", command.factor); }
 template<class V> void fields(FrameSelection&, V&&) {}
+template<class V> void fields(ToggleFramedView&, V&&) {}
 template<class V> void fields(ResetCamera&, V&&) {}
 template<class V> void fields(SetFieldOfView& command, V&& visit) { visit("degrees", command.degrees); }
 template<class V> void fields(SetClipping& command, V&& visit) { fields(command.clipping, visit); }

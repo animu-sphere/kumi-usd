@@ -215,7 +215,8 @@ ViewMenu::ViewMenu(authoring::Runtime& runtime, authoring::LoadedView view, Subm
     };
     for (const auto& each : switches) add_switch(std::string(each.name));
     add_switch("prim_info");
-    for (const char* name : {"camera_selected", "has_settings", "can_pause", "can_stop", "paused", "stopped"})
+    for (const char* name :
+         {"camera_selected", "former_view", "has_settings", "can_pause", "can_stop", "paused", "stopped"})
         add_switch(name);
     item(
         "renderer.use", "Hydra renderer",
@@ -253,6 +254,9 @@ ViewMenu::ViewMenu(authoring::Runtime& runtime, authoring::LoadedView view, Subm
         [this](authoring::Change&) { submit_(workbench::UseCamera{selected_camera_}); }, nullptr,
         switches_.at("camera_selected"));
     item("camera.frame", "Frame Selected", [this](authoring::Change&) { submit_(workbench::FrameSelection{}); });
+    item(
+        "camera.toggle_framed", "Toggle Framed View",
+        [this](authoring::Change&) { submit_(workbench::ToggleFramedView{}); }, nullptr, switches_.at("former_view"));
     item("camera.reset", "Reset View", [this](authoring::Change&) { submit_(workbench::ResetCamera{}); });
     item("camera.adjust", "Adjust Free Camera",
          [camera_panel](authoring::Change& change) { change.set(camera_panel, !camera_panel.read()); });
@@ -336,7 +340,9 @@ bool ViewMenu::show(const workbench::Workbench& workbench) {
                                              {"picks", key_of(pick_modes, workbench.pick_mode())},
                                              {"camera", workbench.scene_camera().GetString()},
                                              {"output", display_.output.GetString()}};
-    std::map<std::string, bool> values{{"prim_info", prim_info_}, {"camera_selected", !selected_camera_.IsEmpty()}};
+    std::map<std::string, bool> values{{"prim_info", prim_info_},
+                                       {"camera_selected", !selected_camera_.IsEmpty()},
+                                       {"former_view", workbench.has_former_view()}};
     for (const auto& each : switches) values[std::string(each.name)] = each.of(display_);
     // Finding them visits the whole stage, so they are only read for a person who may choose one.
     auto cameras = cameras_;

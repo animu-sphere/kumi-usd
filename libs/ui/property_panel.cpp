@@ -70,6 +70,7 @@ PropertyPanel::PropertyPanel(authoring::Runtime& runtime, authoring::LoadedView 
 authoring::Element PropertyPanel::compose() const { return take(view_.compose(placed_)); }
 
 bool PropertyPanel::show(const workbench::Workbench& workbench) {
+    if (!placed(runtime_, table_id)) return false;
     const auto rows = workbench.property_rows();
     const auto summary = summarize(*rows, workbench);
     const auto& selected = workbench.property();
