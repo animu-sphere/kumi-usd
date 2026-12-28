@@ -43,7 +43,7 @@ Each entry records:
 | | 0.18.6 | 4.0 (4.8, 4.9) | 8.3 (8.7, 9.1) | 76.7 (80.6, 105.7) |
 
 - **A pick with Merlin is now quicker than with Storm on the spheres,** where Storm took 12.5 and 13.2 ms, and about the same on the flat scene at 2560×1440. Storm was measured again after the change only, and its medians were within 0.4 ms of the [earlier ones](#2026-12-28-picking).
-- **A highlight stays slow with Merlin.** OpenUSD still colors and uploads an image for each such frame. How the remaining time divides was not measured.
+- **A highlight stays slow because of OpenUSD, not Merlin.** [`HdxColorizeSelectionTask`](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/imaging/hdx/colorizeSelectionTask.cpp) visits every pixel on the CPU. In a separate run with OpenUSD's trace, over 58 frames, that task took 11.8 to 14.1 ms a frame by itself at 1280×720 and 41.9 to 51.8 ms at 2560×1440. Merlin's two downloads in it took 0.8 and 5.2 ms, and creating the image's texture 0.2 and 0.7 ms.
 
 **Conditions.** As for the [interaction](#2026-12-28-bounds-after-a-change-of-prims) and for [picking](#2026-12-28-picking), with the KumiUSD commit that adds this entry, Kumihimo 0.11.5 and Hydra Merlin 0.18.6. "Before" is the parent commit, with Kumihimo 0.11.4 and Hydra Merlin 0.18.5. The three programs of the first table took turns in each run. The scenes are the same.
 

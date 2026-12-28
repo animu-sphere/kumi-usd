@@ -42,13 +42,14 @@ What brought the scene back differed between the two failures that were followed
 | Storm test, six started at the same time | 0 of 18 |
 | Storm test, five loops with staggered starts | 2 of 25 |
 | Storm test on 2026-12-28, four at a time | 1 of 8 with Kumihimo 0.11.4, 0 of 8 with 0.11.5 |
+| Storm test on 2026-12-28, three builds and the Merlin test started together, 18 times | 12 of 18 before the move to Kumihimo 0.11.5, 5 of 18 with only the new version, 6 of 18 with the changes that followed |
 | One renderer, variant hidden and reset 300 times, four processes | 0 of 2,400 switches |
 | Two stages opened in turn, then the variant switched; up to 150 rounds, eight processes in two batches | 2 processes, in rounds 6 and 37. The other six were stopped by a time limit, their rounds not recorded |
 | Only the renderer opened again for the same stage, seven processes | 0 of 443 |
 
-Three more failures came outside these counts: one with Kumihimo 0.11.5, while the other tests ran, one in an earlier single run of the test, and one in the unchanged part of the test after an added loop of 240 rounds had passed.
+Four more failures came outside these counts: two with Kumihimo 0.11.5, while the other tests ran, one in an earlier single run of the test, and one in the unchanged part of the test after an added loop of 240 rounds had passed.
 
-The failures seem to need a stage opened shortly before, and may need other load on the machine. The counts are too small to prove either.
+The failures seem to need a stage opened shortly before. Load from other processes that render makes them much more frequent, so the last row is the best way known to provoke them. Under it, some runs failed earlier, in `check_display`, with other messages, such as `Ctrl+B hides the bounding boxes`, and two without a message of the test. Whether these have the same cause was not examined.
 
 ## What it is probably not
 
@@ -64,7 +65,7 @@ To provoke this, about 0.4 s of GPU work was submitted just before two updates o
 
 ## Not checked
 
-- Merlin was run far less often. It did not show this failure, which says little.
+- Merlin was run less often. Its test failed in 2 of the 18 rounds of the last row, but the messages were not kept. It then passed 54 of 54 under similar load, so the cause of the two is unknown.
 - Other GPUs, drivers and OpenUSD versions, OpenGL, and usdview with the same stage.
 - Whether validation or its timing matters.
 - A capture of a failing frame, which would show whether the vertices, the transforms, the camera or the draw arguments are wrong.
