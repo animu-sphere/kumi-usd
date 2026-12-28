@@ -7,6 +7,7 @@
 #pragma warning(pop)
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -39,6 +40,13 @@ struct PrimBrowsing {
     PrimKinds kinds;
 };
 
+// What a prim says about whether it shows something.
+enum class Shown {
+    no_say, // It is of a kind that has no say, or inactive.
+    visible,
+    invisible,
+};
+
 struct PrimRow {
     pxr::SdfPath path;
     std::size_t depth = 1; // 1 for the stage's root, which is the first row.
@@ -48,7 +56,14 @@ struct PrimRow {
     bool abstract = false;
     bool branch = false; // Has children to show. They follow it if it is expanded.
     bool expanded = false;
-    bool unloaded = false; // Has a payload that is not loaded, so more may be in it.
+    bool unloaded = false;            // Has a payload that is not loaded, so more may be in it.
+    bool in_instance = false;         // Shares its content with others, so it cannot be edited. Also in a prototype.
+    Shown visibility = Shown::no_say; // The prim's own.
+    bool visibility_animated = false; // It may depend on the time.
+    bool hidden_above = false;        // An ancestor is invisible, which hides the prim whatever it says.
+    Shown guides = Shown::no_say;     // Only cameras have guides here, as in usdview.
+    std::string draw_mode;            // Of a model, such as "default" or "cards". Empty for other prims.
+    bool draw_mode_inherited = false; // It is an ancestor's.
     bool operator==(const PrimRow&) const = default;
 };
 
@@ -62,6 +77,7 @@ struct PrimRows {
     std::vector<PrimRow> rows;
     std::size_t matches = 0; // Prims whose name contains the search; 0 while browsing.
     bool complete = true;    // False when there are more matches than the limit.
+    bool animated = false;   // Some of it may depend on the time.
 
     // Whether they show the same, whatever they were read from.
     bool operator==(const PrimRows& other) const {
@@ -71,6 +87,8 @@ struct PrimRows {
 
 // Reads the stage's root and the prims of the chosen kinds, also those in instances. Browsing reads only the children of expanded prims. A search visits the stage, and
 // lists the prims whose name contains the text, ignoring the case of ASCII letters, with their ancestors.
-PrimRows read_prim_rows(const pxr::UsdStageRefPtr&, const PrimBrowsing&, Revision);
+PrimRows read_prim_rows(const pxr::UsdStageRefPtr&, const PrimBrowsing&, double time, Revision);
+// The same rows at another time, or nothing if they stay as they are. Reads only what is animated.
+std::optional<PrimRows> at_time(const PrimRows&, const pxr::UsdStageRefPtr&, double time);
 
 } // namespace kumiusd::workbench

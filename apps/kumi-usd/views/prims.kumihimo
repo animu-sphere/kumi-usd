@@ -3,13 +3,15 @@ style Tree {
     part header_row { position: sticky  top: 0  z_index: 1  background: #1F1F1F }
 }
 
-// The prim tree, with its search box below as in usdview. libs/ui supplies the names.
+// The prim tree with the columns of usdview, and its search box below. libs/ui supplies the names.
 view Prims {
     // The prims, and the paths of the selected ones.
     input tree: data
     input selected: list<string>
     // Of a search; empty without one.
     input summary: string
+    // What the table needs so that the names fit. It is wider if there is room.
+    input names_width: float
     binding search: text_edit
     command prims.select
     command prims.toggle
@@ -23,20 +25,30 @@ view Prims {
             id: "prims-area"
             height: 0
             grow: 1
-            TreeTable {
-                id: prims
-                label: "Prims"
-                style: Tree
-                rows: tree
-                selection: selected
-                on select: prims.select
-                on toggle: prims.toggle
-                virtual_rows: true
-                striped: true
+            // Moves the table sideways, while the table scrolls its rows.
+            ScrollView {
+                id: "prims-columns"
                 width: 0
                 grow: 1
-                TableColumn { key: name  label: "Prim Name"  width: 3fr }
-                TableColumn { key: type  label: "Type"  width: 1fr }
+                TreeTable {
+                    id: prims
+                    label: "Prims"
+                    style: Tree
+                    rows: tree
+                    selection: selected
+                    on select: prims.select
+                    on toggle: prims.toggle
+                    virtual_rows: true
+                    striped: true
+                    height: 0
+                    grow: 1
+                    min_width: names_width
+                    TableColumn { key: name  label: "Prim Name"  width: 1fr }
+                    TableColumn { key: type  label: "Type"  width: 128 }
+                    TableColumn { key: vis  label: "Vis"  width: 40 }
+                    TableColumn { key: guides  label: "Guides"  width: 68 }
+                    TableColumn { key: draw_mode  label: "Draw Mode"  width: 100 }
+                }
             }
             VerticalScrollbar {
                 id: "prims-scrollbar"
@@ -44,6 +56,12 @@ view Prims {
                 target: prims
                 on activate: prims.scroll
             }
+        }
+        HorizontalScrollbar {
+            id: "prims-columns-scrollbar"
+            label: "Scroll prim columns"
+            target: "prims-columns"
+            on activate: prims.scroll
         }
         SearchBox {
             id: "prim-search"

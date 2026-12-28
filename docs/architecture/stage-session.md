@@ -88,7 +88,10 @@ The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../
 
 - **Browsing reads only the children of expanded prims,** and whether each of those has children. The rows are read again only after [a change that can affect them](#implemented-following-stage-changes).
 - **The Show menu chooses the kinds of prims,** with the items and the defaults of usdview: inactive prims are shown, and undefined prims, abstract prims and prototypes are not. Prims in instances always are. What it hides is not selected any more. The choice lasts for stages that are opened later. A row says if its prim is of one of these kinds, where usdview uses colors.
-- **A second column has the type** of each prim. usdview has more columns, such as the visibility. The first row is the root of the stage, which holds its metadata and layers. The search is below the tree, as in usdview.
+- **The columns are usdview's:** the type, the visibility, the guides of cameras and the draw mode of models, by the rules of its `UsdviewqUtils::PrimInfo` in the pinned revision. V is visible and I invisible at the current time, by the prim's own opinion. If an ancestor hides the prim, its V is dimmed.
+- **A press on V or I [changes it](#implemented-edits),** and does not select the prim. If the prim is selected, all selected prims become the same, where usdview flips each of them. In an instance the letters are only shown. The draw mode cannot be changed yet, and usdview shows an inherited one in italics, which KumiUSD does not. The widths of the columns are fixed until [Kumihimo can resize them](https://github.com/animu-sphere/kumihimo/issues/716), and long types [wrap](https://github.com/animu-sphere/kumihimo/issues/718).
+- **The tree scrolls sideways** by a horizontal wheel or the scrollbar below it, and its header goes along. The width of the names is estimated from the longest one in the rows and its depth, so it changes as prims are expanded. Moving to another row with an arrow key [goes back to the left edge](https://github.com/animu-sphere/kumihimo/issues/719), which usdview does not do.
+- **The columns are read from several threads,** because their values take most of the time. The first row is the root of the stage, which holds its metadata and layers. The search is below the tree, as in usdview.
 - **A search visits the stage** on the main thread. It lists the shown kinds of prims whose name contains the text, ignoring the case of ASCII letters, with their ancestors, and stops after 1000 matches, which the panel says.
 - **Selecting a prim expands its ancestors,** so it is in the tree once a search ends.
 - Kumihimo realizes only the rows near the visible ones. It rejects trees deeper than 256 levels, so the panel leaves out what lies deeper; the rows still have it.
@@ -154,7 +157,13 @@ The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../
 - **[Reloading](#implemented-loading) keeps edits, and [reopening](#implemented-opening-and-reopening) drops them,** as in usdview. There is no undo yet.
 - **A prim in an instance cannot be edited,** because it shares its content with other instances; the command is refused and the control disabled. Edit the instance itself, or make it not instanceable in the file.
 
-So far, variants are the only edit.
+| Edit | Made by |
+| --- | --- |
+| [Variant](#implemented-variants) | The boxes above the metadata |
+| Visibility of prims, at every time | A press in the [prim tree](#implemented-prim-tree). Edit > Remove Session Visibility removes what the session says about the selected prims, so that the files decide again |
+| Visibility of the guides of cameras | A press in the prim tree. As in usdview, it applies the schema `VisibilityAPI`. Only reopening takes it back |
+
+Showing a prim does not show ancestors that are invisible. usdview's menu items Make Visible, Make Invisible and Vis Only, and activating prims, are not there yet.
 
 ## Implemented: camera
 
@@ -323,7 +332,7 @@ USD reports changes through notices. The session collects them, settles them at 
 
 | Kept | Read again after |
 | --- | --- |
-| Rows of the prim tree | A resync of a root prim or of one whose parent has a row. During a search or while prototypes are shown, a resync of any prim. If the new rows are the same, the former ones stay, so that the panel has nothing to do |
+| Rows of the prim tree | A resync of a root prim or of one whose parent has a row. During a search or while prototypes are shown, a resync of any prim. Also a change of any visibility, guide visibility or draw mode, and if a shown visibility is animated, of the root. When only the time changes, just the animated ones are read. If the new rows are the same, the former ones stay, so that the panel has nothing to do |
 | Properties of the selected prim | A resync of the prim or of an ancestor, and any change of the prim or its properties |
 | Value of the selected property | As the properties of its prim, and a change of the root, because the curve of a spline covers the stage's time range |
 | Metadata of the selected prim or property | As its properties, and for the root of the stage a change of the root |

@@ -30,6 +30,10 @@ public:
 private:
     void select(const kumihimo::authoring::Change&);
     void toggle(const kumihimo::authoring::Change&);
+    // Shows or hides the prim of a cell, or its guides, and with it the other selected prims if it is one of them.
+    void toggle_visibility(const kumihimo::authoring::Change&);
+    void toggle_guides(const kumihimo::authoring::Change&);
+    pxr::SdfPathVector with_selection(const pxr::SdfPath&) const;
 
     kumihimo::authoring::Runtime& runtime_;
     kumihimo::authoring::LoadedView view_;
@@ -43,6 +47,7 @@ private:
     kumihimo::Signal<std::vector<std::string>> selected_; // Only keys of `items_`.
     kumihimo::Signal<kumihimo::TextEditState> search_;
     kumihimo::Signal<std::string> summary_; // Of a search; empty without one.
+    kumihimo::Signal<float> width_;         // What the table needs so that the names fit.
 };
 
 } // namespace kumiusd::ui

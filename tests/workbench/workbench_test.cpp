@@ -77,6 +77,8 @@ void declares_commands() {
     check(id(ReopenStage{}) == "stage.reopen" && kind(ReopenStage{}) == Kind::external_access);
     check(id(ReloadLayers{}) == "stage.reload" && kind(ReloadLayers{}) == Kind::external_access);
     check(id(LoadPrims{}) == "prims.load" && kind(LoadPrims{}) == Kind::external_access);
+    check(id(SetVisibility{}) == "prims.visibility" && kind(SetVisibility{}) == Kind::edit);
+    check(id(ShowGuides{}) == "prims.guides" && kind(ShowGuides{}) == Kind::edit);
     check(id(SetVariant{}) == "variant.set" && kind(SetVariant{}) == Kind::edit);
     check(id(SelectPrims{}) == "selection.set" && kind(SelectPrims{}) == Kind::view_state);
     check(id(SetPickMode{}) == "pick.mode" && kind(SetPickMode{}) == Kind::view_state);
@@ -780,6 +782,104 @@ void follows_changes(const std::string& fixture) {
     check(workbench.revision() == 5);
 }
 
+// The further columns of the prim tree, and the edits that they offer.
+void shows_and_edits_visibility() {
+    const auto layer = SdfLayer::CreateAnonymous("visibility.usda");
+    check(layer->ImportFromString(R"(#usda 1.0
+def Xform "Source" {
+    def Cube "Part" {}
+}
+def Xform "Set" (kind = "assembly"; prepend apiSchemas = ["GeomModelAPI"]) {
+    uniform token model:drawMode = "cards"
+    def Xform "Model" (kind = "component") {
+        def Cube "Blinks" {
+            token visibility.timeSamples = { 0: "inherited", 10: "invisible" }
+            def Cube "Below" {}
+        }
+        def Camera "Eye" {}
+        def Material "Look" {}
+    }
+}
+def Xform "Plain" (kind = "component") {}
+def Xform "Instance" (instanceable = true; references = </Source>) {}
+def Cube "Off" (active = false) {}
+)"));
+    Workbench workbench;
+    const SdfPath set("/Set"), model("/Set/Model"), blinks("/Set/Model/Blinks"), below("/Set/Model/Blinks/Below"),
+        eye("/Set/Model/Eye"), look("/Set/Model/Look"), proxy("/Instance/Part"), off("/Off");
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier()}});
+    check_succeeds(workbench, {SelectPrims{{below, proxy}}});
+    const auto stage = workbench.stage();
+    const auto row = [&](const SdfPath& path) {
+        return *std::ranges::find(workbench.prim_rows()->rows, path, &PrimRow::path);
+    };
+    const auto shown = [&](const SdfPath& path) { return row(path).visibility; };
+    using enum Shown;
+    check(shown(set) == visible && shown(blinks) == visible && shown(look) == no_say && shown(off) == no_say);
+    check(shown(SdfPath::AbsoluteRootPath()) == no_say && shown(proxy) == visible && row(proxy).in_instance);
+    check(row(eye).guides == invisible && row(set).guides == no_say);
+    check(row(set).draw_mode == "cards" && !row(set).draw_mode_inherited);
+    check(row(model).draw_mode == "cards" && row(model).draw_mode_inherited && row(blinks).draw_mode.empty());
+    check(row(SdfPath("/Plain")).draw_mode == "default" && !row(SdfPath("/Plain")).draw_mode_inherited);
+
+    // The rows follow the time, and stay the same objects while nothing differs.
+    auto rows = workbench.prim_rows();
+    check_succeeds(workbench, {SetTime{5}});
+    check(workbench.prim_rows() == rows && rows->animated);
+    check_succeeds(workbench, {SetTime{10}});
+    check(workbench.prim_rows() != rows && shown(blinks) == invisible && !row(blinks).hidden_above);
+    check(shown(below) == visible && row(below).hidden_above && !row(eye).hidden_above);
+    check(*workbench.prim_rows() ==
+          read_prim_rows(stage, {.expanded = {SdfPath::AbsoluteRootPath(), set, model, blinks, SdfPath("/Instance")}},
+                         10, 0));
+
+    // Time codes of the session can place the files' values at other times.
+    stage->GetSessionLayer()->SetTimeCodesPerSecond(48);
+    workbench.settle();
+    check(shown(blinks) == visible);
+    stage->GetSessionLayer()->ClearTimeCodesPerSecond();
+    workbench.settle();
+    check(shown(blinks) == invisible);
+
+    // The session goes before the files, at every time, until its opinion is removed.
+    const auto of = [&](Visibility visibility, const SdfPathVector& paths) {
+        check_succeeds(workbench, {SetVisibility{paths, visibility}});
+    };
+    check_succeeds(workbench, {SelectPrims{{blinks}}});
+    check(!workbench.selection_has_session_visibility());
+    of(Visibility::inherited, {blinks});
+    check(shown(blinks) == visible && !row(below).hidden_above && workbench.selection_has_session_visibility());
+    check_succeeds(workbench, {SetTime{0}});
+    of(Visibility::from_files, {blinks});
+    check(!workbench.selection_has_session_visibility() && workbench.prim_rows()->animated);
+    check_succeeds(workbench, {SetTime{10}});
+    check(shown(blinks) == invisible);
+
+    // Several at once are one revision. Those without a say are left out.
+    const auto revision = workbench.revision();
+    of(Visibility::invisible, {set, eye, look, proxy, off});
+    check(workbench.revision() == revision + 1 && shown(set) == invisible && shown(eye) == invisible);
+    check(row(model).hidden_above && shown(model) == visible && shown(proxy) == visible);
+    check(!stage->GetSessionLayer()->GetPrimAtPath(look) && !stage->GetSessionLayer()->GetPrimAtPath(off));
+    of(Visibility::invisible, {set, eye}); // The same again.
+    check(workbench.revision() == revision + 1);
+    check_refused(workbench, {SetVisibility{{look, proxy, off}}});
+    check_refused(workbench, {SetVisibility{{set, SdfPath("/Nothing")}}});
+    check_refused(workbench, {SetVisibility{}});
+
+    check_succeeds(workbench, {ShowGuides{{eye, set}}});
+    check(row(eye).guides == visible && row(set).guides == no_say);
+    check_succeeds(workbench, {ShowGuides{{eye}, false}});
+    check(row(eye).guides == invisible);
+    check_refused(workbench, {ShowGuides{{set, proxy}}});
+
+    // A search shows the ancestors, and what they hide.
+    check_succeeds(workbench, {SearchPrims{"Below"}});
+    check(workbench.prim_rows()->rows.size() == 5 && row(below).hidden_above);
+    check(!layer->IsDirty() || layer->IsAnonymous());
+    check(!layer->GetAttributeAtPath(set.AppendProperty(TfToken("visibility"))));
+}
+
 // A change makes the workbench read again only what it can affect.
 void keeps_what_did_not_change(const std::string& fixture) {
     Workbench workbench;
@@ -812,7 +912,7 @@ void keeps_what_did_not_change(const std::string& fixture) {
     check(change([&] { attribute(object, "doubleSided").Set(false); }) == Changed{false, true, false});
     check(change([&] { attribute(ground, "extent").Set(VtVec3fArray{{-9, -9, 0}, {9, 9, 0}}); }) ==
           Changed{false, false, true});
-    check(change([&] { attribute(object, "visibility").Set(TfToken("invisible")); }) == Changed{false, true, false});
+    check(change([&] { attribute(object, "visibility").Set(TfToken("invisible")); }) == Changed{true, true, false});
     check(change([&] { stage->SetEndTimeCode(50); }) == Changed{false, false, false});
     // Prims that come and go, below a prim with shown children and below one with hidden ones.
     check(change([&] { stage->DefinePrim(added, TfToken("Scope")); }) == Changed{true, false, false});
@@ -820,7 +920,7 @@ void keeps_what_did_not_change(const std::string& fixture) {
     check(change([&] { stage->RemovePrim(added); }) == Changed{true, false, false});
     check(change([&] { stage->GetPrimAtPath(ground).SetActive(false); }) == Changed{true, false, true});
     check(change([&] { stage->GetPrimAtPath(SdfPath("/World")).SetMetadata(TfToken("kind"), TfToken("group")); }) ==
-          Changed{false, true, false});
+          Changed{true, true, false}); // It has a draw mode now.
     // Another stage is another one, also with the same prims.
     const auto rows = workbench.prim_rows();
     check_succeeds(workbench, {OpenStage{fixture}});
@@ -988,6 +1088,11 @@ def Material "Look"
             if (action == 5)
                 if (const UsdGeomImageable shown{prim})
                     shown.GetVisibilityAttr().Set(TfToken(pick(2) ? "inherited" : "invisible"));
+            if (action == 5 && pick(4) == 0)
+                prim.SetMetadata(TfToken("kind"), TfToken(pick(2) ? "group" : "component"));
+            if (action == 5 && prim.IsModel())
+                prim.CreateAttribute(TfToken("model:drawMode"), SdfValueTypeNames->Token, false, SdfVariabilityUniform)
+                    .Set(TfToken(pick(2) ? "cards" : "inherited"));
             if (action == 6) prim.CreateAttribute(TfToken("note"), SdfValueTypeNames->Double).Set(number);
             if (action == 7) prim.RemoveProperty(TfToken("note"));
             if (action == 8) prim.SetInstanceable(pick(2) == 0);
@@ -1024,7 +1129,7 @@ def Material "Look"
         const auto selection = workbench.selection();
         const auto selected = selection.empty() ? SdfPath() : selection.front();
         check(*workbench.prim_rows() ==
-              read_prim_rows(stage, {.expanded = expanded, .search = search, .kinds = kinds}, 0));
+              read_prim_rows(stage, {.expanded = expanded, .search = search, .kinds = kinds}, workbench.time(), 0));
         check(workbench.property_rows()->prim == selected &&
               workbench.property_rows()->rows == read_property_rows(stage, selected, 0, 0).rows &&
               workbench.property_rows()->variant_sets == read_property_rows(stage, selected, 0, 0).variant_sets &&
@@ -2520,6 +2625,7 @@ int main(int argc, char** argv) {
         selects(argv[1]);
         picks();
         follows_changes(argv[1]);
+        shows_and_edits_visibility();
         keeps_what_did_not_change(argv[1]);
         agrees_with_a_new_reading();
         keeps_bounds_in_parts();

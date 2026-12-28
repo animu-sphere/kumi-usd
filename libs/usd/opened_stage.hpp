@@ -67,6 +67,10 @@ public:
     bool select_variant(const pxr::SdfPath& prim, const std::string& variant_set, const std::string& variant,
                         std::vector<Diagnostic>&);
 
+    // Runs edits of the stage that go to the session layer, whatever layer its edits go to otherwise. Gives what the
+    // function does. Appends problems as set_loaded() does.
+    bool edit_session(const std::function<bool()>&, std::vector<Diagnostic>&);
+
     const pxr::UsdStageRefPtr& stage() const { return stage_; }
     WorkingSet working_set() const { return {stage_->GetLoadRules(), stage_->GetPopulationMask()}; }
     // What changed in content or composition since the last call, or nothing.

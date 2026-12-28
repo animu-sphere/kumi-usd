@@ -107,14 +107,20 @@ void OpenedStage::set_loaded(const SdfPathSet& paths, bool loaded, std::vector<D
 
 bool OpenedStage::select_variant(const SdfPath& prim, const std::string& variant_set, const std::string& variant,
                                  std::vector<Diagnostic>& diagnostics) {
-    bool selected = false;
+    return edit_session(
+        [&] { return stage_->GetPrimAtPath(prim).GetVariantSet(variant_set).SetVariantSelection(variant); },
+        diagnostics);
+}
+
+bool OpenedStage::edit_session(const std::function<bool()>& edit, std::vector<Diagnostic>& diagnostics) {
+    bool done = false;
     change(
         [&] {
             const UsdEditContext session(stage_, stage_->GetSessionLayer());
-            selected = stage_->GetPrimAtPath(prim).GetVariantSet(variant_set).SetVariantSelection(variant);
+            done = edit();
         },
         diagnostics);
-    return selected;
+    return done;
 }
 
 void OpenedStage::on_changed(const UsdNotice::ObjectsChanged& notice) {

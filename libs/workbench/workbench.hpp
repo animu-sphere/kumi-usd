@@ -77,6 +77,28 @@ struct SetVariant {
     std::string variant_set;
     std::string variant;
 };
+// Makes prims invisible, with all below them, or lets them be as visible as their parent, in the session layer and at
+// every time. Leaves out prims that have no say, and is refused if none has: those must be active and imageable, and not
+// in an instance, which shares its content with others.
+enum class Visibility {
+    inherited,
+    invisible,
+    from_files, // Removes what the session says, so that the files decide again.
+};
+struct SetVisibility {
+    static constexpr std::string_view id = "prims.visibility";
+    static constexpr Kind kind = Kind::edit;
+    pxr::SdfPathVector paths;
+    Visibility visibility = Visibility::invisible;
+};
+// Shows or hides the guides of cameras, in the session layer. Leaves out other prims, and is refused if there is no
+// active camera, or only ones in an instance.
+struct ShowGuides {
+    static constexpr std::string_view id = "prims.guides";
+    static constexpr Kind kind = Kind::edit;
+    pxr::SdfPathVector paths;
+    bool shown = true;
+};
 // Replaces the selection. An empty list clears it. Expands the ancestors of the selected prims in the prim tree. Always
 // clears the selected property. The stage's root can be selected like a prim.
 struct SelectPrims {
@@ -268,11 +290,11 @@ struct SetDebugFlag {
     bool on = true;
 };
 using Command =
-    std::variant<OpenStage, ReopenStage, ReloadLayers, LoadPrims, SetVariant, SelectPrims, SetPickMode, ShowPrimInfo,
-                 SelectProperty, ExpandPrim, SearchPrims, ShowPrimKinds, SliceValue, SetTime, SetPlaying, StepTime,
-                 SetPlaybackRange, UseCamera, OrbitCamera, PanCamera, ZoomCamera, FrameSelection, ResetCamera,
-                 SetShading, SetComplexity, ShowPurposes, SetLights, ShowBoundingBoxes, SetBackground, ShowHeadsUp,
-                 ShowOutput, UseRenderer, SetRendererSettings, PauseRenderer, StopRenderer, SetDebugFlag>;
+    std::variant<OpenStage, ReopenStage, ReloadLayers, LoadPrims, SetVariant, SetVisibility, ShowGuides, SelectPrims,
+                 SetPickMode, ShowPrimInfo, SelectProperty, ExpandPrim, SearchPrims, ShowPrimKinds, SliceValue, SetTime,
+                 SetPlaying, StepTime, SetPlaybackRange, UseCamera, OrbitCamera, PanCamera, ZoomCamera, FrameSelection,
+                 ResetCamera, SetShading, SetComplexity, ShowPurposes, SetLights, ShowBoundingBoxes, SetBackground,
+                 ShowHeadsUp, ShowOutput, UseRenderer, SetRendererSettings, PauseRenderer, StopRenderer, SetDebugFlag>;
 
 std::string_view id(const Command&);
 Kind kind(const Command&);
@@ -369,7 +391,10 @@ public:
     const PrimKinds& prim_kinds() const { return session_.browsing.kinds; }
     // Whether LoadPrims would accept the selected prims.
     bool selection_loadable() const;
-    // The rows of the prim tree. A new object only when they changed. Changes that are not settled yet are left out.
+    // Whether the session layer says something about the visibility of a selected prim, which SetVisibility can remove.
+    bool selection_has_session_visibility() const;
+    // The rows of the prim tree at the current time. A new object only when they changed. Changes that are not settled
+    // yet are left out.
     std::shared_ptr<const PrimRows> prim_rows() const;
     // The properties of the selected prim, without rows unless exactly one is selected, as in usdview. Gives a new object
     // only when that prim, the selection or, for a prim with animated values, the time changed. Call settle() first.
@@ -441,6 +466,8 @@ private:
     Result run(const ReloadLayers&);
     Result run(const LoadPrims&);
     Result run(const SetVariant&);
+    Result run(const SetVisibility&);
+    Result run(const ShowGuides&);
     Result run(const SelectPrims&);
     Result run(const SetPickMode&);
     Result run(const ShowPrimInfo&);
@@ -491,6 +518,9 @@ private:
     FreeCamera free_camera() const;
     void use(FreeCamera);
     Result succeeded(std::vector<usd::Diagnostic> = {}) const;
+    // Edits those of the prims that `editable` accepts in the session layer. Refused, for the reason, if it accepts none.
+    Result edit_prims(const pxr::SdfPathVector&, const std::function<bool(const pxr::UsdPrim&)>& editable,
+                      const std::function<bool(pxr::UsdPrim)>& edit, std::string reason);
     Result refused(std::string reason) const;
     Result failed(std::string reason) const;
 
@@ -504,6 +534,7 @@ private:
     Renderer* renderer_ = nullptr;
     mutable std::shared_ptr<const PrimRows> prim_rows_;         // The last ones. Null before the first.
     mutable bool prim_rows_outdated_ = false;                   // They must be read again.
+    mutable double prim_rows_time_ = 0;                         // At which they were last read or compared.
     mutable std::shared_ptr<const PropertyRows> property_rows_; // Null when they must be read again.
     // Likewise. The composition is that of the prim, so it stays when only the selected property changes.
     mutable std::shared_ptr<const ValueRows> value_rows_;

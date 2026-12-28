@@ -59,7 +59,8 @@ struct Host {
     // Shows the panels side by side, or what `compose` makes.
     explicit Host(std::function<authoring::Element(Host&)> compose = {}) {
         ui::take(default_fonts::register_default_fonts(fonts));
-        runtime.emplace(authoring::RuntimeOptions{.viewport = {900, 400}, .text = &fonts, .composes_from_state = true});
+        runtime.emplace(
+            authoring::RuntimeOptions{.viewport = {1100, 400}, .text = &fonts, .composes_from_state = true});
         panel.emplace(*runtime, load_view("prims.kumihimo"),
                       [this](workbench::Command command) { requested.push_back(std::move(command)); });
         properties.emplace(*runtime, load_view("properties.kumihimo"),
@@ -82,11 +83,12 @@ struct Host {
         (void)ui::take(runtime->command(authoring::Command("test.over", "Over").run([](authoring::Change&) {})));
         ui::take(runtime->mount([this, compose] {
             if (compose) return compose(*this);
-            const auto third = [](authoring::Element element, const char* id) {
-                return authoring::Column({std::move(element)}, {.id = id, .style = {.width = Dimension::points(300)}});
+            const auto part = [](authoring::Element element, const char* id, float width) {
+                return authoring::Column({std::move(element)},
+                                         {.id = id, .style = {.width = Dimension::points(width)}});
             };
-            return authoring::Row({third(panel->compose(), "left"), third(properties->compose(), "middle"),
-                                   third(inspector->compose(), "right")},
+            return authoring::Row({part(panel->compose(), "left", 500), part(properties->compose(), "middle", 300),
+                                   part(inspector->compose(), "right", 300)},
                                   {.style = {.height = Dimension::points(400)}});
         }));
     }
@@ -461,6 +463,9 @@ void follows_random_edits() {
                     const auto& row = rows->rows[std::size_t(pick(int(rows->rows.size())))];
                     if (row.branch && !row.path.IsAbsoluteRootPath())
                         host.requested.push_back(workbench::ExpandPrim{row.path, !row.expanded});
+                    if (row.visibility != workbench::Shown::no_say)
+                        host.requested.push_back(workbench::SetVisibility{
+                            {row.path}, pick(2) ? workbench::Visibility::invisible : workbench::Visibility::inherited});
                     host.settle();
                 }
             }
@@ -479,8 +484,12 @@ void follows_random_edits() {
             check(left && right && left.value->name == right.value->name);
             check(left.value->item_position == right.value->item_position &&
                   left.value->expanded == right.value->expanded);
-            const auto type = authoring::table_cell_id("prims", row.path.GetString(), "type");
-            check(host.runtime->semantic(type).value->value == anew.runtime->semantic(type).value->value);
+            for (const auto* column : {"type", "vis", "guides", "draw_mode"}) {
+                const auto cell = authoring::table_cell_id("prims", row.path.GetString(), column);
+                check(host.runtime->semantic(cell).value->value == anew.runtime->semantic(cell).value->value);
+                const auto button = "prims-dimmed-" + std::string(column) + "-" + row.path.GetString();
+                check(bool(host.runtime->semantic(button)) == bool(anew.runtime->semantic(button)));
+            }
             check(bool(host.runtime->semantic(toggle)) == bool(anew.runtime->semantic(toggle)));
         }
         check(host.runtime->semantic("prims").value->item_count == anew.runtime->semantic("prims").value->item_count);
@@ -502,7 +511,7 @@ void shows_many_prims() {
     host.click("prims-toggle-/Group");
     check(host.workbench.prim_rows()->rows.size() == count + 2);
     check(host.runtime->semantic("prims").value->item_count == std::uint64_t(count + 2));
-    check(host.runtime->inspection().semantics.nodes.size() < 100);
+    check(host.runtime->inspection().semantics.nodes.size() < 250);
     check(host.rows().starts_with("Group\nPrim0\nPrim1\n"));
 
     host.send(Scroll{host.center("prims"), {0, 480}});
@@ -747,6 +756,112 @@ over "Over" {}
     check(host.rows() == "Shown\nClass (abstract)\nOver (undefined)\n");
 }
 
+// The columns after the type are usdview's. A press on V or I changes it, and does not select the prim.
+void toggles_visibility() {
+    const auto layer = SdfLayer::CreateAnonymous("columns.usda");
+    check(layer->ImportFromString(R"(#usda 1.0
+def Xform "Set" (kind = "component") {
+    def Camera "Eye" {}
+    def Material "Look" {}
+}
+def Xform "Source" {
+    def Cube "Part" {}
+}
+def Xform "Instance" (instanceable = true; references = </Source>) {}
+)"));
+    Host host;
+    host.open(layer->GetIdentifier());
+    host.requested.push_back(workbench::ExpandPrim{SdfPath("/Set")});
+    host.requested.push_back(workbench::ExpandPrim{SdfPath("/Instance")});
+    host.settle();
+    host.executed.clear();
+    const auto id = [](const char* prim, const char* column) {
+        return authoring::table_cell_id("prims", prim, column);
+    };
+    const auto cell = [&](const char* prim, const char* column) {
+        return host.runtime->semantic(id(prim, column)).value->value.value_or("");
+    };
+    check(cell("/Set", "vis") == "V" && cell("/Set", "guides").empty() && cell("/Set", "draw_mode") == "default");
+    check(cell("/Set/Eye", "vis") == "V" && cell("/Set/Eye", "guides") == "I" && cell("/Set/Look", "vis").empty());
+
+    const auto row = host.box("prims-item-/Set/Eye");
+    host.click(id("/Set", "vis"));
+    check(host.box("prims-item-/Set/Eye") == row); // Dimming moves nothing.
+    check(host.executed == std::vector<std::string>{"prims.visibility"} && host.workbench.selection().empty());
+    check(cell("/Set", "vis") == "I" && cell("/Set/Eye", "vis") == "V");
+    // What an ancestor hides can be changed too.
+    host.click(id("/Set/Eye", "vis"));
+    check(cell("/Set/Eye", "vis") == "I");
+    host.click(id("/Set/Eye", "guides"));
+    check(cell("/Set/Eye", "guides") == "V" && host.executed.back() == "prims.guides");
+    host.click(id("/Set", "vis"));
+    host.click(id("/Set/Eye", "vis"));
+    check(cell("/Set", "vis") == "V" && cell("/Set/Eye", "vis") == "V");
+    host.click(id("/Set/Eye", "guides"));
+    check(cell("/Set/Eye", "guides") == "I");
+
+    // A selected prim takes the others along, and another one does not.
+    host.click("prims-item-/Set/Eye");
+    host.click("prims-item-/Source", {.control = true});
+    host.click(id("/Source", "vis"));
+    check(cell("/Source", "vis") == "I" && cell("/Set/Eye", "vis") == "I" && cell("/Set", "vis") == "V");
+    host.click(id("/Set", "vis"));
+    check(cell("/Set", "vis") == "I" && cell("/Source", "vis") == "I" && host.workbench.selection().size() == 2);
+
+    // A prim in an instance cannot be edited, so a press selects it.
+    host.executed.clear();
+    host.click(id("/Instance/Part", "vis"));
+    check(host.executed == std::vector<std::string>{"selection.set"} && cell("/Instance/Part", "vis") == "V");
+}
+
+// The tree is as wide as its names need, and moves sideways where there is less room.
+void scrolls_sideways() {
+    const auto layer = SdfLayer::CreateAnonymous("wide.usda");
+    const SdfPath deep("/Group/A_name_that_needs_a_lot_of_room/Another_name_that_needs_a_lot_of_room/Leaf");
+    SdfCreatePrimInLayer(layer, deep);
+    for (auto path = deep; !path.IsAbsoluteRootPath(); path = path.GetParentPath())
+        layer->GetPrimAtPath(path)->SetSpecifier(SdfSpecifierDef);
+    for (int i = 0; i < 40; ++i)
+        SdfCreatePrimInLayer(layer, SdfPath("/P" + std::to_string(i)))->SetSpecifier(SdfSpecifierDef);
+    Host host;
+    host.open(layer->GetIdentifier());
+    const auto offset = [&] { return host.runtime->scroll("prims-columns").value().geometry.offset.x; };
+    const auto area = host.box("prims-columns");
+    check(host.box("prims").size.width == area.size.width); // Short names leave nothing to scroll.
+    host.send(Scroll{host.center("prims"), {48, 0}});
+    check(offset() == 0);
+
+    const auto height = host.box("prims-item-/Group").size.height;
+    host.requested.push_back(workbench::SelectPrims{{deep}});
+    host.settle();
+    check(offset() == 0 && host.box("prims-item-" + deep.GetParentPath().GetString()).size.height == height);
+    host.send(Scroll{host.center("prims"), {48, 0}});
+    check(offset() == 48);
+    host.click("prims-item-/Group");
+    check(offset() == 48 && host.workbench.selection() == SdfPathVector{SdfPath("/Group")});
+    // An arrow key moves it back: https://github.com/animu-sphere/kumihimo/issues/719
+    host.key(Key::down);
+    host.key(Key::enter);
+    check(offset() == 0 && host.workbench.selection() == SdfPathVector{deep.GetParentPath().GetParentPath()});
+    host.send(Scroll{host.center("prims"), {48, 0}});
+    // The rows still scroll, below the header.
+    const auto header = host.box("prims-header").origin.y;
+    host.send(Scroll{host.center("prims"), {0, 480}});
+    check(offset() == 48 && !host.rows().starts_with("Group\n") && host.box("prims-header").origin.y == header);
+    // The thumb moves it to the end, where the last column is.
+    const auto from = host.center("prims-columns-scrollbar-thumb");
+    host.send(PointerDown{{1}, from, PointerButton::primary, {}});
+    host.send(PointerMove{{1}, {from.x + 1000, from.y}, {}});
+    host.send(PointerUp{{1}, {from.x + 1000, from.y}, PointerButton::primary, {}});
+    const auto last = host.box("prims-column-draw_mode");
+    check(offset() > 48 && last.origin.x + last.size.width == area.origin.x + area.size.width &&
+          last.size.width == 100);
+    // It returns when the long names are gone.
+    host.requested.push_back(workbench::SearchPrims{"P1"});
+    host.settle();
+    check(offset() == 0);
+}
+
 // Only the rows near the visible ones are made, and any text in a value is only shown.
 void shows_many_properties() {
     const auto layer = SdfLayer::CreateAnonymous("properties.usda");
@@ -793,7 +908,7 @@ void moves_the_camera(const std::string& fixture) {
                  {.node = {.id = "over", .style = {.stack_horizontal = Align::end, .stack_vertical = Align::end}}})},
             {.node = {.id = "viewport", .style = {.width = Dimension::points(300)}, .pointer_through = true}});
         return authoring::Row({authoring::Column({half(self.panel->compose()), half(self.properties->compose())},
-                                                 {.id = "left", .style = {.width = Dimension::points(300)}}),
+                                                 {.id = "left", .style = {.width = Dimension::points(500)}}),
                                std::move(scene)},
                               {.style = {.height = Dimension::points(400)}, .pointer_through = true});
     });
@@ -809,7 +924,7 @@ void moves_the_camera(const std::string& fixture) {
     using Ids = std::vector<std::string>;
     const auto position = [&] { return host.workbench.camera().GetTransform().ExtractTranslation(); };
     constexpr Modifiers alt{.alt = true}, both{.control = true, .alt = true};
-    const Point middle{450, 200};
+    const Point middle{650, 200};
     const auto drag = [&](PointerButton button, Modifiers modifiers, Point from, Point to) {
         send(PointerDown{{1}, from, button, modifiers});
         send(PointerMove{{1}, to, modifiers});
@@ -819,7 +934,7 @@ void moves_the_camera(const std::string& fixture) {
     };
 
     const auto start = position();
-    check(drag(PointerButton::primary, alt, middle, {490, 180}) == Ids{"camera.orbit"});
+    check(drag(PointerButton::primary, alt, middle, {690, 180}) == Ids{"camera.orbit"});
     check(position()[0] < start[0] && position()[1] < start[1]); // 10 degrees left and 5 down.
     host.requested.push_back(workbench::ResetCamera{});
     host.settle();
@@ -829,7 +944,7 @@ void moves_the_camera(const std::string& fixture) {
     check(height > host.workbench.view_height(1));
     for (const auto& [button, modifiers] : {std::pair{PointerButton::middle, alt}, {PointerButton::primary, both}}) {
         const auto before = position();
-        check(drag(button, modifiers, middle, {450, 300}) == Ids{"camera.pan"});
+        check(drag(button, modifiers, middle, {650, 300}) == Ids{"camera.pan"});
         check(std::abs(position()[1] - before[1] - height / 4) < 1e-4 && std::abs(position()[0] - before[0]) < 1e-9);
     }
     // A drag may leave the scene, and only its own button ends it.
@@ -844,7 +959,7 @@ void moves_the_camera(const std::string& fixture) {
     check(executed().empty());
 
     // Without Alt, from outside the scene and on a control over it, a press is not the camera's. A caption is no control.
-    check(drag(PointerButton::primary, {}, middle, {490, 180}).empty());
+    check(drag(PointerButton::primary, {}, middle, {690, 180}).empty());
     check(drag(PointerButton::middle, alt, {200, 390}, middle).empty());
     check(drag(PointerButton::middle, alt, host.center("over"), middle).empty());
     check(drag(PointerButton::middle, alt, host.center("caption"), middle) == Ids{"camera.pan"});
@@ -882,7 +997,7 @@ void picks_in_the_scene(const std::string& fixture) {
                 {.node = {.id = "over", .style = {.stack_horizontal = Align::end, .stack_vertical = Align::end}}})},
             {.node = {.id = "viewport", .style = {.width = Dimension::points(300)}, .pointer_through = true}});
         return authoring::Row({authoring::Column({half(self.panel->compose()), half(self.properties->compose())},
-                                                 {.id = "left", .style = {.width = Dimension::points(300)}}),
+                                                 {.id = "left", .style = {.width = Dimension::points(500)}}),
                                std::move(scene)},
                               {.style = {.height = Dimension::points(400)}, .pointer_through = true});
     });
@@ -908,26 +1023,26 @@ void picks_in_the_scene(const std::string& fixture) {
         send(PointerUp{{1}, at, button, modifiers});
     };
     const auto& selection = host.workbench.selection();
-    click({375, 100});
+    click({575, 100});
     check(picked == std::vector{std::pair{0.25, 0.25}} && selection == SdfPathVector{object});
     check(host.summary() == "/World/Object");
     // Without an answer, a click is not one on the background, which would clear the selection.
     can_pick = false;
-    click({375, 100});
+    click({575, 100});
     check(std::exchange(can_pick, true) == false && picked.size() == 1 && selection == SdfPathVector{object});
     shown->prim = ground;
-    click({375, 100}, {.shift = true});
+    click({575, 100}, {.shift = true});
     check(selection == SdfPathVector{object, ground});
-    click({375, 100}, {.control = true});
+    click({575, 100}, {.control = true});
     check(selection == SdfPathVector{object} && picked.size() == 3);
     // These are not for picking: the camera's, other buttons, a control over the scene, and the panel beside it.
-    click({375, 100}, {.alt = true});
-    click({375, 100}, {}, PointerButton::secondary);
+    click({575, 100}, {.alt = true});
+    click({575, 100}, {}, PointerButton::secondary);
     click(host.center("over"));
     click({150, 390});
     check(picked.size() == 3 && selection == SdfPathVector{object});
     shown.reset();
-    click({375, 100});
+    click({575, 100});
     check(selection.empty() && picked.size() == 4);
 
     // The panel names the instances.
@@ -941,14 +1056,14 @@ void picks_in_the_scene(const std::string& fixture) {
     shown = workbench::Hit{object, {}};
     picked.clear();
     const auto told = [&] { return input.under_pointer(host.workbench); };
-    send(PointerMove{{1}, {450, 200}, {}});
+    send(PointerMove{{1}, {650, 200}, {}});
     check(told().empty() && picked.empty());
     host.requested.push_back(workbench::ShowPrimInfo{true});
     host.settle();
     check(!told().empty() && told().front() == "/World/Object (Mesh)" && picked == std::vector{std::pair{0.5, 0.5}});
     // It picks once for several moves, and again after a change of the stage.
-    send(PointerMove{{1}, {451, 200}, {}});
-    send(PointerMove{{1}, {452, 200}, {}});
+    send(PointerMove{{1}, {651, 200}, {}});
+    send(PointerMove{{1}, {652, 200}, {}});
     check(!told().empty() && picked.size() == 2);
     const auto stage = host.workbench.stage();
     stage->SetEditTarget(stage->GetSessionLayer());
@@ -956,15 +1071,15 @@ void picks_in_the_scene(const std::string& fixture) {
     host.settle();
     check(!told().empty() && picked.size() == 3);
     // Not during a press, over a control, beside the scene, or once the pointer is gone.
-    send(PointerDown{{1}, {450, 200}, PointerButton::middle, {.alt = true}});
-    send(PointerMove{{1}, {460, 200}, {}});
+    send(PointerDown{{1}, {650, 200}, PointerButton::middle, {.alt = true}});
+    send(PointerMove{{1}, {660, 200}, {}});
     check(told().empty());
-    send(PointerUp{{1}, {460, 200}, PointerButton::middle, {}});
-    send(PointerMove{{1}, {450, 200}, {}});
+    send(PointerUp{{1}, {660, 200}, PointerButton::middle, {}});
+    send(PointerMove{{1}, {650, 200}, {}});
     check(!told().empty());
     send(PointerMove{{1}, host.center("over"), {}});
     check(told().empty());
-    send(PointerMove{{1}, {450, 200}, {}});
+    send(PointerMove{{1}, {650, 200}, {}});
     check(!told().empty());
     send(PointerCancel{{1}});
     check(told().empty());
@@ -1725,6 +1840,8 @@ int main(int argc, char** argv) {
         explains_the_selection(argv[1]);
         shows_values();
         shows_kinds_of_prims();
+        toggles_visibility();
+        scrolls_sideways();
         shows_many_properties();
         moves_the_camera(argv[1]);
         picks_in_the_scene(argv[1]);
