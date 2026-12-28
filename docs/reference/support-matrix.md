@@ -118,6 +118,12 @@ Pausing and stopping is Validated only with a renderer made for the tests, in `n
 
 Not exercised: production stages, normals in other directions, the effect of the other settings, and a comparison with usdview's images.
 
+## Hydra scene debugger and debug flags
+
+[Both](../architecture/stage-session.md#implemented-hydra-scene-debugger-and-debug-flags) are Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window with Storm and Merlin, on 2026-12-28. Containers, vectors, blocks, arrays and single values, changed and removed prims, choosing an input, and a renderer's scene index that goes away were exercised. All input was injected.
+
+Not exercised: production stages, large scenes and the time that reading them takes, inputs of the renderers' own scene indices, what the flags print, and a comparison with usdview.
+
 ## Snapshots
 
 The [snapshots](../architecture/inspection.md#implemented-snapshots) are Validated by the test `inspection` without a window or GPU, and by the native tests above in the window with Storm and Merlin, on 2026-12-28. Paging through prims of every kind, prototypes, a stage of 100,000 prims, an array of 12,345 elements, changes between pages, and messages that are dropped were exercised. Only tests read them so far.

@@ -102,6 +102,7 @@ void declares_commands() {
     check(id(SetRendererSettings{}) == "renderer.settings" && kind(SetRendererSettings{}) == Kind::view_state);
     check(id(PauseRenderer{}) == "renderer.pause" && kind(PauseRenderer{}) == Kind::view_state);
     check(id(StopRenderer{}) == "renderer.stop" && kind(StopRenderer{}) == Kind::view_state);
+    check(id(SetDebugFlag{}) == "debug.flag" && kind(SetDebugFlag{}) == Kind::view_state);
     check(id(OrbitCamera{}) == "camera.orbit" && kind(OrbitCamera{}) == Kind::view_state);
     check(id(PanCamera{}) == "camera.pan" && kind(PanCamera{}) == Kind::view_state);
     check(id(ZoomCamera{}) == "camera.zoom" && kind(ZoomCamera{}) == Kind::view_state);
@@ -2447,6 +2448,32 @@ void controls_the_renderer(const std::string& fixture) {
     check(workbench.revision() == revision + 1); // The stage that was opened.
 }
 
+void sets_debug_flags(const std::string& fixture) {
+    const auto flag = [](const std::string& name) {
+        const auto flags = debug_flags();
+        const auto found = std::ranges::find(flags, name, &DebugFlag::name);
+        check(found != flags.end());
+        return *found;
+    };
+    Workbench workbench;
+    check_succeeds(workbench, {SetDebugFlag{"USD_CHANGES", false}}); // Needs no stage.
+    check_succeeds(workbench, {OpenStage{fixture}});
+    const auto revision = workbench.revision();
+    const auto before = debug_flags();
+    check(std::ranges::is_sorted(before, {}, &DebugFlag::name));
+    check(!flag("USD_CHANGES").on && !flag("USD_CHANGES").description.empty());
+    check_succeeds(workbench, {SetDebugFlag{"USD_CHANGES"}});
+    check(flag("USD_CHANGES").on);
+    auto expected = before;
+    std::ranges::find(expected, "USD_CHANGES", &DebugFlag::name)->on = true;
+    check(debug_flags() == expected); // Only that one.
+    for (const char* wrong : {"", "NO_SUCH_FLAG", "USD_*", "-USD_CHANGES"})
+        check_refused(workbench, {SetDebugFlag{wrong}});
+    check(debug_flags() == expected);
+    check_succeeds(workbench, {SetDebugFlag{"USD_CHANGES", false}});
+    check(debug_flags() == before && workbench.revision() == revision);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2485,6 +2512,7 @@ int main(int argc, char** argv) {
         shows_the_stage_as_asked();
         counts_subtrees();
         controls_the_renderer(argv[1]);
+        sets_debug_flags(argv[1]);
         std::cout << "Workbench test passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

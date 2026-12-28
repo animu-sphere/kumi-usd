@@ -91,6 +91,7 @@ The edit kind changes the stage but reaches nothing outside the session, because
 | `renderer.settings` | Gives settings of the renderer other values, all of them or none | View state |
 | `renderer.pause` | Pauses a renderer that draws in the background, or lets it go on | View state |
 | `renderer.stop` | Stops such a renderer, or starts it again | View state |
+| `debug.flag` | Turns one of [OpenUSD's debug flags](stage-session.md#implemented-hydra-scene-debugger-and-debug-flags) on or off, also while no stage is open | View state |
 
 Each is a type with its own arguments, and a request holds one of them. A request can name the revision it is based on, and is refused if the stage has changed since, even when that change is not settled yet. With [one session at a time](stage-session.md#implemented-one-session), a request does not name its session.
 
@@ -111,6 +112,8 @@ The window is laid out as usdview's, which has no toolbar: a menu bar for the wi
 | File > Reload All Layers | Ctrl+R | `stage.reload` |
 | File > Quit | Ctrl+Q | None; closes the window |
 | Edit > Load, Edit > Unload | | `prims.load`, for the selected prims |
+| Window > Debug Flags | | `debug.flag`, at once for each flag in the dialog |
+| Window > Hydra Scene Debugger | | None; shows or hides [the panel](stage-session.md#implemented-hydra-scene-debugger-and-debug-flags), which only looks |
 | Agent > Let Agents Connect | | None; [opens the window to agents](automation.md#implemented-mcp-for-the-open-window). usdview has no such menu |
 | Show > Inactive Prims, Prototype Prims, Undefined Prims, Abstract Prims | | `prims.show` |
 | Renderer > Hydra Settings | | `renderer.settings`, at once for one that is on or off, and after the dialog for the others |

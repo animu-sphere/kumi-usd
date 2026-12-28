@@ -2,6 +2,7 @@
 #include "../workbench/fake_renderer.hpp"
 #include <ui/agent_panel.hpp>
 #include <ui/camera_input.hpp>
+#include <ui/debug_flags_dialog.hpp>
 #include <ui/dispatch.hpp>
 #include <ui/heads_up.hpp>
 #include <ui/inspector_panel.hpp>
@@ -9,12 +10,17 @@
 #include <ui/prim_panel.hpp>
 #include <ui/property_panel.hpp>
 #include <ui/renderer_dialog.hpp>
+#include <ui/scene_panel.hpp>
 #include <ui/timeline_panel.hpp>
 #include <ui/view_menu.hpp>
 #include <kumihimo/default_fonts/font_roles.hpp>
 #include <kumihimo/fonts_builtin/builtin_font_shaper.hpp>
 #pragma warning(push, 0)
+#include <pxr/base/tf/debug.h>
 #include <pxr/base/vt/array.h>
+#include <pxr/imaging/hd/filteringSceneIndex.h>
+#include <pxr/imaging/hd/retainedDataSource.h>
+#include <pxr/imaging/hd/retainedSceneIndex.h>
 #include <pxr/usd/sdf/attributeSpec.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/primSpec.h>
@@ -70,6 +76,9 @@ struct Host {
         workbench.use(&renderer);
         renderer_dialog.emplace(*runtime, load_view("renderer_dialog.kumihimo"), renderer.settings(),
                                 [this](workbench::Command command) { requested.push_back(std::move(command)); });
+        debug_flags.emplace(*runtime, load_view("debug_flags.kumihimo"),
+                            [this](workbench::Command command) { requested.push_back(std::move(command)); });
+        scene.emplace(*runtime, load_view("scene.kumihimo"));
         (void)ui::take(runtime->command(authoring::Command("test.over", "Over").run([](authoring::Change&) {})));
         ui::take(runtime->mount([this, compose] {
             if (compose) return compose(*this);
@@ -165,6 +174,8 @@ struct Host {
     std::optional<ui::TimelinePanel> timeline;
     std::optional<ui::ViewMenu> view_menu;
     std::optional<ui::RendererDialog> renderer_dialog;
+    std::optional<ui::DebugFlagsDialog> debug_flags;
+    std::optional<ui::ScenePanel> scene;
     FakeRenderer renderer;
     bool fails = false; // What is requested.
     std::vector<ui::ViewMenu::ImageRequest> images;
@@ -1527,6 +1538,136 @@ void decides_about_agents() {
     check(!has("agent-permissions") && !has("agent-request"));
 }
 
+// The dialog groups the flags, shows who else sets them, and turns them on and off.
+void sets_debug_flags() {
+    Host host([](Host& self) { return self.debug_flags->compose(); });
+    auto& dialog = host.debug_flags;
+    const std::string flag = "USD_CHANGES", item = "debug-flags-item-";
+    const auto has = [&](const std::string& id) { return bool(host.runtime->semantic(id)); };
+    const auto state = [&](const std::string& row) {
+        return ui::take(host.runtime->semantic(authoring::table_cell_id("debug-flags", row, "state")))
+            .value.value_or("");
+    };
+    check(!dialog->show() && !has("debug-flags"));
+    ui::take(host.runtime->update([&](authoring::Change& change) { dialog->open(change); }));
+    check(dialog->is_open() && dialog->show() && !dialog->show());
+    ui::take(host.runtime->update([&](authoring::Change& change) { change.reveal_item("debug-flags", "group-USD"); }));
+    check(!has(item + "flag-" + flag));
+    host.click(item + "group-USD");
+    check(dialog->show() && host.executed.empty());
+    ui::take(host.runtime->update(
+        [&](authoring::Change& change) { change.reveal_item("debug-flags", "flag-USD_CHANGES"); }));
+    check(state("flag-" + flag) == "Off");
+    host.click(item + "flag-" + flag);
+    check(host.executed == std::vector<std::string>{"debug.flag"} && TfDebug::IsDebugSymbolNameEnabled(flag));
+    check(dialog->show() && state("flag-" + flag) == "On" && state("group-USD") == "1 on");
+    TfDebug::SetDebugSymbolsByName(flag, false);
+    check(dialog->show() && state("flag-" + flag) == "Off");
+    host.click("debug-flags-close");
+    check(!dialog->is_open() && !dialog->show() && !has("debug-flags"));
+}
+
+// Passes on what its input has.
+class PassingSceneIndex : public HdSingleInputFilteringSceneIndexBase {
+public:
+    explicit PassingSceneIndex(const HdSceneIndexBaseRefPtr& input) : HdSingleInputFilteringSceneIndexBase(input) {}
+    HdSceneIndexPrim GetPrim(const SdfPath& path) const override { return _GetInputSceneIndex()->GetPrim(path); }
+    SdfPathVector GetChildPrimPaths(const SdfPath& path) const override {
+        return _GetInputSceneIndex()->GetChildPrimPaths(path);
+    }
+
+protected:
+    void _PrimsAdded(const HdSceneIndexBase&, const HdSceneIndexObserver::AddedPrimEntries& entries) override {
+        _SendPrimsAdded(entries);
+    }
+    void _PrimsRemoved(const HdSceneIndexBase&, const HdSceneIndexObserver::RemovedPrimEntries& entries) override {
+        _SendPrimsRemoved(entries);
+    }
+    void _PrimsDirtied(const HdSceneIndexBase&, const HdSceneIndexObserver::DirtiedPrimEntries& entries) override {
+        _SendPrimsDirtied(entries);
+    }
+};
+
+void looks_into_hydra() {
+    // A name that a key has to spell out.
+    const TfToken numbers("num/bers"), nested("nested"), list("list"), block("block");
+    const auto prim = [&](VtIntArray values) {
+        const HdDataSourceBaseHandle elements[] = {HdRetainedTypedSampledDataSource<float>::New(1.5f)};
+        return HdRetainedContainerDataSource::New(
+            nested,
+            HdRetainedContainerDataSource::New(numbers, HdRetainedTypedSampledDataSource<VtIntArray>::New(values)),
+            list, HdRetainedSmallVectorDataSource::New(1, elements), block, HdBlockDataSource::New());
+    };
+    const auto scene = HdRetainedSceneIndex::New();
+    const SdfPath world("/World"), mesh("/World/Mesh");
+    scene->AddPrims(
+        {{world, TfToken("scope"), HdRetainedContainerDataSource::New()}, {mesh, TfToken("mesh"), prim({3, 4})}});
+    scene->SetDisplayName("The input");
+    auto terminal = TfCreateRefPtr(new PassingSceneIndex(scene));
+    HdSceneIndexNameRegistry::GetInstance().RegisterNamedSceneIndex("Test", terminal);
+
+    Host host([](Host& self) {
+        return authoring::Column({self.scene->compose()}, {.style = {.height = Dimension::points(400)}});
+    });
+    auto& panel = host.scene;
+    const auto has = [&](const std::string& id) { return bool(host.runtime->semantic(id)); };
+    const auto cell = [&](const char* table, const std::string& row, const char* column) {
+        return ui::take(host.runtime->semantic(authoring::table_cell_id(table, row, column))).value.value_or("");
+    };
+    const auto summary = [&] { return ui::take(host.runtime->semantic("scene-summary")).name; };
+    // What a person did is shown at once, and only once.
+    const auto click = [&](const std::string& id) {
+        host.click(id);
+        check(panel->show(false) && !panel->show(false) && !panel->show(true));
+    };
+    check(!panel->show(true)); // Closed.
+    ui::take(host.runtime->update([&](authoring::Change& change) { panel->toggle(change); }));
+    check(panel->open().read() && panel->show(false) && !panel->show(true));
+    check(has("scene-prims-item-/World") && !has("scene-prims-item-/World/Mesh"));
+    click("scene-prims-toggle-/World");
+    check(cell("scene-prims", "/World/Mesh", "type") == "mesh");
+    check(!has("scene-sources-item-nested"));
+    click("scene-prims-item-/World/Mesh");
+    check(cell("scene-sources", "nested", "kind") == "Container" && cell("scene-sources", "list", "kind") == "Vector" &&
+          cell("scene-sources", "block", "kind") == "Block");
+    click("scene-sources-toggle-list");
+    click("scene-sources-item-list/i0");
+    check(summary() == "i0: float" && cell("scene-value", "0", "value") == "1.5");
+    click("scene-sources-toggle-nested");
+    click("scene-sources-item-nested/num~2fbers");
+    check(summary().ends_with(", 2 elements") && cell("scene-value", "1", "value") == "4");
+    click("scene-sources-item-block");
+    check(summary() == "block: no value of its own" && !has(authoring::table_cell_id("scene-value", "0", "value")));
+    click("scene-sources-item-nested/num~2fbers");
+
+    // A prim without children stops being a branch once it was expanded.
+    click("scene-prims-toggle-/World/Mesh");
+    check(!has("scene-prims-toggle-/World/Mesh"));
+
+    // Changes come with the frames.
+    scene->AddPrims({{mesh, TfToken("mesh"), prim({3, 4, 5})}});
+    check(!panel->show(false) && panel->show(true) && cell("scene-value", "2", "value") == "5");
+    scene->DirtyPrims({{SdfPath("/World"), HdDataSourceLocator(nested)}});
+    check(!panel->show(true)); // Nothing that is shown differs.
+
+    // The input is in the list, and the prim stays selected in it.
+    host.click("scene-index");
+    host.key(Key::down);
+    host.key(Key::enter);
+    check(panel->show(false) &&
+          ui::take(host.runtime->semantic("scene-index")).value.value_or("").ends_with("The input"));
+    check(cell("scene-value", "2", "value") == "5");
+    scene->RemovePrims({{mesh}});
+    check(panel->show(true) && !has("scene-sources-item-nested") && summary() == "No data source selected");
+
+    // The panel does not keep the scene alive.
+    terminal = {};
+    check(HdSceneIndexNameRegistry::GetInstance().GetRegisteredNames().empty());
+    check(panel->show(true) && !has("scene-prims-item-/World"));
+    click("scene-close");
+    check(!panel->open().read());
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1554,6 +1695,8 @@ int main(int argc, char** argv) {
         controls_the_renderer(argv[1]);
         describes_the_view(argv[1]);
         decides_about_agents();
+        sets_debug_flags();
+        looks_into_hydra();
         std::cout << "UI test passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

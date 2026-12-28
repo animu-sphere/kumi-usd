@@ -1,3 +1,3 @@
-add_library(kumiusd_workbench STATIC camera.cpp composition_rows.cpp display.cpp picking.cpp prim_rows.cpp property_rows.cpp
+add_library(kumiusd_workbench STATIC camera.cpp composition_rows.cpp debug_flags.cpp display.cpp picking.cpp prim_rows.cpp property_rows.cpp
     stage_bounds.cpp subtree_counts.cpp value_rows.cpp value_text.cpp workbench.cpp)
 target_link_libraries(kumiusd_workbench PUBLIC kumiusd_usd gf PRIVATE ar kind pcp sdf ts usdGeom usdShade kumiusd_options)

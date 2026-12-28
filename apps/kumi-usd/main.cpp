@@ -11,6 +11,7 @@
 #include <inspection/observer.hpp>
 #include <ui/agent_panel.hpp>
 #include <ui/camera_input.hpp>
+#include <ui/debug_flags_dialog.hpp>
 #include <ui/dispatch.hpp>
 #include <ui/heads_up.hpp>
 #include <ui/inspector_panel.hpp>
@@ -18,6 +19,7 @@
 #include <ui/prim_panel.hpp>
 #include <ui/property_panel.hpp>
 #include <ui/renderer_dialog.hpp>
+#include <ui/scene_panel.hpp>
 #include <ui/timeline_panel.hpp>
 #include <ui/view_menu.hpp>
 #include <win32/file_dialog.hpp>
@@ -260,6 +262,9 @@ public:
             [this](authoring::Change& change) { renderer_dialog->open(change, workbench); });
         renderer_dialog.emplace(*runtime, load_view("renderer_dialog.kumihimo"), viewport.settings(),
                                 [this](workbench::Command command) { requested.push_back(std::move(command)); });
+        debug_flags.emplace(*runtime, load_view("debug_flags.kumihimo"),
+                            [this](workbench::Command command) { requested.push_back(std::move(command)); });
+        scene.emplace(*runtime, load_view("scene.kumihimo"));
         camera_input.emplace(*runtime, "viewport",
                              [this](workbench::Command command) { requested.push_back(std::move(command)); });
         pick_input.emplace(
@@ -315,6 +320,16 @@ public:
         };
         menu("menu.file", "File menu", "file", open_menu);
         menu("menu.edit", "Edit menu", "edit", open_menu);
+        menu("menu.window", "Window menu", "window", open_menu);
+        command("window.debug_flags", "Debug Flags", [this](authoring::Change& change) {
+            change.set(*open_menu, std::string());
+            debug_flags->open(change);
+        });
+        command("window.scene", "Hydra Scene Debugger", [this](authoring::Change& change) {
+            change.set(*open_menu, std::string());
+            scene->toggle(change);
+        });
+        view.bind("scene_open", scene->open());
         menu("menu.agent", "Agent menu", "agent", open_menu);
         item("agent.listen", "Let Agents Connect", [this] { switch_listening = true; });
         view.bind("listening", *listening);
@@ -342,6 +357,8 @@ public:
         view.element("timeline", [this] { return timeline->compose(); });
         view.element("agent", [this] { return agent_panel->compose(); });
         view.element("renderer_dialog", [this] { return renderer_dialog->compose(); });
+        view.element("debug_flags", [this] { return debug_flags->compose(); });
+        view.element("scene", [this] { return scene->compose(); });
         view.element("view_menu", [this] { return view_menu->compose(); });
         take(runtime->mount(view));
         prims->show(workbench);
@@ -530,6 +547,8 @@ public:
     void show_executed(bool any) {
         changed |= prims->show(workbench);
         changed |= renderer_dialog->show(workbench);
+        changed |= debug_flags->show();
+        changed |= scene->show(false);         // What a person chose in it. What Hydra changed comes with the frames.
         changed |= view_menu->show(workbench); // Also when it opens, which requests no command.
         if (any) {
             show_loadable();
@@ -633,6 +652,14 @@ public:
         viewport.highlight(paths);
         highlighted = std::move(paths);
         highlighted_revision = workbench.revision();
+    }
+
+    // Shows in the scene debugger what the last frame changed in Hydra. While time passes, that waits as show_time() does.
+    void show_scene() {
+        const auto now = std::chrono::steady_clock::now();
+        if (workbench.animating() && now - scene_shown < std::chrono::milliseconds(100)) return;
+        changed |= scene->show(true);
+        scene_shown = now;
     }
 
     // Shows what the workbench has and what was last measured over the view.
@@ -768,6 +795,7 @@ public:
             }
             if ((moving || changed) && !window.closed() && !frame()) changed = false; // Shown again by WM_SIZE.
             show_prim_info();
+            show_scene();
             report_errors();
             if (recorder && recorder->failed() && !std::exchange(recording_failed, true))
                 show_diagnostics({{usd::Diagnostic::Severity::error, "The commands are not recorded any more"}},
@@ -843,6 +871,9 @@ public:
     std::optional<ui::PickInput> pick_input;
     std::optional<ui::ViewMenu> view_menu;
     std::optional<ui::RendererDialog> renderer_dialog;
+    std::optional<ui::DebugFlagsDialog> debug_flags;
+    std::optional<ui::ScenePanel> scene;
+    std::chrono::steady_clock::time_point scene_shown; // When it last took in what Hydra changed.
     Text prim_info;                                    // About the prim under the pointer, by lines.
     std::optional<kumihimo::Signal<float>> top_height; // Of the panes with the prim tree and the viewport.
     pxr::SdfPathVector highlighted;                    // What the viewport highlights, since this revision.
@@ -1318,6 +1349,68 @@ void check_menus(Application& app) {
                "the Show menu shows and hides kinds of prims");
         expect(app.frame(), "the prim tree presents");
     }
+}
+
+// The scene debugger looks into the scene that the renderer draws, and follows it.
+void check_hydra_scene(Application& app) {
+    const auto shown = [&](const std::string& id) { return bool(app.runtime->semantic(id)); };
+    const auto operate = [&](const std::string& id) {
+        take(app.runtime->update([&](authoring::Change& change) {
+            const std::string_view control = id;
+            for (const std::string table : {"scene-prims", "scene-sources"})
+                for (const std::string part : {"-item-", "-toggle-"})
+                    if (control.starts_with(table + part))
+                        change.reveal_item(table, std::string(control.substr((table + part).size())));
+        }));
+        click(app, id);
+        app.dispatch_input();
+        app.settle();
+        expect(app.frame(), "the scene debugger presents");
+    };
+    const auto summary = [&] { return take(app.runtime->semantic("scene-summary")).name; };
+    choose(app, "menus-window", "scene");
+    app.settle();
+    expect(app.frame() && app.scene->open().read() && !shown("properties"), "the Window menu opens the scene debugger");
+    expect(!take(app.runtime->semantic("scene-index")).value.value_or("").empty(), "the renderer's scene has a name");
+    operate("scene-prims-toggle-/World");
+    operate("scene-prims-item-/World/Object");
+    operate("scene-sources-toggle-xform");
+    operate("scene-sources-item-xform/matrix");
+    expect(summary().starts_with("matrix: "), "the scene debugger shows a value");
+    // It follows the time, by itself.
+    const auto playing = app.workbench.playing();
+    const auto time = app.workbench.time();
+    const auto matrix = [&](double code) {
+        require(app.workbench, workbench::SetPlaying{false});
+        require(app.workbench, workbench::SetTime{code});
+        app.settle();
+        app.frame();
+        app.show_scene(); // As the loop does after a frame.
+        expect(!app.scene->show(true), "the scene debugger rests in a still scene");
+        std::string text;
+        for (int row = 0; shown(authoring::table_cell_id("scene-value", std::to_string(row), "value")); ++row)
+            text += take(app.runtime->semantic(authoring::table_cell_id("scene-value", std::to_string(row), "value")))
+                        .value.value_or("");
+        return text;
+    };
+    const auto first = matrix(0), second = matrix(48);
+    std::cout << "Hydra's matrix: " << first << " and " << second << '\n';
+    expect(!first.empty() && !second.empty() && first != second, "the scene debugger follows the time");
+    require(app.workbench, workbench::SetTime{time});
+    require(app.workbench, workbench::SetPlaying{playing});
+    app.settle();
+    choose(app, "menus-window", "scene");
+    app.settle();
+    expect(app.frame() && !app.scene->open().read() && shown("properties"),
+           "the Window menu closes the scene debugger");
+
+    choose(app, "menus-window", "flags");
+    app.settle();
+    expect(app.frame() && app.debug_flags->is_open() && shown("debug-flags"), "the Window menu opens the debug flags");
+    click(app, "debug-flags-close");
+    app.dispatch_input();
+    app.settle();
+    expect(app.frame() && !app.debug_flags->is_open(), "the debug flags close");
 }
 
 // The button requests a command, and says what it does next.
@@ -2879,6 +2972,7 @@ void smoke(Options options) {
         check_playing(app);
         check_timeline(app);
         check_menus(app);
+        check_hydra_scene(app);
         check_prims(app);
         check_properties(app);
         check_camera(app);

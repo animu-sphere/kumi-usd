@@ -1,0 +1,56 @@
+style Wide {
+    part panel { width: 760  max_width: 760 }
+}
+
+// Keeps the headers in view.
+style Tree {
+    part header_row { position: sticky  top: 0  z_index: 1  background: #1F1F1F }
+}
+
+// OpenUSD's debug flags by group, as in usdview. libs/ui supplies them.
+view DebugFlags {
+    input open: bool
+    input flags: data
+    command flags.activate
+    command flags.close
+    command flags.scroll
+    Column {
+        id: "debug-flags-area"
+        if open {
+            Dialog {
+                id: "debug-flags-dialog"
+                style: Wide
+                title: "Debug Flags"
+                open: true
+                on close: flags.close
+                Text { id: "debug-flags-hint"  text: "Choose a flag to turn it on or off. What it prints goes to the console." }
+                Row {
+                    id: "debug-flags-rows"
+                    height: 360
+                    TreeTable {
+                        id: "debug-flags"
+                        label: "Debug flags"
+                        style: Tree
+                        rows: flags
+                        on select: flags.activate
+                        on toggle: flags.activate
+                        virtual_rows: true
+                        striped: true
+                        width: 0
+                        grow: 1
+                        TableColumn { key: name  label: "Debug Symbol"  width: 6fr }
+                        TableColumn { key: state  label: "State"  width: 1fr }
+                        TableColumn { key: description  label: "Description"  width: 6fr }
+                    }
+                    VerticalScrollbar {
+                        id: "debug-flags-scrollbar"
+                        label: "Scroll debug flags"
+                        target: "debug-flags"
+                        on activate: flags.scroll
+                    }
+                }
+                Button { id: "debug-flags-close"  label: "Close"  on activate: flags.close }
+            }
+        }
+    }
+}

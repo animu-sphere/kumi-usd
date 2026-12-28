@@ -1,6 +1,6 @@
 # Runs the panels in Kumihimo's runtime, without a window or GPU.
 add_executable(ui_test ui_test.cpp)
-target_link_libraries(ui_test PRIVATE kumiusd_ui sdf kumihimo::fonts_builtin kumihimo::default_fonts kumiusd_options)
+target_link_libraries(ui_test PRIVATE kumiusd_ui sdf tf hd kumihimo::fonts_builtin kumihimo::default_fonts kumiusd_options)
 add_test(NAME ui COMMAND ui_test "${PROJECT_SOURCE_DIR}/tests/fixtures/flat_shapes.usda"
     "${PROJECT_SOURCE_DIR}/apps/kumi-usd/views")
 set(runtime_path)

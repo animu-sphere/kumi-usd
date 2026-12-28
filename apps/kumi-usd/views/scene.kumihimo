@@ -1,0 +1,134 @@
+// Keeps the headers in view.
+style Rows {
+    part header_row { position: sticky  top: 0  z_index: 1  background: #1F1F1F }
+}
+
+// A scene index, indented below the one that it feeds.
+record SceneIndex {
+    key: string
+    label: string
+}
+
+// The Hydra scene debugger, laid out as usdview's: the prims of a scene index, the data sources of the selected prim,
+// and the value of the selected data source. libs/ui supplies the names.
+view Scene {
+    input indices: list<SceneIndex>
+    input chosen: string
+    input prims: data
+    input selected_prim: list<string>
+    input sources: data
+    input selected_source: list<string>
+    // Empty unless a tree leaves rows out.
+    input tree_note: string
+    // What the value is, and what the rows leave out of it.
+    input summary: string
+    input note: string
+    input value: data
+    input indexed: bool
+    command scene.index
+    command scene.prim
+    command scene.expand_prim
+    command scene.source
+    command scene.expand_source
+    command scene.scroll
+    command scene.close
+    Column {
+        id: "scene-panel"
+        grow: 1
+        padding: 8
+        gap: 8
+        Row {
+            id: "scene-bar"
+            gap: 8
+            align: center
+            Text { id: "scene-title"  text: "Hydra Scene Debugger" }
+            if chosen == "" {
+                Text { id: "scene-none"  text: "The renderer has no scene"  width: 0  grow: 1 }
+            } else {
+                ComboBox {
+                    id: "scene-index"
+                    label: "Scene index"
+                    selection: chosen
+                    on select: scene.index
+                    width: 0
+                    grow: 1
+                    for index in indices {
+                        Option { key: index.key  label: index.label }
+                    }
+                }
+            }
+            Button { id: "scene-close"  label: "Close"  on activate: scene.close }
+        }
+        if tree_note != "" {
+            Text { id: "scene-tree-note"  text: tree_note }
+        }
+        Row {
+            id: "scene-tables"
+            height: 0
+            grow: 1
+            gap: 8
+            TreeTable {
+                id: "scene-prims"
+                label: "Hydra prims"
+                style: Rows
+                rows: prims
+                selection: selected_prim
+                on select: scene.prim
+                on toggle: scene.expand_prim
+                virtual_rows: true
+                striped: true
+                width: 0
+                grow: 1
+                TableColumn { key: name  label: "Name"  width: 3fr }
+                TableColumn { key: type  label: "Type"  width: 2fr }
+            }
+            VerticalScrollbar { id: "scene-prims-scrollbar"  label: "Scroll Hydra prims"  target: "scene-prims"  on activate: scene.scroll }
+            TreeTable {
+                id: "scene-sources"
+                label: "Data sources"
+                style: Rows
+                rows: sources
+                selection: selected_source
+                on select: scene.source
+                on toggle: scene.expand_source
+                virtual_rows: true
+                striped: true
+                width: 0
+                grow: 1
+                TableColumn { key: name  label: "Data Source"  width: 3fr }
+                TableColumn { key: kind  label: "Kind"  width: 1fr }
+            }
+            VerticalScrollbar { id: "scene-sources-scrollbar"  label: "Scroll data sources"  target: "scene-sources"  on activate: scene.scroll }
+            Column {
+                id: "scene-value-area"
+                width: 0
+                grow: 1
+                gap: 4
+                Text { id: "scene-summary"  text: summary }
+                if note != "" {
+                    Text { id: "scene-note"  text: note }
+                }
+                Row {
+                    id: "scene-value-rows"
+                    height: 0
+                    grow: 1
+                    Table {
+                        id: "scene-value"
+                        label: "Data source value"
+                        style: Rows
+                        rows: value
+                        virtual_rows: true
+                        striped: true
+                        width: 0
+                        grow: 1
+                        if indexed {
+                            TableColumn { key: index  label: "Index"  width: 1fr }
+                        }
+                        TableColumn { key: value  label: "Value"  width: 4fr }
+                    }
+                    VerticalScrollbar { id: "scene-value-scrollbar"  label: "Scroll the value"  target: "scene-value"  on activate: scene.scroll }
+                }
+            }
+        }
+    }
+}

@@ -4,8 +4,8 @@ target_link_libraries(kumi-usd PRIVATE kumiusd_host_win32 kumiusd_hgi_vulkan kum
 add_dependencies(kumi-usd kumihimo_vulkan_shaders)
 # Checks the views and writes them beside the program, which reads them when it starts.
 kumihimo_add_documents(kumi-usd ROOT views OUTPUT_DIRECTORY views
-    FILES views/agent.kumihimo views/inspector.kumihimo views/prims.kumihimo views/properties.kumihimo
-        views/renderer_dialog.kumihimo views/timeline.kumihimo views/view_menu.kumihimo views/window.kumihimo)
+    FILES views/agent.kumihimo views/debug_flags.kumihimo views/inspector.kumihimo views/prims.kumihimo views/properties.kumihimo
+        views/renderer_dialog.kumihimo views/scene.kumihimo views/timeline.kumihimo views/view_menu.kumihimo views/window.kumihimo)
 add_custom_command(TARGET kumi-usd POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:kumi-usd>/shaders"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${KUMIHIMO_VULKAN_PRIMITIVE_SHADERS}

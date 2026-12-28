@@ -3,6 +3,7 @@
 #include <usd/opened_stage.hpp>
 #include <workbench/camera.hpp>
 #include <workbench/composition_rows.hpp>
+#include <workbench/debug_flags.hpp>
 #include <workbench/display.hpp>
 #include <workbench/picking.hpp>
 #include <workbench/prim_rows.hpp>
@@ -252,12 +253,19 @@ struct StopRenderer {
     static constexpr Kind kind = Kind::view_state;
     bool stopped = true;
 };
+// Turns one of OpenUSD's debug flags on or off, for the whole process. What they print goes to the console.
+struct SetDebugFlag {
+    static constexpr std::string_view id = "debug.flag";
+    static constexpr Kind kind = Kind::view_state;
+    std::string name; // Exactly; TF_DEBUG's patterns are not taken.
+    bool on = true;
+};
 using Command =
     std::variant<OpenStage, ReopenStage, ReloadLayers, LoadPrims, SetVariant, SelectPrims, SetPickMode, ShowPrimInfo,
                  SelectProperty, ExpandPrim, SearchPrims, ShowPrimKinds, SliceValue, SetTime, SetPlaying, StepTime,
                  SetPlaybackRange, UseCamera, OrbitCamera, PanCamera, ZoomCamera, FrameSelection, ResetCamera,
                  SetShading, SetComplexity, ShowPurposes, SetLights, ShowBoundingBoxes, SetBackground, ShowHeadsUp,
-                 ShowOutput, SetRendererSettings, PauseRenderer, StopRenderer>;
+                 ShowOutput, SetRendererSettings, PauseRenderer, StopRenderer, SetDebugFlag>;
 
 std::string_view id(const Command&);
 Kind kind(const Command&);
@@ -455,6 +463,7 @@ private:
     Result run(const SetRendererSettings&);
     Result run(const PauseRenderer&);
     Result run(const StopRenderer&);
+    Result run(const SetDebugFlag&);
     // Drops what was read from the stage and may differ after the changes.
     void drop_outdated(const usd::StageChanges&);
     // Forgets the prims that no longer exist.
