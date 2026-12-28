@@ -37,7 +37,7 @@ UsdImagingGLEngine::Parameters engine_parameters(Hgi& hgi, const TfToken& render
 
 std::string available_renderers() {
     std::string result;
-    for (const auto& id : UsdImagingGLEngine::GetRendererPlugins()) result += "\n  " + id.GetString();
+    for (const auto& id : renderers()) result += "\n  " + id.GetString();
     return result;
 }
 
@@ -97,6 +97,8 @@ std::string display_name(const TfToken& renderer) {
     return name.empty() ? renderer.GetString() : name;
 }
 
+TfTokenVector renderers() { return UsdImagingGLEngine::GetRendererPlugins(); }
+
 struct SceneRenderer::Impl {
     Impl(Hgi& hgi, UsdStageRefPtr opened, const TfToken& renderer)
         : stage(std::move(opened)), engine(engine_parameters(hgi, renderer)) {}
@@ -117,7 +119,7 @@ struct SceneRenderer::Impl {
 };
 
 SceneRenderer::SceneRenderer(Hgi& hgi, UsdStageRefPtr stage, const TfToken& renderer) {
-    const auto plugins = UsdImagingGLEngine::GetRendererPlugins();
+    const auto plugins = renderers();
     if (std::find(plugins.begin(), plugins.end(), renderer) == plugins.end())
         throw std::runtime_error("OpenUSD found no renderer " + renderer.GetString() +
                                  ". It found:" + available_renderers());

@@ -29,6 +29,9 @@ const pxr::TfToken& storm();
 // The name of a renderer plugin for people, or its ID if it has none.
 std::string display_name(const pxr::TfToken& renderer);
 
+// The IDs of the renderer plugins that OpenUSD finds. One of them can still turn out not to work here.
+pxr::TfTokenVector renderers();
+
 // What to render a stage from.
 struct View {
     pxr::GfCamera camera;
@@ -88,7 +91,7 @@ struct Hit {
 class SceneRenderer {
 public:
     // `renderer` is a plugin ID. Throws when it is not available; no other renderer takes its place. The Hgi outlives
-    // this object.
+    // this object. Reads the stage only with the first image or pick.
     SceneRenderer(pxr::Hgi&, pxr::UsdStageRefPtr, const pxr::TfToken& renderer = storm());
     ~SceneRenderer();
     SceneRenderer(const SceneRenderer&) = delete;

@@ -133,6 +133,7 @@ struct Options {
     bool payloads = true;    // Whether to load them, also for stages that the File menu opens.
     pxr::SdfPathVector mask; // The only prims to include. Empty for all.
     pxr::TfToken renderer = hydra::storm();
+    bool renderer_given = false; // Rather than that default.
     bool smoke = false;
     // A benchmark run writes its raw samples to this file and its last image beside it, as .ppm.
     std::filesystem::path benchmark;
@@ -244,11 +245,13 @@ public:
                                                   .theme = &theme,
                                                   .composes_from_state = true});
         workbench.use(&viewport);
+        // It is in use already. This records it.
+        require(workbench, workbench::UseRenderer{options.renderer}, Source::command_line, &log);
         open_menu = runtime->state("open-menu", std::string());
         open_prim_menu = runtime->state("open-prim-menu", std::string());
         for (std::size_t i = 0; i < hud.size(); ++i) hud[i] = runtime->state("hud-" + std::to_string(i), std::string());
-        figures.renderer = hydra::display_name(options.renderer);
         figures.hgi = hgi.hgi().GetAPIName().GetString();
+        follow_renderer();
         message = runtime->state("message", std::string());
         status.emplace(Status{runtime->state("status-path", std::string("Path: not measured yet")),
                               runtime->state("status-cpu", std::string("CPU ms: not measured yet")),
@@ -266,7 +269,7 @@ public:
             [this](workbench::Command command) { requested.push_back(std::move(command)); },
             [this](ui::ViewMenu::ImageRequest wanted) { image_request = wanted; },
             [this](authoring::Change& change) { renderer_dialog->open(change, workbench); });
-        renderer_dialog.emplace(*runtime, load_view("renderer_dialog.kumihimo"), viewport.settings(),
+        renderer_dialog.emplace(*runtime, load_view("renderer_dialog.kumihimo"), viewport,
                                 [this](workbench::Command command) { requested.push_back(std::move(command)); });
         debug_flags.emplace(*runtime, load_view("debug_flags.kumihimo"),
                             [this](workbench::Command command) { requested.push_back(std::move(command)); });
@@ -551,6 +554,7 @@ public:
 
     // Shows the state after commands, or after input that may have requested none.
     void show_executed(bool any) {
+        follow_renderer();
         changed |= prims->show(workbench);
         changed |= renderer_dialog->show(workbench);
         changed |= debug_flags->show();
@@ -564,6 +568,23 @@ public:
         } else {
             changed |= inspector->show(workbench); // Another of its tabs may be chosen, which requests no command.
         }
+    }
+
+    // Takes in that another instance of a renderer draws from now on: of another one, or for another stage.
+    void follow_renderer() {
+        if (viewport.instances() == std::exchange(renderer_instance, viewport.instances())) return;
+        renderer = viewport.id().GetString();
+        highlighted.clear();
+        reports_timings = true;
+        renderer_frame = 0;
+        // The frames so far are of the former one.
+        shown_frame.reset();
+        renders = {};
+        last_completed.reset();
+        report.clear();
+        last_played.reset();
+        figures = {.renderer = hydra::display_name(viewport.id()), .hgi = figures.hgi};
+        blocked = changed = true;
     }
 
     // Repeats recorded commands, starting with the same stage at the given place, and tells what went otherwise.
@@ -699,10 +720,8 @@ public:
         if (workbench.stage() != rendered) {
             rendered = workbench.stage();
             viewport.open(rendered);
-            highlighted.clear();
-            renderer_frame = 0;
-            forget_figures();
         }
+        follow_renderer();
         highlight_selection();
         const auto started = presenter.begin();
         if (!started) {
@@ -772,13 +791,6 @@ public:
             change.set((*status)[2], times[1]);
         }));
         report.clear();
-    }
-
-    // Of another stage.
-    void forget_figures() {
-        report.clear();
-        last_played.reset();
-        figures = {.renderer = figures.renderer, .hgi = figures.hgi};
     }
 
     void run() {
@@ -863,7 +875,7 @@ public:
     win32::Window window;
     win32::VulkanDevice device;
     kumihimo::BuiltinFontShaper fonts;
-    std::string renderer;         // Its plugin ID.
+    std::string renderer;         // The plugin ID of the viewport's.
     pxr::UsdStageRefPtr rendered; // What the viewport has. Follows the workbench's stage with the next frame.
     Viewport viewport;
     win32::Presenter presenter;
@@ -914,6 +926,7 @@ public:
     std::optional<FrameReport::Render> last_completed; // Belongs to the presenter's completed().
     bool reports_timings = true;      // The renderer does. Otherwise its statistics are not collected in every frame.
     std::uint64_t renderer_frame = 0; // The last one whose timings were read.
+    std::uint64_t renderer_instance = 0;          // The viewport's, as last taken in.
     kumihimo::ExternalTextureRequest request;     // The viewport's, as last presented.
     std::optional<inspection::Frame> shown_frame; // The last frame with the viewport.
     bool recording_failed = false;                // That was told.
@@ -963,7 +976,7 @@ private:
             return inspection::Unavailable{Why::unmeasured, otherwise};
         };
         constexpr auto no_gpu_time = "The GPU time of this frame was not measured";
-        constexpr auto no_scene = "This frame did not show the stage";
+        constexpr auto no_scene = "This frame did not show the stage, or did with a former renderer";
         constexpr auto no_renderer_time = "The renderer reported no time for this frame";
         const bool rendered_scene = last_completed && last_completed->frame == completed->frame;
         const auto own = rendered_scene ? last_completed->renderer : std::nullopt;
@@ -2325,6 +2338,96 @@ def Mesh "Near" (inherits = </Square>)
     std::filesystem::remove_all(directory);
 }
 
+// Another renderer takes over in the open window, and the first one comes back as it was. One that does not work changes
+// nothing. The test renderer is always there, and Merlin if it is installed.
+void check_switching(Application& app) {
+    const auto own = app.viewport.id();
+    const pxr::TfToken test("KumiTestRendererPlugin"), broken("KumiUnsupportedRendererPlugin"),
+        merlin("HdMerlinRendererPlugin");
+    const std::string menu = "view-menus-renderer";
+    const auto choices = app.workbench.renderer()->choices();
+    const auto has = [&](const pxr::TfToken& id) {
+        return std::ranges::count(choices, id, &workbench::RendererChoice::id) == 1;
+    };
+    expect(has(own) && has(test) && has(broken), "the renderers are listed");
+    const auto playing = app.workbench.playing();
+    const auto selection = app.workbench.selection();
+    require(app.workbench, workbench::SetPlaying{false});
+    require(app.workbench, workbench::SelectPrims{{pxr::SdfPath("/World/Object")}});
+    // A setting that must survive, and an output that the next renderer does not have.
+    const std::string flag = own == hydra::storm() ? "Enable Tiny Prim Culling" : "GPU Gaussian execution";
+    const auto initial = std::get<bool>(renderer_setting(app, flag).first);
+    for (const auto& setting : app.workbench.renderer()->settings())
+        if (setting.name == flag) require(app.workbench, workbench::SetRendererSettings{{{setting.key, !initial}}});
+    const auto before = still_image(app);
+    require(app.workbench, workbench::ShowOutput{pxr::TfToken("depth")});
+    app.settle();
+    for (int i = 0; i < 3; ++i) app.frame(); // Some of them are still in flight.
+
+    choose(app, menu, test.GetString());
+    expect(app.viewport.id() == test && app.workbench.display().output == "color" && app.message->read().empty(),
+           "a menu switches the renderer, which shows color");
+    // Until it has drawn, nobody can take the former image for its own.
+    expect(!app.viewport.can_pick() && !app.viewport.read() && !app.observer.session()->state.frame,
+           "another renderer has no image at first");
+    expect(app.frame(), "another renderer presents");
+    const auto image = app.viewport.read();
+    const auto grey = encode_srgb(1 / 40., 1 / 40., 1 / 40.);
+    expect(image && close(Color{image->pixels[0], image->pixels[1], image->pixels[2]}, grey),
+           "the image is of the other renderer");
+    const auto session = app.observer.session();
+    expect(app.observer.presentation()->renderer == test && session->renderer->id == test &&
+               session->renderer->settings == app.workbench.renderer()->settings(),
+           "observations name the renderer in use");
+    require(app.workbench, workbench::ShowHeadsUp{});
+    app.settle();
+    expect(app.frame() && take(app.runtime->semantic("hud-renderer")).name.starts_with("Hydra: Test Renderer\n"),
+           "the heads-up display names the renderer in use");
+    require(app.workbench, without_heads_up);
+    app.settle();
+    // The dialog has the settings of this one.
+    choose(app, menu, "settings", "more");
+    expect(app.frame(), "the dialog of another renderer presents");
+    type_setting(app, "Whole number", L"-12");
+    click(app, "renderer-accept");
+    app.dispatch_input();
+    expect(renderer_setting(app, "Whole number").first == workbench::SettingValue(-12),
+           "the dialog changes the settings of the renderer in use");
+    expect_no_errors(app, "with another renderer");
+
+    // It does not start, and the one in use goes on with the image that it has.
+    const auto instances = app.viewport.instances();
+    choose(app, menu, broken.GetString());
+    expect(app.viewport.id() == test && app.viewport.instances() == instances &&
+               app.message->read().find(broken.GetString()) != std::string::npos,
+           "a renderer that does not start is reported");
+    expect(!app.hgi.take_errors().empty(), "OpenUSD says why it did not start");
+    expect(app.frame() && app.changed && app.viewport.can_pick(), "the former renderer goes on");
+
+    if (own == hydra::storm() && has(merlin)) {
+        require(app.workbench, workbench::SelectPrims{});
+        choose(app, menu, merlin.GetString());
+        expect(app.viewport.id() == merlin, "Merlin takes over");
+        app.settle();
+        check_frame(app, initial_size);
+        check_merlin_transfers(app);
+        require(app.workbench, workbench::SelectPrims{{pxr::SdfPath("/World/Object")}});
+        expect_no_errors(app, "with Merlin after others");
+    }
+
+    choose(app, menu, own.GetString());
+    expect(app.viewport.id() == own && std::get<bool>(renderer_setting(app, flag).first) != initial,
+           "the first renderer has kept its settings");
+    expect(still_image(app).pixels == before.pixels, "the first renderer draws as before, with the highlight");
+    for (const auto& setting : app.workbench.renderer()->settings())
+        if (setting.name == flag) require(app.workbench, workbench::SetRendererSettings{{{setting.key, initial}}});
+    expect_no_errors(app, "after switching the renderer");
+    require(app.workbench, workbench::SelectPrims{selection});
+    require(app.workbench, workbench::SetPlaying{playing});
+    app.settle();
+    check_frame(app, initial_size);
+}
+
 // A renderer that improves its image over many frames is paused and stopped, and has settings of every type. It is that
 // of the tests, whose grey says how many of its 40 samples it took.
 void check_background_renderer(const Options& options) {
@@ -2959,11 +3062,12 @@ void check_trace(Options options) {
     options.trace.clear();
     const auto entries = automation::read_trace(trace);
     std::filesystem::remove(trace);
-    expect(entries.size() == 12 && entries.front().request.source == Source::command_line && entries.front().input &&
-               entries[8].request.source == Source::person && entries[7].request.source == Source::agent &&
-               entries[7].request.approved && entries[7].permission == workbench::Permission::ask &&
-               entries[8].result.outcome == workbench::Outcome::refused &&
-               entries[9].result.outcome == workbench::Outcome::refused,
+    expect(entries.size() == 13 && entries.front().request.source == Source::command_line && entries.front().input &&
+               std::get<workbench::UseRenderer>(entries[2].request.command).renderer == options.renderer &&
+               entries[9].request.source == Source::person && entries[8].request.source == Source::agent &&
+               entries[8].request.approved && entries[8].permission == workbench::Permission::ask &&
+               entries[9].result.outcome == workbench::Outcome::refused &&
+               entries[10].result.outcome == workbench::Outcome::refused,
            "the trace has every command with its source and result");
     Application app(options);
     expect(app.repeat(entries, options.stage).empty(), "repeated commands go as recorded");
@@ -3026,6 +3130,7 @@ void smoke(Options options) {
         expect_no_errors(app, "with other display settings");
         check_renderer(app, options);
         check_opening(app, options);
+        check_switching(app);
         check_loading(app, options);
         check_variants(app, options);
         check_workflow(app, options);
@@ -3840,6 +3945,7 @@ Options parse(const std::vector<std::string>& arguments) {
             if (options.mask.empty()) throw usage;
         } else if (argument == "--renderer" && !last) {
             options.renderer = pxr::TfToken(arguments[++i]);
+            options.renderer_given = true;
         } else if (argument == "--benchmark" && !last) {
             options.benchmark = path_of(arguments[++i]);
         } else if (argument == "--interaction-benchmark" && !last) {
@@ -3903,7 +4009,14 @@ int wmain(int argc, wchar_t** argv) {
         else if (!options.pick_benchmark.empty())
             pick_benchmark(options);
         else if (!options.repeat.empty()) {
-            const auto entries = automation::read_trace(options.repeat);
+            auto entries = automation::read_trace(options.repeat);
+            // As for the stage, what the command line names takes the place of the first one.
+            if (options.renderer_given)
+                for (auto& entry : entries)
+                    if (auto* use = std::get_if<workbench::UseRenderer>(&entry.request.command)) {
+                        use->renderer = options.renderer;
+                        break;
+                    }
             Application app(options);
             const auto differences = app.repeat(entries, options.stage);
             std::cout << "Repeated " << entries.size() << " commands, with " << differences.size()

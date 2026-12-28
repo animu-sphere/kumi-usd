@@ -27,12 +27,37 @@ Viewport::Viewport(hgi_vulkan::Device& hgi, const win32::VulkanDevice& device, p
 void Viewport::open(pxr::UsdStageRefPtr stage) {
     // Frames in flight sample the slots' own images, and Hgi keeps what its commands use, so the old renderer can go
     // now. It goes first, so that the GPU does not have to hold both scenes.
-    last_slot_.reset();
+    stage_ = std::move(stage);
     scene_.reset();
-    scene_.emplace(hgi_.hgi(), std::move(stage), renderer_);
+    scene_ = std::make_unique<hydra::SceneRenderer>(hgi_.hgi(), stage_, renderer_);
+    start();
+}
+
+void Viewport::start() {
+    last_slot_.reset();
     outputs_ = scene_->outputs();
-    for (const auto& [key, value] : settings_) scene_->set(key, value);
+    for (const auto& [key, value] : settings_[renderer_]) scene_->set(key, value);
     paused_ = stopped_ = false;
+    ++instances_;
+}
+
+std::vector<workbench::RendererChoice> Viewport::choices() const {
+    std::vector<workbench::RendererChoice> result;
+    for (const auto& id : hydra::renderers()) result.push_back({id, hydra::display_name(id)});
+    return result;
+}
+
+std::optional<std::string> Viewport::switch_to(const pxr::TfToken& id) {
+    // The new one comes first, so that the old one can go on if it does not start. The GPU still never holds both
+    // scenes, because the new one reads the stage only with its first image.
+    try {
+        scene_ = std::make_unique<hydra::SceneRenderer>(hgi_.hgi(), stage_, id);
+    } catch (const std::exception& error) {
+        return error.what();
+    }
+    renderer_ = id;
+    start();
+    return {};
 }
 
 std::vector<workbench::RendererSetting> Viewport::settings() const {
@@ -45,7 +70,7 @@ std::vector<workbench::RendererSetting> Viewport::settings() const {
 bool Viewport::set(const pxr::TfToken& key, const workbench::SettingValue& value) {
     const auto converted = std::visit([](const auto& each) { return pxr::VtValue(each); }, value);
     if (!scene_->set(key, converted)) return false;
-    settings_[key] = converted;
+    settings_[renderer_][key] = converted;
     return true;
 }
 

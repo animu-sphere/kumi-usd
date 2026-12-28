@@ -87,7 +87,9 @@ An agent's call has `call` (the operation), `arguments`, `answered`, and an `err
 - **The input covers layers only,** not textures, and of each file at most the first 16 MiB. Reading them again takes time, and is done only while recording or repeating.
 - **A trace holds names and paths,** also of files on the computer. Look at it before giving it away.
 
-Not recorded: the choice of the renderer, what the UI does without a command, such as moving panes, and images. Playback is not repeated as it looked, only its times at the commands. Repeating a trace needs the same renderer for the same outcome of commands that control it.
+- **The renderer is the recorded one,** unless `--renderer` names another, which then takes the place of the first. Commands that control a renderer can go otherwise with another one. If the recorded one is missing, that is told as a difference, and Storm draws. Traces from before `renderer.use` do not name theirs.
+
+Not recorded: what the UI does without a command, such as moving panes, and images. Playback is not repeated as it looked, only its times at the commands.
 
 The test [`automation`](../../tests/automation/automation_test.cpp) writes and reads every command, and repeats a session without a window or GPU. The native tests record one in the window by the mouse and by requests, repeat it in another window, and compare the state and every pixel.
 

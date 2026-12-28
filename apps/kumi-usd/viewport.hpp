@@ -6,12 +6,13 @@
 #include <workbench/renderer.hpp>
 #include <array>
 #include <map>
+#include <memory>
 #include <optional>
 
 namespace kumiusd {
 
 // Shows what Hydra renders as an external texture: renders, copies the result into the frame slot's own image on the
-// GPU, and binds that image to the UI's renderer. Lets commands control the renderer.
+// GPU, and binds that image to the UI's renderer. Lets commands choose and control the renderer.
 class Viewport : public workbench::Renderer {
 public:
     Viewport(hgi_vulkan::Device&, const win32::VulkanDevice&, pxr::UsdStageRefPtr, const pxr::TfToken& renderer);
@@ -41,9 +42,16 @@ public:
     // CPU time of the last render through Hydra, in milliseconds, including any wait inside the renderer.
     double cpu_render() const { return cpu_render_; }
 
-    // Whether pick() can tell what the last image shows.
-    bool can_pick() const { return scene_->can_pick(); }
+    // Whether pick() can tell what the last image shows, which needs one by the present instance of the renderer.
+    bool can_pick() const { return last_slot_ && scene_->can_pick(); }
 
+    // How many instances of renderers there were. Each knows neither highlights nor the statistics of the one before.
+    std::uint64_t instances() const { return instances_; }
+
+    std::vector<workbench::RendererChoice> choices() const override;
+    pxr::TfToken id() const override { return renderer_; }
+    // Like open(), but with another renderer.
+    std::optional<std::string> switch_to(const pxr::TfToken& id) override;
     pxr::TfTokenVector outputs() const override { return outputs_; }
     std::vector<workbench::RendererSetting> settings() const override;
     bool set(const pxr::TfToken& key, const workbench::SettingValue&) override;
@@ -59,13 +67,19 @@ public:
     pxr::VtDictionary statistics() const { return scene_->statistics(); }
 
 private:
+    // Takes in that scene_ is another instance.
+    void start();
+
     hgi_vulkan::Device& hgi_;
     win32::VulkanDevice device_;
+    pxr::UsdStageRefPtr stage_;
     pxr::TfToken renderer_;
+    std::uint64_t instances_ = 0;
     pxr::TfTokenVector outputs_;
-    std::map<pxr::TfToken, pxr::VtValue> settings_; // Those that were set, for the next stage.
+    // Those that were set, of each renderer, for its next instance.
+    std::map<pxr::TfToken, std::map<pxr::TfToken, pxr::VtValue>> settings_;
     bool paused_ = false, stopped_ = false;
-    std::optional<hydra::SceneRenderer> scene_; // Always there, except while open() replaces it.
+    std::unique_ptr<hydra::SceneRenderer> scene_; // Always there, except while open() replaces it.
     VkSampler sampler_ = VK_NULL_HANDLE;
     std::optional<std::uint32_t> last_slot_; // Of the last rendered image.
     Copies copies_;

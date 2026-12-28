@@ -3,6 +3,12 @@ record SceneCamera {
     label: string
 }
 
+// A renderer to choose, by the ID of its plugin.
+record Renderer {
+    id: string
+    name: string
+}
+
 // One of the renderer's outputs.
 record Output {
     name: string
@@ -26,6 +32,10 @@ view ViewMenu {
     command menu.camera
     command menu.lights
     command menu.view_submenu(name: string)
+    // The renderers to choose from, and the ID of the one in use.
+    input renderers: list<Renderer>
+    input renderer: string
+    command renderer.use(id: string)
     // What the renderer in use offers, and the name of the output in the view.
     input outputs: list<Output>
     input output: string
@@ -93,6 +103,10 @@ view ViewMenu {
                 key: renderer
                 label: "Renderer"
                 on activate: menu.renderer
+                for each in renderers {
+                    MenuItem { key: each.id  label: each.name  checked: renderer == each.id  radio: true  on activate: renderer.use(id: each.id) }
+                }
+                MenuSeparator { }
                 MenuItem {
                     key: settings
                     label: "Hydra Settings"

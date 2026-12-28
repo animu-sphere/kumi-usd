@@ -234,6 +234,13 @@ struct ShowOutput {
     static constexpr Kind kind = Kind::view_state;
     pxr::TfToken output{"color"};
 };
+// Draws with another renderer. It has settings of its own, which it keeps while others are in use. Shows color if it does
+// not have the output that was shown. Stages that are opened later keep the renderer.
+struct UseRenderer {
+    static constexpr std::string_view id = "renderer.use";
+    static constexpr Kind kind = Kind::view_state;
+    pxr::TfToken renderer; // The ID of its plugin.
+};
 // Changes settings that the renderer has, by their keys. Changes all of them or, if the renderer does not accept one,
 // none. Stages that are opened later keep them.
 struct SetRendererSettings {
@@ -265,7 +272,7 @@ using Command =
                  SelectProperty, ExpandPrim, SearchPrims, ShowPrimKinds, SliceValue, SetTime, SetPlaying, StepTime,
                  SetPlaybackRange, UseCamera, OrbitCamera, PanCamera, ZoomCamera, FrameSelection, ResetCamera,
                  SetShading, SetComplexity, ShowPurposes, SetLights, ShowBoundingBoxes, SetBackground, ShowHeadsUp,
-                 ShowOutput, SetRendererSettings, PauseRenderer, StopRenderer, SetDebugFlag>;
+                 ShowOutput, UseRenderer, SetRendererSettings, PauseRenderer, StopRenderer, SetDebugFlag>;
 
 std::string_view id(const Command&);
 Kind kind(const Command&);
@@ -460,6 +467,7 @@ private:
     Result run(const SetBackground&);
     Result run(const ShowHeadsUp&);
     Result run(const ShowOutput&);
+    Result run(const UseRenderer&);
     Result run(const SetRendererSettings&);
     Result run(const PauseRenderer&);
     Result run(const StopRenderer&);

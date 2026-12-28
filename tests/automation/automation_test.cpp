@@ -74,6 +74,7 @@ std::vector<Command> commands() {
             SetBackground{Background::white},
             ShowHeadsUp{{false, false, false, true, true}},
             ShowOutput{TfToken("depth")},
+            UseRenderer{TfToken("SomeRendererPlugin")},
             SetRendererSettings{{{TfToken("flag"), true},
                                  {TfToken("whole"), -5},
                                  {TfToken("real"), 0.1f},
@@ -152,11 +153,13 @@ void repeats_a_session(const std::string& fixture) {
         workbench.execute({SetRendererSettings{{{TfToken("text"), std::string("bad")}}}, {}, Source::person}); // Fails.
         workbench.execute({SetPlaying{false}, {}, Source::test});
         workbench.execute({ReopenStage{}, {}, Source::person});
+        workbench.execute({UseRenderer{TfToken("second")}, {}, Source::person});
+        workbench.execute({SetRendererSettings{{{TfToken("size"), 9}}}, {}, Source::person});
         check(!recorder.failed());
         workbench.report_to({});
     }
     const auto entries = read_trace(file);
-    check(entries.size() == 11);
+    check(entries.size() == 13);
     check(entries[0].result.outcome == Outcome::refused && entries[0].request.source == Source::agent &&
           entries[0].before == 0 && !entries[0].input);
     check(entries[1].input && entries[1].input->files == 1 && entries[1].before == 0 &&
@@ -180,18 +183,22 @@ void repeats_a_session(const std::string& fixture) {
     FakeRenderer another;
     Workbench other;
     check(repeat_in(other, &another).empty());
+    check(another.current == "second" && another.all == renderer.all);
+    another = {};
     check(other.time() == workbench.time() && other.selection() == workbench.selection() &&
           other.camera() == workbench.camera() && !other.playing() && other.revision() == workbench.revision());
     const auto again = repeat_in(other, &another); // The first command now has a stage.
     check(again.size() == 1 && again[0].entry == 0);
-    // Without a renderer, one command goes otherwise.
+    // Without a renderer, its commands go otherwise.
     Workbench without;
     const auto differences = repeat_in(without, nullptr);
-    check(differences.size() == 1 && differences[0].entry == 8 && !differences[0].what.empty());
+    check(differences.size() == 3 && differences[0].entry == 8 && !differences[0].what.empty() &&
+          differences[1].entry == 11 && differences[2].entry == 12);
 
     // Another file at the same place is told, even if every command still works.
     std::ofstream(copy, std::ios::app) << "# More\n";
     Workbench changed;
+    another = {};
     const auto of_file = repeat_in(changed, &another);
     check(of_file.size() == 2 && of_file[0].entry == 1 && of_file[1].entry == 10);
 }

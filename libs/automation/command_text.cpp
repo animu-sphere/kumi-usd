@@ -73,6 +73,7 @@ template<class V> void fields(ShowBoundingBoxes& command, V&& visit) { fields(co
 template<class V> void fields(SetBackground& command, V&& visit) { visit("background", command.background); }
 template<class V> void fields(ShowHeadsUp& command, V&& visit) { fields(command.heads_up, visit); }
 template<class V> void fields(ShowOutput& command, V&& visit) { visit("output", command.output); }
+template<class V> void fields(UseRenderer& command, V&& visit) { visit("renderer", command.renderer); }
 template<class V> void fields(SetRendererSettings& command, V&& visit) { visit("values", command.values); }
 template<class V> void fields(PauseRenderer& command, V&& visit) { visit("paused", command.paused); }
 template<class V> void fields(StopRenderer& command, V&& visit) { visit("stopped", command.stopped); }

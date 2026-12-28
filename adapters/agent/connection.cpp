@@ -37,7 +37,9 @@ constexpr const char* request = R"("request": {"type": "integer", "minimum": 1})
 
 constexpr std::array entries{
     Entry{"observe.session", "Read the session",
-          "The selection, the time, the camera, the display settings and the renderer's settings.", no_properties, ""},
+          "The selection, the time, the camera, the display settings, the renderer's settings, and the renderers to "
+          "choose from.",
+          no_properties, ""},
     Entry{"observe.stage", "Read the stage", "The root layer, default prim, up axis, units, time range and rates.",
           no_properties, ""},
     Entry{"observe.prims", "List prims",

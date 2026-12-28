@@ -3,6 +3,7 @@
 #pragma warning(push, 0)
 #include <pxr/base/tf/token.h>
 #pragma warning(pop)
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -20,11 +21,25 @@ struct RendererSetting {
     bool operator==(const RendererSetting&) const = default;
 };
 
+// A renderer that can draw the view.
+struct RendererChoice {
+    pxr::TfToken id;  // Its plugin's.
+    std::string name; // For people.
+    bool operator==(const RendererChoice&) const = default;
+};
+
 // The renderer that draws the view, as far as commands control it. The application supplies it, because the workbench
 // knows no renderer.
 class Renderer {
 public:
     virtual ~Renderer() = default;
+
+    // Those that can be switched to, with the one in use. One of them can still turn out not to start.
+    virtual std::vector<RendererChoice> choices() const = 0;
+    virtual pxr::TfToken id() const = 0; // Of the one in use, which the rest is about.
+    // Draws with another of the choices from now on, which gets the settings that it had when it was last in use, and is
+    // neither paused nor stopped. If that fails, tells why, and the one in use goes on as before.
+    virtual std::optional<std::string> switch_to(const pxr::TfToken& id) = 0;
 
     // The outputs that it can show, starting with color.
     virtual pxr::TfTokenVector outputs() const = 0;

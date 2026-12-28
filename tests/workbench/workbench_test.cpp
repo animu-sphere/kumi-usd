@@ -99,6 +99,7 @@ void declares_commands() {
     check(id(SetBackground{}) == "view.background" && kind(SetBackground{}) == Kind::view_state);
     check(id(ShowHeadsUp{}) == "view.hud" && kind(ShowHeadsUp{}) == Kind::view_state);
     check(id(ShowOutput{}) == "view.aov" && kind(ShowOutput{}) == Kind::view_state);
+    check(id(UseRenderer{}) == "renderer.use" && kind(UseRenderer{}) == Kind::view_state);
     check(id(SetRendererSettings{}) == "renderer.settings" && kind(SetRendererSettings{}) == Kind::view_state);
     check(id(PauseRenderer{}) == "renderer.pause" && kind(PauseRenderer{}) == Kind::view_state);
     check(id(StopRenderer{}) == "renderer.stop" && kind(StopRenderer{}) == Kind::view_state);
@@ -2401,8 +2402,8 @@ void controls_the_renderer(const std::string& fixture) {
     const TfToken depth("depth"), flag("flag"), whole("whole"), real("real"), text("text");
     const std::string bad = "bad";
     check_succeeds(workbench, {OpenStage{fixture}});
-    for (const Command& command :
-         {Command(ShowOutput{}), Command(SetRendererSettings{}), Command(PauseRenderer{}), Command(StopRenderer{})})
+    for (const Command& command : {Command(ShowOutput{}), Command(UseRenderer{TfToken("first")}),
+                                   Command(SetRendererSettings{}), Command(PauseRenderer{}), Command(StopRenderer{})})
         check_refused(workbench, {command});
     FakeRenderer renderer;
     workbench.use(&renderer);
@@ -2445,7 +2446,25 @@ void controls_the_renderer(const std::string& fixture) {
     check_refused(workbench, {PauseRenderer{true}});
     check_refused(workbench, {StopRenderer{true}});
     check(!renderer.is_paused && !renderer.is_stopped);
-    check(workbench.revision() == revision + 1); // The stage that was opened.
+
+    // Another renderer has other settings and outputs.
+    const TfToken first("first"), second("second");
+    check_succeeds(workbench, {ShowOutput{depth}});
+    check_refused(workbench, {UseRenderer{}});
+    check_refused(workbench, {UseRenderer{TfToken("other")}});
+    const auto broken = workbench.execute({UseRenderer{TfToken("broken")}});
+    check(broken.outcome == Outcome::failed && broken.diagnostics.size() == 1);
+    check_succeeds(workbench, {UseRenderer{first}}); // It is in use already.
+    check(renderer.current == first && renderer.all == before && workbench.display().output == depth);
+    check_succeeds(workbench, {UseRenderer{second}});
+    check(renderer.current == second && workbench.display() == DisplaySettings{});
+    check_refused(workbench, {ShowOutput{depth}});
+    check_refused(workbench, {SetRendererSettings{{{flag, false}}}});
+    check_succeeds(workbench, {OpenStage{fixture}});
+    check(renderer.current == second);
+    check_succeeds(workbench, {UseRenderer{first}});
+    check(renderer.all == before && workbench.display() == DisplaySettings{});
+    check(workbench.revision() == revision + 2); // The stages that were opened.
 }
 
 void sets_debug_flags(const std::string& fixture) {

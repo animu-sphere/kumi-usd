@@ -156,6 +156,20 @@ public:
     bool IsSupported(const HdRendererCreateArgsSchema&, std::string*) const override { return true; }
 };
 
-TF_REGISTRY_FUNCTION(TfType) { HdRendererPluginRegistry::Define<KumiTestRendererPlugin>(); }
+// One that OpenUSD finds but that does not work here.
+class KumiUnsupportedRendererPlugin final : public HdRendererPlugin {
+public:
+    HdRenderDelegate* CreateRenderDelegate() override { return nullptr; }
+    void DeleteRenderDelegate(HdRenderDelegate*) override {}
+    bool IsSupported(const HdRendererCreateArgsSchema&, std::string* reason) const override {
+        if (reason) *reason = "It is there to be refused";
+        return false;
+    }
+};
+
+TF_REGISTRY_FUNCTION(TfType) {
+    HdRendererPluginRegistry::Define<KumiTestRendererPlugin>();
+    HdRendererPluginRegistry::Define<KumiUnsupportedRendererPlugin>();
+}
 
 PXR_NAMESPACE_CLOSE_SCOPE

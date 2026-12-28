@@ -61,8 +61,8 @@ private:
     std::map<std::string, kumihimo::Signal<bool>> switches_;
     using Records = std::vector<kumihimo::authoring::ViewRecord>;
     kumihimo::Signal<Records> camera_items_;
-    // The renderer's outputs and those of its settings that are on or off.
-    kumihimo::Signal<Records> output_items_, flag_items_;
+    // The renderers, and of the one in use the outputs and those of its settings that are on or off.
+    kumihimo::Signal<Records> renderer_items_, output_items_, flag_items_;
 };
 
 } // namespace kumiusd::ui

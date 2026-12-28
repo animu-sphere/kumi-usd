@@ -29,6 +29,8 @@ struct State {
 struct Session {
     // The renderer, as far as commands control it.
     struct Controls {
+        pxr::TfToken id;                                // Its plugin's.
+        std::vector<workbench::RendererChoice> choices; // The renderers that could be used, with this one.
         pxr::TfTokenVector outputs;
         std::vector<workbench::RendererSetting> settings;
         bool can_pause = false, can_stop = false, paused = false, stopped = false;

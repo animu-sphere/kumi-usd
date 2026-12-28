@@ -113,7 +113,12 @@ JsValue write_controls(const Session::Controls& controls) {
     }
     JsArray outputs;
     for (const auto& output : controls.outputs) outputs.push_back(write(output));
-    return JsObject{{"outputs", outputs},
+    JsArray choices;
+    for (const auto& [id, name] : controls.choices)
+        choices.push_back(JsObject{{"id", write(id)}, {"name", write(name)}});
+    return JsObject{{"id", write(controls.id)},
+                    {"choices", choices},
+                    {"outputs", outputs},
                     {"settings", settings},
                     {"can_pause", write(controls.can_pause)},
                     {"can_stop", write(controls.can_stop)},
