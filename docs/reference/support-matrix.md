@@ -9,7 +9,7 @@ This page is the answer to "what works now?". Plans are in the [roadmap](../road
 | Unvalidated | Intended or possible. Not implemented or tried; no claim is made |
 | Out of scope | Not planned |
 
-KumiUSD opens a USD stage from the command line or a file dialog, or again from disk, and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play, scrub and step through the stage's time range or a part of it, and it reports the presentation path, waits and GPU times. Prims can be browsed, searched by name and selected in a tree, and the properties of the selected prim are listed with their values at the current time. The value, metadata, layer stack and composition of the selected prim or property are shown. The camera can orbit, pan, zoom, frame the selection and return to the first view. A click in the view selects prims, models, instances or prototypes, and the selection is highlighted. The stage can be viewed through its cameras, with other shading modes, complexities, purposes, lights and backgrounds, and the image can be saved or copied. A heads-up display names the renderer, the camera and the measured frame times, and on request the GPU memory and what the selection contains. The renderer's other outputs, such as depth and IDs, can be shown, and its settings edited.
+KumiUSD opens a USD stage from the command line or a file dialog, or again from disk, and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play, scrub and step through the stage's time range or a part of it, and it reports the presentation path, waits and GPU times. Prims can be browsed, searched by name and selected in a tree, and the properties of the selected prim are listed with their values at the current time. The value, metadata, layer stack and composition of the selected prim or property are shown. The camera can orbit, pan, zoom, frame the selection and return to the first view. A click in the view selects prims, models, instances or prototypes, and the selection is highlighted. The stage can be viewed through its cameras, with other shading modes, complexities, purposes, lights and backgrounds, and the image can be saved or copied. A heads-up display names the renderer, the camera and the measured frame times, and on request the GPU memory and what the selection contains. The renderer's other outputs, such as depth and IDs, can be shown, and its settings edited. Another renderer can take over in the open window.
 
 ## Platforms
 
@@ -116,7 +116,9 @@ The [renderer controls](../architecture/stage-session.md#implemented-renderer-co
 
 Pausing and stopping is Validated only with a renderer made for the tests, in `native.renderer_controls`. Storm and Merlin do not support it, and no other renderer was tried.
 
-Not exercised: production stages, normals in other directions, the effect of the other settings, and a comparison with usdview's images.
+[Switching the renderer](../architecture/stage-session.md#implemented-renderer-controls) is Validated by the same tests, on 2026-12-28. In the window, Storm and Merlin each gave way to the renderer made for the tests, and came back with their settings and with the same pixels, including the highlight. Storm also gave way to Merlin. A renderer that does not start was tried, and left the one in use as it was.
+
+Not exercised: production stages, how long switching takes and how much GPU memory it leaves behind, switching while the stage plays, normals in other directions, the effect of the other settings, and a comparison with usdview's images.
 
 ## Hydra scene debugger and debug flags
 

@@ -460,6 +460,18 @@ Result Workbench::run(const ShowOutput& command) {
     return succeeded();
 }
 
+Result Workbench::run(const UseRenderer& command) {
+    if (!renderer_) return refused(no_renderer);
+    if (command.renderer == renderer_->id()) return succeeded();
+    const auto choices = renderer_->choices();
+    if (std::ranges::find(choices, command.renderer, &RendererChoice::id) == choices.end())
+        return refused("There is no renderer with the ID " + command.renderer.GetString());
+    if (auto problem = renderer_->switch_to(command.renderer)) return failed(*std::move(problem));
+    const auto outputs = renderer_->outputs();
+    if (std::ranges::find(outputs, display_.output) == outputs.end()) display_.output = ShowOutput{}.output;
+    return succeeded();
+}
+
 Result Workbench::run(const SetRendererSettings& command) {
     if (!renderer_) return refused(no_renderer);
     const auto settings = renderer_->settings();

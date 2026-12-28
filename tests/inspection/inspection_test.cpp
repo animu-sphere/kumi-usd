@@ -101,7 +101,8 @@ void observes_the_session(const std::string& fixture) {
     host.last = Frame{.id = 5, .revision = workbench.revision(), .time = 12, .first = 3};
     session = observer.session();
     check(session->renderer && session->renderer->outputs.size() == 2 && session->renderer->settings == renderer.all &&
-          session->renderer->can_pause && !session->renderer->paused);
+          session->renderer->can_pause && !session->renderer->paused && session->renderer->id == "first" &&
+          session->renderer->choices == renderer.choices());
     check(session->state.frame->id == 5 && session->state.frame->first == 3);
 
     const auto stage = observer.stage();

@@ -88,6 +88,7 @@ The edit kind changes the stage but reaches nothing outside the session, because
 | `view.background` | Chooses the background color | View state |
 | `view.hud` | Chooses the groups of the [heads-up display](stage-session.md#implemented-heads-up-display), or hides it | View state |
 | `view.aov` | Chooses the [output of the renderer](stage-session.md#implemented-renderer-controls) to show | View state |
+| `renderer.use` | Draws with [another renderer](stage-session.md#implemented-renderer-controls) | View state |
 | `renderer.settings` | Gives settings of the renderer other values, all of them or none | View state |
 | `renderer.pause` | Pauses a renderer that draws in the background, or lets it go on | View state |
 | `renderer.stop` | Stops such a renderer, or starts it again | View state |
@@ -95,7 +96,7 @@ The edit kind changes the stage but reaches nothing outside the session, because
 
 Each is a type with its own arguments, and a request holds one of them. A request can name the revision it is based on, and is refused if the stage has changed since, even when that change is not settled yet. With [one session at a time](stage-session.md#implemented-one-session), a request does not name its session.
 
-The command line's stage and camera, the file dialog, the menus, the [variants](stage-session.md#implemented-variants), the [timeline](stage-session.md#implemented-timeline) and their [shortcuts](#menus-and-shortcuts), the [prim tree](stage-session.md#implemented-prim-tree), the [property list](stage-session.md#implemented-properties) and the mouse in the viewport, for the [camera](stage-session.md#implemented-camera) and for [picking](stage-session.md#implemented-picking), go through these commands. The choice of the renderer on the command line does not yet.
+The command line's stage and camera, the file dialog, the menus, the [variants](stage-session.md#implemented-variants), the [timeline](stage-session.md#implemented-timeline) and their [shortcuts](#menus-and-shortcuts), the [prim tree](stage-session.md#implemented-prim-tree), the [property list](stage-session.md#implemented-properties) and the mouse in the viewport, for the [camera](stage-session.md#implemented-camera) and for [picking](stage-session.md#implemented-picking), go through these commands. So does the renderer on the command line. It is in use before its command, which only records it.
 
 A request also states its source. It is recorded in the [command trace](automation.md#implemented-command-trace), and a request from an agent is refused without [permission or approval](automation.md#implemented-an-agent-in-process).
 
@@ -116,6 +117,7 @@ The window is laid out as usdview's, which has no toolbar: a menu bar for the wi
 | Window > Hydra Scene Debugger | | None; shows or hides [the panel](stage-session.md#implemented-hydra-scene-debugger-and-debug-flags), which only looks |
 | Agent > Let Agents Connect | | None; [opens the window to agents](automation.md#implemented-mcp-for-the-open-window). usdview has no such menu |
 | Show > Inactive Prims, Prototype Prims, Undefined Prims, Abstract Prims | | `prims.show` |
+| Renderer > one of the renderers | | `renderer.use` |
 | Renderer > Hydra Settings | | `renderer.settings`, at once for one that is on or off, and after the dialog for the others |
 | Renderer > Hydra AOVs | | `view.aov` |
 | Renderer > Pause Render | Ctrl+P | `renderer.pause` |

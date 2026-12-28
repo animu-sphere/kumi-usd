@@ -74,7 +74,7 @@ struct Host {
             [this](ui::ViewMenu::ImageRequest request) { images.push_back(request); },
             [this](authoring::Change& change) { renderer_dialog->open(change, workbench); });
         workbench.use(&renderer);
-        renderer_dialog.emplace(*runtime, load_view("renderer_dialog.kumihimo"), renderer.settings(),
+        renderer_dialog.emplace(*runtime, load_view("renderer_dialog.kumihimo"), renderer,
                                 [this](workbench::Command command) { requested.push_back(std::move(command)); });
         debug_flags.emplace(*runtime, load_view("debug_flags.kumihimo"),
                             [this](workbench::Command command) { requested.push_back(std::move(command)); });
@@ -1398,6 +1398,44 @@ void controls_the_renderer(const std::string& fixture) {
     show();
     host.key(Key::escape);
     check(!host.renderer_dialog->is_open());
+    executed();
+
+    // Another renderer brings its own settings and outputs, and the first one still has its fields later.
+    open();
+    check(selected(item + "first") && !selected(item + "second"));
+    host.click(item + "second");
+    check(host.renderer.current == "second" && host.view_menu->open_menu().empty() &&
+          executed() == Ids{"renderer.use"});
+    open("outputs");
+    check(selected(item + "second") && !selected(item + "first"));
+    check(!host.runtime->semantic(item + "outputs-menu-item-depth"));
+    host.click(menu);
+    show();
+    check(text(0) == "4" && !host.runtime->semantic(field(1)));
+    type(0, "7");
+    host.click("renderer-apply");
+    check(value(0) == SettingValue(7) && host.renderer_dialog->is_open());
+    type(0, "8");
+    executed();
+    // One that does not start leaves everything as it was, also what was typed.
+    host.fails = true;
+    host.requested.push_back(workbench::UseRenderer{TfToken("broken")});
+    host.settle();
+    host.fails = false;
+    check(host.renderer.current == "second" && host.renderer_dialog->is_open() && text(0) == "8");
+    // An agent can switch while a person has the dialog open, whose fields are then of no use.
+    host.requested.push_back(workbench::UseRenderer{TfToken("first")});
+    host.settle();
+    check(!host.renderer_dialog->is_open() && host.renderer.of_other[0].value == SettingValue(7));
+    show();
+    check(!selected(field(0)) && text(1) == "16" && text(3) == "none");
+    type(1, "3");
+    host.click("renderer-accept");
+    check(value(1) == SettingValue(3));
+    host.requested.push_back(workbench::UseRenderer{TfToken("second")});
+    host.settle();
+    show();
+    check(text(0) == "7");
 }
 
 void describes_the_view(const std::string& fixture) {

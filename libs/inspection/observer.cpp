@@ -150,8 +150,8 @@ Observed<Session> Observer::session() const {
     const auto controls = [&]() -> Observed<Session::Controls> {
         const auto* renderer = from.renderer();
         if (!renderer) return Unavailable{Why::unsupported, "There is no renderer"};
-        return Session::Controls{renderer->outputs(),  renderer->settings(), renderer->can_pause(),
-                                 renderer->can_stop(), renderer->paused(),   renderer->stopped()};
+        return Session::Controls{renderer->id(),        renderer->choices(),  renderer->outputs(), renderer->settings(),
+                                 renderer->can_pause(), renderer->can_stop(), renderer->paused(),  renderer->stopped()};
     };
     Session result{.state = state(),
                    .stage = from.stage()->GetRootLayer()->GetIdentifier(),

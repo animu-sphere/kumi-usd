@@ -8,10 +8,9 @@ M3, inspection and agents, is finished. Its exit criteria were checked on 2026-1
 
 ## Order of work
 
-1. **Renderer switching.** Choose the renderer in the open window, as in usdview, among those that OpenUSD finds. Until now only the command line chooses it, past the [commands](../architecture/commands.md#implemented-commands), so the [command trace](../architecture/automation.md#implemented-command-trace) does not have it either.
-2. **Gaussian splats.** Open splat files through [`usd-3dgs-plugins`](https://github.com/animu-sphere/usd-3dgs-plugins) and show them with Merlin, after the [checks for every plugin](../integrations/openusd-plugins.md#before-claiming-support). Find out what Storm does with them. This is the first compiled file format plugin in KumiUSD, so it also tests the [ABI](../reference/dependencies.md#decision-openusd-2608-and-its-abi).
-3. **Role of OpenStrata.** Make the [open decision](backlog.md#open-decisions), before a package depends on it.
-4. **Package.** Build one that runs on a computer without the development tools, by steps that can be repeated, and check the [licenses](../reference/dependencies.md#licensing) of all that it contains.
+1. **Gaussian splats.** Open splat files through [`usd-3dgs-plugins`](https://github.com/animu-sphere/usd-3dgs-plugins) and show them with Merlin, after the [checks for every plugin](../integrations/openusd-plugins.md#before-claiming-support). Find out what Storm does with them. This is the first compiled file format plugin in KumiUSD, so it also tests the [ABI](../reference/dependencies.md#decision-openusd-2608-and-its-abi).
+2. **Role of OpenStrata.** Make the [open decision](backlog.md#open-decisions), before a package depends on it.
+3. **Package.** Build one that runs on a computer without the development tools, by steps that can be repeated, and check the [licenses](../reference/dependencies.md#licensing) of all that it contains.
 
 Two defects are still open: [Storm's empty viewport](../reports/2026-12-27-storm-blank-viewport.md), which makes the Storm test fail now and then, and [wrong lighting with Storm](../reports/2026-12-28-storm-wrong-lighting.md), which does the same to the test with the published scenes. Neither has a place in this order yet.
 

@@ -26,7 +26,7 @@ Early development, on Windows x64 with Vulkan only. You can:
 - open, reopen and reload stages, load and unload payloads, and open a part of a stage;
 - browse, search and select prims, and inspect their properties and composition;
 - switch variants, for the session only;
-- move the camera or look through the stage's own, pick in the view, and choose shading, purposes and lights;
+- move the camera or look through the stage's own, pick in the view, and choose shading, purposes, lights and the renderer;
 - play and scrub the timeline;
 - save or copy the image in the view.
 

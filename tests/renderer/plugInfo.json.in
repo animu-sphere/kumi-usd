@@ -7,6 +7,11 @@
             "bases": ["HdRendererPlugin"],
             "displayName": "Test Renderer",
             "priority": -1
+          },
+          "KumiUnsupportedRendererPlugin": {
+            "bases": ["HdRendererPlugin"],
+            "displayName": "Unsupported Renderer",
+            "priority": -2
           }
         }
       },

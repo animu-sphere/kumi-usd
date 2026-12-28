@@ -40,7 +40,7 @@ Lists and trees are paged, and expensive values such as large arrays are summari
 
 | Observation | Contents |
 | --- | --- |
-| `session` | What the [session owns](stage-session.md#what-a-session-owns), the view, the display settings, and the renderer's outputs and settings |
+| `session` | What the [session owns](stage-session.md#what-a-session-owns), the view, the display settings, the renderer in use with its outputs and settings, and the renderers to choose from |
 | `stage` | Root layer, default prim, up axis, units, time range and rates, the number of layers in use |
 | `prims` | A prim and those below it: all or some levels, by name or all, and of the kinds that are asked for |
 | `properties`, `value`, `metadata`, `layers`, `composition` | About any object, selected or not, what the [property list](stage-session.md#implemented-properties) and the [inspector](stage-session.md#implemented-inspector) show about the selected one |
