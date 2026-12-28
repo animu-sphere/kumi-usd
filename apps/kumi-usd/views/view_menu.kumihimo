@@ -90,6 +90,10 @@ view ViewMenu {
     command camera.use_selected
     command camera.frame
     command camera.reset
+    input auto_clipping: bool
+    // Whether the panel for the free camera is open.
+    input adjusting_camera: bool
+    command camera.adjust
     command image.copy
     command image.save
     Column {
@@ -231,6 +235,9 @@ view ViewMenu {
                 MenuSeparator { }
                 MenuItem { key: copy  label: "Copy Viewer Image"  on activate: image.copy }
                 MenuItem { key: save  label: "Save Viewer Image..."  on activate: image.save }
+                MenuSeparator { }
+                MenuItem { key: auto_clipping  label: "Auto Compute Clipping Planes"  checked: auto_clipping  on activate: view.toggle(setting: "auto_clipping") }
+                MenuItem { key: adjust  label: "Adjust Free Camera"  checked: adjusting_camera  on activate: camera.adjust }
             }
             MenuBarMenu {
                 key: lights

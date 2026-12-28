@@ -82,6 +82,8 @@ The edit kind changes the stage but reaches nothing outside the session, because
 | `camera.zoom` | Scales the distance to that point or, for an orthographic camera, what is shown | View state |
 | `camera.frame` | Fits the selected prims, or the whole stage without a selection, into the view | View state |
 | `camera.reset` | Returns to the view that the stage opened with | View state |
+| `camera.fov` | Sets the free camera's [field of view](stage-session.md#implemented-camera), also for views that start later | View state |
+| `camera.clipping` | Chooses the free camera's clipping planes: computed or fixed, and either one given | View state |
 | `view.shading` | Chooses the [shading mode](stage-session.md#implemented-display) | View state |
 | `view.complexity` | Chooses how finely curved surfaces are divided | View state |
 | `view.purposes` | Chooses the prims to draw, frame and measure by their purpose | View state |
@@ -138,6 +140,8 @@ The window is laid out as usdview's, which has no toolbar: a menu bar for the wi
 | Camera > Frame Selected | F | `camera.frame` |
 | Camera > Reset View | | `camera.reset` |
 | Camera > Copy Viewer Image, Save Viewer Image | | None; [reads the image](gpu-presentation.md#implemented-a-usd-scene-in-a-window), which the workbench does not have |
+| Camera > Auto Compute Clipping Planes | | `camera.clipping` |
+| Camera > Adjust Free Camera | | None; shows or hides [the panel](stage-session.md#implemented-camera), which gives `camera.fov` and `camera.clipping` |
 | Lights > Enable Scene Lights, Default Camera Light, Default Dome Light | | `view.lights` |
 | Play, or Stop while the stage plays | Space | `playback.set` |
 | Frame slider and Frame field | Left and Right, [without another focus](stage-session.md#implemented-timeline) | `time.set`, and `time.step` by the keys |

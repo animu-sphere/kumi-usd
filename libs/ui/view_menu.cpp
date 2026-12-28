@@ -61,6 +61,7 @@ constexpr std::array switches{
     Switch{"camera_light", [](DisplaySettings& display) -> bool& { return display.lights.camera; }},
     Switch{"dome_light", [](DisplaySettings& display) -> bool& { return display.lights.dome; }},
     Switch{"dome_visible", [](DisplaySettings& display) -> bool& { return display.lights.dome_visible; }},
+    Switch{"auto_clipping", [](DisplaySettings& display) -> bool& { return display.clipping.automatic; }},
     Switch{"hud", [](DisplaySettings& display) -> bool& { return display.heads_up.shown; }},
     Switch{"hud_subtree", [](DisplaySettings& display) -> bool& { return display.heads_up.subtree; }},
     Switch{"hud_camera", [](DisplaySettings& display) -> bool& { return display.heads_up.camera; }},
@@ -114,7 +115,7 @@ std::vector<authoring::ViewRecord> camera_items(const pxr::SdfPathVector& camera
 } // namespace
 
 ViewMenu::ViewMenu(authoring::Runtime& runtime, authoring::LoadedView view, Submit submit, Request request,
-                   OpenSettings open_settings)
+                   OpenSettings open_settings, kumihimo::Signal<bool> camera_panel)
     : runtime_(runtime), view_(std::move(view)), submit_(std::move(submit)),
       open_(runtime.state("open-view-menu", std::string())),
       submenus_(runtime.state("open-view-submenus", std::vector<std::string>{})),
@@ -242,6 +243,9 @@ ViewMenu::ViewMenu(authoring::Runtime& runtime, authoring::LoadedView view, Subm
         switches_.at("camera_selected"));
     item("camera.frame", "Frame Selected", [this](authoring::Change&) { submit_(workbench::FrameSelection{}); });
     item("camera.reset", "Reset View", [this](authoring::Change&) { submit_(workbench::ResetCamera{}); });
+    item("camera.adjust", "Adjust Free Camera",
+         [camera_panel](authoring::Change& change) { change.set(camera_panel, !camera_panel.read()); });
+    view_.bind("adjusting_camera", camera_panel);
     item("image.copy", "Copy viewer image", [request](authoring::Change&) { request(ImageRequest::copy); });
     item("image.save", "Save viewer image", [request](authoring::Change&) { request(ImageRequest::save); });
     view_.value("open", open_)
@@ -268,6 +272,7 @@ void ViewMenu::toggle(const std::string& setting) {
     if (next.purposes != display_.purposes) submit_(workbench::ShowPurposes{next.purposes});
     if (next.boxes != display_.boxes) submit_(workbench::ShowBoundingBoxes{next.boxes});
     if (next.lights != display_.lights) submit_(workbench::SetLights{next.lights});
+    if (next.clipping != display_.clipping) submit_(workbench::SetClipping{next.clipping});
     if (next.heads_up != display_.heads_up) submit_(workbench::ShowHeadsUp{next.heads_up});
 }
 

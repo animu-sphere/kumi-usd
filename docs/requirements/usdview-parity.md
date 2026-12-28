@@ -2,7 +2,7 @@
 
 This page tracks which usdview workflows KumiUSD supports. Parity means that a person can achieve the same result, not that the UI looks the same. Full parity is a [non-goal](../product/non-goals.md) for the first release.
 
-The inventory comes from the usdview source in OpenUSD 26.05, and was rechecked against the changes up to the pinned 26.08, which add or remove no workflow listed here. Milestones are defined in [current work](../roadmap/current.md) and the [backlog](../roadmap/backlog.md); *Unscheduled* means the workflow is known but not selected.
+The inventory comes from the usdview source in OpenUSD 26.05, and was rechecked against the changes up to the pinned 26.08, which add or remove no workflow listed here. On 2026-12-28 it was compared once more with every menu item of usdview 26.08, which added the rows that had been missed. Milestones are defined in [current work](../roadmap/current.md) and the [backlog](../roadmap/backlog.md); *Unscheduled* means the workflow is known but not selected.
 
 **Status:** a row *works* when the linked tests exercise it. An empty status means not implemented. The [support matrix](../reference/support-matrix.md) says in which configuration, and what was not exercised.
 
@@ -20,18 +20,24 @@ The tests `workbench` and `ui` need no window or GPU. The native tests operate t
 | Prim tree | Scroll sideways when the names need more room than the pane has | M4 | Works: [`ui`](../../tests/ui/ui_test.cpp) |
 | Prim tree | Resize the columns | M4 | Works: [`ui`](../../tests/ui/ui_test.cpp) |
 | Prim tree | Activate and deactivate; Make Visible, Make Invisible and Vis Only; change the draw mode | Unscheduled | |
+| Prim tree | Expand to a level, expand or collapse all; show display names | Unscheduled | |
+| Prim tree | Select the stage root, the enclosing model, or a bound material or its binding | Unscheduled | |
+| Prim tree | Reset all session visibility | Unscheduled | |
 | Properties | List attributes and relationships with values at the current time | M1 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Properties | Metadata, layer stack and composition of the selection | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Properties | Large array and spline values | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp) |
 | Variants | See and switch variant selections | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Viewport | Free camera; frame the selection; reset view | M1 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Viewport | View through a scene camera | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
-| Viewport | Camera masks and reticles | Unscheduled | |
+| Viewport | Adjust the free camera: field of view, near and far clipping planes; compute the planes or not | M4 | Works, with [other planes at first](../architecture/stage-session.md#implemented-camera): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
+| Viewport | Lock the free camera's aspect ratio; camera masks, outline and reticles | Unscheduled | |
+| Viewport | Return to the view before framing (Toggle Framed View); show camera guides (oracles) | Unscheduled | |
 | Viewport | Picking by prim, model, instance and prototype; selection highlight; rollover info | M2 | Works, except that [all instances of a point instancer are highlighted](../architecture/gpu-presentation.md#decision-picking-reads-the-gpu-on-demand), as in usdview: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Viewport | Shading modes, complexity, purposes, lights, bounding boxes, background | M2 | Works, except for the mode Hidden Surface Wireframe, and with bounding boxes [only in Storm](../architecture/stage-session.md#implemented-display): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Viewport | Hidden Surface Wireframe; scene materials on and off; backface culling; colors of the highlight and the default material | Unscheduled | |
 | Viewport | Color correction, including OpenColorIO | Unscheduled | |
 | Viewport | Save or copy the viewer image | M2 | Works: [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
+| Timeline | Change the step size; held or linear interpolation of the stage | Unscheduled | |
 | Timeline | Step, play and scrub; frame range | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Rendering | Render through a standard renderer | M1 | Works: [native](../../apps/kumi-usd/main.cpp) |
 | Rendering | View AOVs; edit renderer settings; pause and stop | M3 | Works, with [limits of the renderers](../architecture/stage-session.md#implemented-renderer-controls): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
@@ -41,6 +47,7 @@ The tests `workbench` and `ui` need no window or GPU. The native tests operate t
 | Diagnostics | Hydra scene debugger, debug flags | M3 | Works, [without the log of notices](../architecture/stage-session.md#implemented-hydra-scene-debugger-and-debug-flags): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../apps/kumi-usd/main.cpp) |
 | Diagnostics | USD validation | Unscheduled | |
 | Extension | Python interpreter and usdview Python plugins | Unscheduled | |
+| Application | Show only the viewport (Toggle Viewer Mode) | Unscheduled | |
 | Application | Saved preferences and layout | Unscheduled | |
 
 ## Rules

@@ -4,6 +4,7 @@
 #include <pxr/base/gf/vec4f.h>
 #include <pxr/base/tf/token.h>
 #pragma warning(pop)
+#include <optional>
 
 namespace kumiusd::workbench {
 
@@ -51,7 +52,19 @@ struct HeadsUp {
 enum class Background { black, dark_grey, light_grey, white };
 pxr::GfVec4f color(Background); // Linear.
 
-// How the view shows any stage. The defaults are usdview's.
+// What a free camera leaves out because it is too near or too far. Camera prims have their own planes.
+struct Clipping {
+    bool automatic =
+        true; // Planes that keep the stage in view. Otherwise they are usdview's fixed ones, 1 and 2,000,000.
+    std::optional<double> near_plane = {}, far_plane = {}; // Instead of these, as distances in stage units.
+    bool operator==(const Clipping&) const = default;
+};
+constexpr double nearest_plane = 1e-6, farthest_plane = 1e12;
+
+// What a free camera sees from bottom to top, in degrees.
+constexpr double default_fov = 60, least_fov = 0.1, greatest_fov = 179;
+
+// How the view shows any stage. The defaults are usdview's, except that it does not choose clipping planes at first.
 struct DisplaySettings {
     Shading shading = Shading::smooth;
     Complexity complexity = Complexity::low;
@@ -60,6 +73,8 @@ struct DisplaySettings {
     BoundingBoxes boxes;
     Background background = Background::dark_grey;
     HeadsUp heads_up;
+    Clipping clipping;
+    double fov = default_fov;     // Of a free camera that does not take over from a camera prim.
     pxr::TfToken output{"color"}; // Which of the renderer's outputs (AOVs) to show.
     bool operator==(const DisplaySettings&) const = default;
 };

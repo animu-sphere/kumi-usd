@@ -2,6 +2,7 @@
 #include "../workbench/fake_renderer.hpp"
 #include <ui/agent_panel.hpp>
 #include <ui/camera_input.hpp>
+#include <ui/camera_panel.hpp>
 #include <ui/debug_flags_dialog.hpp>
 #include <ui/dispatch.hpp>
 #include <ui/heads_up.hpp>
@@ -69,11 +70,13 @@ struct Host {
                           [this](workbench::Command command) { requested.push_back(std::move(command)); });
         timeline.emplace(*runtime, load_view("timeline.kumihimo"),
                          [this](workbench::Command command) { requested.push_back(std::move(command)); });
+        camera_panel.emplace(*runtime, load_view("camera_panel.kumihimo"),
+                             [this](workbench::Command command) { requested.push_back(std::move(command)); });
         view_menu.emplace(
             *runtime, load_view("view_menu.kumihimo"),
             [this](workbench::Command command) { requested.push_back(std::move(command)); },
             [this](ui::ViewMenu::ImageRequest request) { images.push_back(request); },
-            [this](authoring::Change& change) { renderer_dialog->open(change, workbench); });
+            [this](authoring::Change& change) { renderer_dialog->open(change, workbench); }, camera_panel->open());
         workbench.use(&renderer);
         renderer_dialog.emplace(*runtime, load_view("renderer_dialog.kumihimo"), renderer,
                                 [this](workbench::Command command) { requested.push_back(std::move(command)); });
@@ -110,6 +113,8 @@ struct Host {
         check(!timeline->show(workbench));
         view_menu->show(workbench);
         check(!view_menu->show(workbench));
+        camera_panel->show(workbench);
+        check(!camera_panel->show(workbench));
         renderer_dialog->show(workbench);
         check(!renderer_dialog->show(workbench));
     }
@@ -175,6 +180,7 @@ struct Host {
     std::optional<ui::InspectorPanel> inspector;
     std::optional<ui::TimelinePanel> timeline;
     std::optional<ui::ViewMenu> view_menu;
+    std::optional<ui::CameraPanel> camera_panel;
     std::optional<ui::RendererDialog> renderer_dialog;
     std::optional<ui::DebugFlagsDialog> debug_flags;
     std::optional<ui::ScenePanel> scene;
@@ -1029,6 +1035,103 @@ void moves_the_camera(const std::string& fixture) {
     host.click("prim-search");
     send(KeyDown{Key::f});
     check(executed().empty());
+}
+
+// The panel lies over the scene, which can still be used, and its fields follow the camera.
+void adjusts_the_free_camera(const std::string& fixture) {
+    Host host([](Host& self) {
+        auto scene = authoring::ExternalTextureView(
+            "Viewport", "viewport", {self.camera_panel->compose()},
+            {.node = {.id = "viewport", .style = {.width = Dimension::points(600)}, .pointer_through = true}});
+        return authoring::Column({self.view_menu->compose(), std::move(scene)},
+                                 {.style = {.height = Dimension::points(400)}, .pointer_through = true});
+    });
+    ui::CameraInput camera(*host.runtime, "viewport",
+                           [&](workbench::Command command) { host.requested.push_back(std::move(command)); });
+    host.open(fixture);
+    const auto executed = [&] { return std::exchange(host.executed, {}); };
+    using Ids = std::vector<std::string>;
+    const auto text = [&](const std::string& id) { return ui::take(host.runtime->semantic(id)).value.value_or(""); };
+    const auto checked = [&](const std::string& id) {
+        return ui::take(host.runtime->semantic(id)).selected.value_or(false);
+    };
+    const auto type = [&](const std::string& id, const std::string& typed) {
+        host.click(id);
+        host.key(Key::a, {.control = true});
+        host.type(typed);
+    };
+    const auto choose = [&](const std::string& item) {
+        host.click("view-menus-camera");
+        host.click("view-menus-camera-menu-item-" + item);
+    };
+    const auto wheel = [&](Point at) {
+        const InputEvent input{std::chrono::microseconds(++host.time), Scroll{at, {0, -48}}};
+        camera.handle(input, ui::dispatch(*host.runtime, input), host.workbench);
+        host.settle();
+    };
+    const auto& clipping = [&]() -> const workbench::Clipping& { return host.workbench.display().clipping; };
+    const auto planes = [&] { return host.workbench.camera().GetClippingRange(); };
+
+    check(!host.runtime->semantic("camera-panel-close"));
+    choose("adjust");
+    check(host.camera_panel->open().read() && executed().empty());
+    check(text("camera-fov") == "60" && !checked("camera-near-given") && !checked("camera-far-given"));
+
+    // The wheel zooms beside the panel, not over it, and the fields follow.
+    const auto near_text = text("camera-near");
+    wheel({500, 200});
+    check(executed() == Ids{"camera.zoom"} && text("camera-near") != near_text);
+    wheel(host.center("camera-panel-title"));
+    check(executed().empty());
+
+    // The field of view applies with Enter, or when the focus goes on.
+    type("camera-fov", "35.5");
+    check(executed().empty());
+    host.key(Key::enter);
+    check(executed() == Ids{"camera.fov"} && host.workbench.display().fov == 35.5 && text("camera-fov") == "35.5");
+    type("camera-fov", "50");
+    host.click("camera-near-given");
+    // A plane is given where it is, so nothing jumps.
+    check(executed() == Ids{"camera.fov", "camera.clipping"} && host.workbench.display().fov == 50);
+    check(checked("camera-near-given") && clipping().near_plane == double(planes().GetMin()) && !clipping().far_plane);
+    type("camera-near", "0.25");
+    host.key(Key::enter);
+    check(executed() == Ids{"camera.clipping"} && clipping().near_plane == 0.25 && planes().GetMin() == 0.25f);
+    // What is typed stays while the camera moves.
+    type("camera-near", "0.2");
+    wheel({500, 200});
+    check(text("camera-near") == "0.2" && planes().GetMin() == 0.25f);
+    host.key(Key::escape);
+    host.click("camera-far-given");
+    type("camera-far", "90");
+    host.key(Key::enter);
+    check(clipping() == workbench::Clipping{true, 0.25, 90});
+    // A near plane behind the far one is refused, and the field shows what holds.
+    executed();
+    host.fails = true;
+    type("camera-near", "100");
+    host.key(Key::enter);
+    host.fails = false;
+    check(executed() == Ids{"camera.clipping"} && clipping().near_plane == 0.25 && text("camera-near") == "0.25");
+    host.click("camera-near-given");
+    host.click("camera-far-given");
+    check(clipping() == workbench::Clipping{} && !checked("camera-near-given"));
+    executed();
+
+    choose("auto_clipping");
+    check(executed() == Ids{"camera.clipping"} && !clipping().automatic && text("camera-far") == "2000000");
+    choose("auto_clipping");
+    check(clipping() == workbench::Clipping{});
+
+    // An orthographic camera has no field of view.
+    host.requested.push_back(workbench::UseCamera{SdfPath("/Camera")});
+    host.settle();
+    check(!host.runtime->semantic("camera-fov") && bool(host.runtime->semantic("camera-near")));
+    host.click("camera-panel-close");
+    check(!host.camera_panel->open().read() && !host.runtime->semantic("camera-near"));
+    choose("adjust");
+    choose("adjust");
+    check(!host.camera_panel->open().read());
 }
 
 // Clicks in the scene select, and the pointer over it is told about, but only where no control is.
@@ -1893,6 +1996,7 @@ int main(int argc, char** argv) {
         resizes_columns();
         shows_many_properties();
         moves_the_camera(argv[1]);
+        adjusts_the_free_camera(argv[1]);
         picks_in_the_scene(argv[1]);
         operates_the_timeline(argv[1]);
         operates_the_view_menu();

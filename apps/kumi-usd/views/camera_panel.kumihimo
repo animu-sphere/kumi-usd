@@ -1,0 +1,67 @@
+// The free camera's lens and clipping planes, over the view, as in usdview's dialog Adjust Free Camera.
+view CameraPanel {
+    input open: bool
+    // An orthographic camera has no field of view.
+    input perspective: bool
+    binding fov: double
+    binding fov_draft: text_edit
+    binding near: double
+    binding near_draft: text_edit
+    binding far: double
+    binding far_draft: text_edit
+    // Whether a person chose the plane. Otherwise its field shows where it is.
+    binding near_given: bool
+    binding far_given: bool
+    command camera.close_panel
+    Column {
+        id: "camera-panel-area"
+        pointer_through: true
+        stack_horizontal: start
+        stack_vertical: center
+        if open {
+            Column {
+                id: "camera-panel"
+                margin: 8
+                padding: 12
+                gap: 8
+                width: 260
+                background: #1F1F1F
+                Text { id: "camera-panel-title"  text: "Adjust Free Camera" }
+                Checkbox { id: "camera-near-given"  label: "Override Near"  checked: bind(near_given) }
+                NumberInput {
+                    id: "camera-near"
+                    label: "Near"
+                    draft: bind(near_draft)
+                    value: bind(near)
+                    apply_on_blur: true
+                    min: 0.000001
+                    max: 1000000000000
+                    disabled: !near_given
+                }
+                Checkbox { id: "camera-far-given"  label: "Override Far"  checked: bind(far_given) }
+                NumberInput {
+                    id: "camera-far"
+                    label: "Far"
+                    draft: bind(far_draft)
+                    value: bind(far)
+                    apply_on_blur: true
+                    min: 0.000001
+                    max: 1000000000000
+                    disabled: !far_given
+                }
+                if perspective {
+                    NumberInput {
+                        id: "camera-fov"
+                        label: "FOV (degrees)"
+                        draft: bind(fov_draft)
+                        value: bind(fov)
+                        apply_on_blur: true
+                        min: 0.1
+                        max: 179
+                    }
+                }
+                Button { id: "camera-panel-close"  label: "Close"  on activate: camera.close_panel }
+            }
+        }
+    }
+}

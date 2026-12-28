@@ -1,8 +1,6 @@
 #include <ui/dispatch.hpp>
 #include <ui/timeline_panel.hpp>
 #include <algorithm>
-#include <array>
-#include <charconv>
 #include <cmath>
 #include <utility>
 
@@ -21,8 +19,12 @@ std::string describe(double value) { return authoring::format_number(std::round(
 } // namespace
 
 TimelinePanel::TimelinePanel(authoring::Runtime& runtime, authoring::LoadedView view, Submit submit)
-    : runtime_(runtime), view_(std::move(view)), submit_(std::move(submit)), time_(number("time", "frame")),
-      start_(number("range_start", "range-start")), end_(number("range_end", "range-end")),
+    : runtime_(runtime), view_(std::move(view)), submit_(std::move(submit)),
+      time_(runtime, view_, "time", "frame", [this](double value) { submit_(workbench::SetTime{value}); }),
+      start_(runtime, view_, "range_start", "range-start",
+             [this](double value) { submit_(workbench::SetPlaybackRange{{value, range_.end}}); }),
+      end_(runtime, view_, "range_end", "range-end",
+           [this](double value) { submit_(workbench::SetPlaybackRange{{range_.start, value}}); }),
       first_(runtime.state("timeline-first", 0.)), last_(runtime.state("timeline-last", 1.)),
       step_(runtime.state("timeline-step", 1.)), still_(runtime.state("timeline-still", true)),
       play_label_(runtime.state("play-label", std::string("Play"))) {
@@ -31,40 +33,15 @@ TimelinePanel::TimelinePanel(authoring::Runtime& runtime, authoring::LoadedView 
         take(runtime.command(authoring::Command("playback.toggle", "Play or stop").run([this](authoring::Change&) {
             submit_(workbench::SetPlaying{!playing_});
         }))));
-    // These also run when show() sets a value, which is then the one shown.
-    (void)runtime.on_accept(time_.value, [this](const double& value) {
-        if (value != time_.shown_value) submit_(workbench::SetTime{value});
-    });
-    (void)runtime.on_accept(start_.value, [this](const double& value) {
-        if (value != start_.shown_value) submit_(workbench::SetPlaybackRange{{value, end_.shown}});
-    });
-    (void)runtime.on_accept(end_.value, [this](const double& value) {
-        if (value != end_.shown_value) submit_(workbench::SetPlaybackRange{{start_.shown, value}});
-    });
     view_.value("play_label", play_label_).bind("still", still_);
     view_.bind("first", first_).bind("last", last_).bind("step", step_);
 }
 
-TimelinePanel::Number TimelinePanel::number(const std::string& name, const std::string& field) {
-    Number result{.value = runtime_.state(name, 0.),
-                  .draft = runtime_.state(name + "_draft", take(runtime_.text_edit_state(""))),
-                  .field = field};
-    view_.bind(name, result.value).bind(name + "_draft", result.draft);
-    return result;
-}
-
 authoring::Element TimelinePanel::compose() const { return take(view_.compose(placed_)); }
-
-bool TimelinePanel::typing(const Number& number) const {
-    const auto& text = number.draft.read().text;
-    if (runtime_.focused() != number.field || text == number.shown_text) return false;
-    double value = 0;
-    const auto parsed = std::from_chars(text.data(), text.data() + text.size(), value);
-    return parsed.ec != std::errc() || parsed.ptr != text.data() + text.size() || value != number.value.read();
-}
 
 bool TimelinePanel::show(const workbench::Workbench& workbench) {
     const auto range = workbench.stage() ? workbench.playback_range() : workbench::TimeRange{};
+    range_ = range;
     double first = range.start, last = range.end;
     // The slider needs a range also when there is nothing to choose.
     const bool still = !(first < last);
@@ -75,18 +52,9 @@ bool TimelinePanel::show(const workbench::Workbench& workbench) {
 
     bool same = first_.read() == first && last_.read() == last && step_.read() == step && still_.read() == still &&
                 play_label_.read() == play_label;
-    std::array<bool, 3> writes{};
-    const std::array numbers{&time_, &start_, &end_};
-    const std::array values{workbench.time(), range.start, range.end};
-    for (std::size_t i = 0; i < numbers.size(); ++i) {
-        auto& number = *numbers[i];
-        const bool typed = typing(number); // Before the panel forgets what it showed.
-        number.shown = values[i];
-        number.shown_value = i == 0 ? std::clamp(values[i], first, last) : std::clamp(values[i], -limit, limit);
-        if (!typed) number.shown_text = describe(values[i]);
-        writes[i] = !typed && number.draft.read().text != number.shown_text;
-        same &= !writes[i] && number.value.read() == number.shown_value;
-    }
+    if (time_.follow(std::clamp(workbench.time(), first, last), describe(workbench.time()))) same = false;
+    if (start_.follow(std::clamp(range.start, -limit, limit), describe(range.start))) same = false;
+    if (end_.follow(std::clamp(range.end, -limit, limit), describe(range.end))) same = false;
     if (same) return false;
     take(runtime_.update([&](authoring::Change& change) {
         change.set(first_, first);
@@ -94,10 +62,7 @@ bool TimelinePanel::show(const workbench::Workbench& workbench) {
         change.set(step_, step);
         change.set(still_, still);
         change.set(play_label_, play_label);
-        for (std::size_t i = 0; i < numbers.size(); ++i) {
-            change.set(numbers[i]->value, numbers[i]->shown_value);
-            if (writes[i]) change.set(numbers[i]->draft, take(runtime_.text_edit_state(numbers[i]->shown_text)));
-        }
+        for (const auto* field : {&time_, &start_, &end_}) field->write(change);
     }));
     return true;
 }

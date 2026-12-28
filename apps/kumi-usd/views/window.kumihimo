@@ -18,6 +18,8 @@ view Window {
     input gpu: string
     // The menu bar over the viewport.
     input view_menu: element
+    // The free camera's lens and clipping planes, over the view while it is open.
+    input camera_panel: element
     // The renderer's settings, in a dialog while it is open.
     input renderer_dialog: element
     // The Hydra scene debugger, which takes the place of the properties and the inspector while it is open.
@@ -193,6 +195,7 @@ view Window {
                                 stack_vertical: end
                             }
                         }
+                        HostElement { element: camera_panel }
                         Column {
                             id: "view-bottom-left"
                             margin: 8

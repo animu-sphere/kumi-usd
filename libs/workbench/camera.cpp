@@ -1,6 +1,7 @@
 #include <workbench/camera.hpp>
 #pragma warning(push, 0)
 #include <pxr/base/gf/frustum.h>
+#include <pxr/base/gf/math.h>
 #include <pxr/base/gf/matrix4d.h>
 #include <pxr/base/gf/range1f.h>
 #include <pxr/base/gf/rotation.h>
@@ -104,8 +105,8 @@ bool may_change_bounds(const UsdStageRefPtr& stage, const SdfPath& property) {
     return !starts({"inputs:", "outputs:", "info:"});
 }
 
-FreeCamera::FreeCamera(bool z_up, const Sphere& sphere) : z_up_(z_up) {
-    lens_.SetPerspectiveFromAspectRatioAndFieldOfView(1, 60, GfCamera::FOVVertical); // As in usdview.
+FreeCamera::FreeCamera(bool z_up, const Sphere& sphere, double fov) : z_up_(z_up) {
+    lens_.SetPerspectiveFromAspectRatioAndFieldOfView(1, float(fov), GfCamera::FOVVertical);
     frame(sphere);
 }
 
@@ -157,16 +158,31 @@ void FreeCamera::frame(const Sphere& sphere) {
     }
 }
 
-GfCamera FreeCamera::view(const Sphere& stage) const {
+bool FreeCamera::set_fov(double degrees) {
+    if (orthographic()) return false;
+    lens_.SetFocalLength(float(lens_.GetVerticalAperture() / 2 / std::tan(GfDegreesToRadians(degrees) / 2)));
+    return true;
+}
+
+GfCamera FreeCamera::view(const Sphere& stage, const Clipping& clipping) const {
     auto pose = transform();
     const auto depth = [&] { return -pose.GetInverse().Transform(stage.center)[2]; }; // Of the stage's center.
-    // Moving an orthographic camera back changes nothing but what it clips.
-    if (orthographic())
+    // Moving an orthographic camera back changes nothing but what it clips. Given planes count from where it is.
+    if (orthographic() && clipping == Clipping{})
         pose = GfMatrix4d(1).SetTranslate(GfVec3d(0, 0, std::max(0., 2 * stage.radius - depth()))) * pose;
     // The margins let the stage move without a new measurement. Near the stage or in it, some depth precision is traded
     // for seeing what is close to the camera; far away costs almost none.
-    const auto near_plane = std::max((depth() - stage.radius) / 2, distance_ / 100);
-    const auto far_plane = std::max(depth(), distance_) + stage.radius * 100;
+    double near_plane = std::max((depth() - stage.radius) / 2, distance_ / 100);
+    double far_plane = std::max(depth(), distance_) + stage.radius * 100;
+    if (!clipping.automatic) near_plane = 1, far_plane = 2'000'000;
+    near_plane = clipping.near_plane.value_or(near_plane);
+    far_plane = clipping.far_plane.value_or(far_plane);
+    if (!(near_plane < far_plane)) {
+        if (clipping.near_plane)
+            far_plane = near_plane * 1000;
+        else
+            near_plane = far_plane / 1000;
+    }
     GfCamera result = lens_;
     result.SetTransform(pose);
     result.SetClippingRange({float(near_plane), float(far_plane)});

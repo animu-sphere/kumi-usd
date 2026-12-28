@@ -475,6 +475,28 @@ Result Workbench::run(const ResetCamera&) {
     return succeeded();
 }
 
+Result Workbench::run(const SetFieldOfView& command) {
+    if (!(command.degrees >= least_fov && command.degrees <= greatest_fov))
+        return refused("The field of view is not between 0.1 and 179 degrees");
+    auto camera = free_camera();
+    if (!camera.set_fov(command.degrees)) return refused("An orthographic camera has no field of view");
+    use(std::move(camera));
+    display_.fov = command.degrees;
+    return succeeded();
+}
+
+Result Workbench::run(const SetClipping& command) {
+    const auto& [automatic, near_plane, far_plane] = command.clipping;
+    for (const auto& plane : {near_plane, far_plane})
+        if (plane && !(*plane >= nearest_plane && *plane <= farthest_plane))
+            return refused("The distance of a clipping plane is not between 0.000001 and 1,000,000,000,000");
+    if (near_plane && far_plane && !(float(*near_plane) < float(*far_plane))) // As a camera has them.
+        return refused("The near clipping plane is not nearer than the far one");
+    use(free_camera());
+    display_.clipping = command.clipping;
+    return succeeded();
+}
+
 Result Workbench::run(const SetShading& command) {
     display_.shading = command.shading;
     return succeeded();
@@ -705,7 +727,7 @@ const Sphere& Workbench::stage_bounds() const {
 FreeCamera Workbench::free_camera() const {
     const bool z_up = UsdGeomGetStageUpAxis(stage()) == UsdGeomTokens->z;
     if (!session_.scene_camera.IsEmpty()) return FreeCamera(camera(), z_up, stage_bounds());
-    if (!free_camera_) free_camera_.emplace(z_up, stage_bounds());
+    if (!free_camera_) free_camera_.emplace(z_up, stage_bounds(), display_.fov);
     return *free_camera_;
 }
 
@@ -717,14 +739,14 @@ void Workbench::use(FreeCamera camera) {
 GfCamera Workbench::camera() const {
     if (!session_.scene_camera.IsEmpty())
         return UsdGeomCamera(stage()->GetPrimAtPath(session_.scene_camera)).GetCamera(session_.time);
-    return free_camera().view(stage_bounds());
+    return free_camera().view(stage_bounds(), display_.clipping);
 }
 
 std::optional<GfCamera> Workbench::known_camera() const {
     if (!stage()) return std::nullopt;
     if (!session_.scene_camera.IsEmpty()) return camera();
     const auto* bounds = stage_bounds_.known();
-    return free_camera_ && bounds ? std::optional(free_camera_->view(*bounds)) : std::nullopt;
+    return free_camera_ && bounds ? std::optional(free_camera_->view(*bounds, display_.clipping)) : std::nullopt;
 }
 
 std::shared_ptr<const SdfPathVector> Workbench::cameras() const {

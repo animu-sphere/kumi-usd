@@ -64,6 +64,12 @@ template<class V> void fields(HeadsUp& heads_up, V&& visit) {
     visit("subtree", heads_up.subtree);
 }
 
+template<class V> void fields(Clipping& clipping, V&& visit) {
+    visit("automatic", clipping.automatic);
+    visit("near", clipping.near_plane);
+    visit("far", clipping.far_plane);
+}
+
 // ---- Writing -----------------------------------------------------------------------------------------------------
 
 inline JsValue write(bool value) { return JsValue(value); }
