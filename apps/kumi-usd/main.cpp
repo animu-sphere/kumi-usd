@@ -4,6 +4,7 @@
 #include "frame_report.hpp"
 #include "viewport.hpp"
 #include <hgi_vulkan/device.hpp>
+#include <inspection/observer.hpp>
 #include <ui/camera_input.hpp>
 #include <ui/dispatch.hpp>
 #include <ui/heads_up.hpp>
@@ -57,22 +58,28 @@ namespace {
 // What the status bar shows: the presentation path, CPU times and GPU times.
 using Status = std::array<kumihimo::Signal<std::string>, 3>;
 
-void report_errors(hgi_vulkan::Device& hgi) {
-    for (const auto& error : hgi.take_errors()) std::cerr << error << '\n';
-}
+using Source = inspection::LoggedDiagnostic::Source;
 
 // Executes a command that must succeed, such as one that the command line asked for.
-void require(workbench::Workbench& workbench, workbench::Command command) {
+void require(workbench::Workbench& workbench, workbench::Command command, inspection::DiagnosticLog* log = nullptr) {
+    const auto id = workbench::id(command);
     const auto result = workbench.execute({std::move(command)});
+    for (const auto& [severity, message] : result.diagnostics)
+        if (log)
+            log->add({.source = Source::command,
+                      .command = id,
+                      .severity = severity,
+                      .message = message,
+                      .revision = result.revision});
     std::string message;
     for (const auto& diagnostic : result.diagnostics) message += (message.empty() ? "" : "\n  ") + diagnostic.message;
     if (result.outcome != workbench::Outcome::succeeded) throw std::runtime_error(message);
     if (!message.empty()) std::cerr << message << '\n';
 }
 
-workbench::Workbench open_workbench(workbench::OpenStage command) {
+workbench::Workbench open_workbench(workbench::OpenStage command, inspection::DiagnosticLog& log) {
     workbench::Workbench result;
-    require(result, std::move(command));
+    require(result, std::move(command), &log);
     require(result, workbench::SetPlaying{true});
     return result;
 }
@@ -195,11 +202,11 @@ hydra::View view_of(const workbench::Workbench& workbench) {
     return {workbench.camera(), known ? prim : pxr::SdfPath()};
 }
 
-class Application {
+class Application : public inspection::Host {
 public:
     explicit Application(const Options& options)
         : payloads(options.payloads),
-          workbench(open_workbench({options.stage, options.camera, options.payloads, options.mask})),
+          workbench(open_workbench({options.stage, options.camera, options.payloads, options.mask}, log)),
           window(L"KumiUSD", initial_size.width, initial_size.height),
           device{hgi.instance(), hgi.physical_device(), hgi.device(), hgi.graphics_queue(),
                  hgi.graphics_queue_family()},
@@ -360,9 +367,9 @@ public:
                 copy_image(*image);
             else if (const auto path = choose_image(suggested_image()))
                 win32::save_image(*image, *path);
-            show_diagnostics({});
+            show_diagnostics({}, Source::application);
         } catch (const std::runtime_error& error) {
-            show_diagnostics({{usd::Diagnostic::Severity::error, error.what()}});
+            show_diagnostics({{usd::Diagnostic::Severity::error, error.what()}}, Source::application);
         }
     }
 
@@ -406,9 +413,11 @@ public:
         window.set_title(path_of(workbench.stage()->GetRootLayer()->GetDisplayName()).wstring() + L" - KumiUSD");
     }
 
-    // Prints diagnostics, and shows them until the next command.
-    void show_diagnostics(const std::vector<usd::Diagnostic>& diagnostics) {
+    // Prints diagnostics, keeps them to be observed, and shows them until the next command.
+    void show_diagnostics(const std::vector<usd::Diagnostic>& diagnostics, Source source,
+                          std::string_view command = {}) {
         for (const auto& diagnostic : diagnostics) std::cerr << diagnostic.message << '\n';
+        keep(diagnostics, source, command);
         const auto text = summarize(diagnostics);
         if (message->read() == text) return;
         take(runtime->update([&](authoring::Change& change) { change.set(*message, text); }));
@@ -419,10 +428,11 @@ public:
     void execute_requested() {
         const bool any = !requested.empty();
         for (auto& command : std::exchange(requested, {})) {
+            const auto id = workbench::id(command);
             const bool slow = workbench::kind(command) != workbench::Kind::view_state;
             auto diagnostics = workbench.execute({std::move(command)}).diagnostics;
             for (auto& diagnostic : workbench.take_diagnostics()) diagnostics.push_back(std::move(diagnostic));
-            show_diagnostics(diagnostics);
+            show_diagnostics(diagnostics, Source::command, id);
             blocked |= slow;
             if (slow) show_title();
             changed = true;
@@ -454,7 +464,8 @@ public:
         if (!workbench.animating() || std::chrono::steady_clock::now() - time_shown >= std::chrono::milliseconds(100))
             show_time();
         show_heads_up();
-        if (const auto diagnostics = workbench.take_diagnostics(); !diagnostics.empty()) show_diagnostics(diagnostics);
+        if (const auto diagnostics = workbench.take_diagnostics(); !diagnostics.empty())
+            show_diagnostics(diagnostics, Source::stage);
     }
 
     // Enables the menu items that load and unload the selected prims, or disables them.
@@ -571,6 +582,18 @@ public:
             render = {viewport.cpu_render(), new_renderer_timings()};
         }
         presenter.end(runtime->frame(), logical, scale, capture);
+        if (request.visible) {
+            const auto id = presenter.counters().frames;
+            render->frame = id;
+            const bool same = shown_frame && shown_frame->revision == workbench.revision();
+            shown_frame = {id,
+                           workbench.revision(),
+                           workbench.time(),
+                           same ? shown_frame->first : id,
+                           viewport.rests(),
+                           request.extent.width,
+                           request.extent.height};
+        }
         // Only between two frames of one playback, which no dialog or opening of a stage came between.
         const auto now = std::chrono::steady_clock::now();
         if (workbench.animating() && last_played)
@@ -590,11 +613,7 @@ public:
         figures.interval = report.interval();
         figures.gpu_span = report.gpu_producer();
         figures.gpu_renderer = report.gpu_renderer();
-        auto use = RendererUse::read(statistics);
-        // OpenUSD 26.08 adds Storm's textures to its total twice: HdStResourceRegistry::_TallyResourceAllocation() does,
-        // and then HdStRenderDelegate::GetRenderStats().
-        if (renderer == hydra::storm() && use.memory && use.textures)
-            *use.memory -= std::min(*use.memory, *use.textures);
+        const auto use = renderer_use(statistics);
         figures.memory.reset();
         if (use.memory) figures.memory = {*use.memory, use.primvars, use.topology, use.shaders, use.textures};
         figures.samples = use.samples;
@@ -637,13 +656,55 @@ public:
             }
             if ((moving || changed) && !window.closed() && !frame()) changed = false; // Shown again by WM_SIZE.
             show_prim_info();
-            report_errors(hgi);
+            report_errors();
         }
+    }
+
+    // Prints and keeps the errors of OpenUSD and the graphics API since the last call.
+    void report_errors() {
+        std::vector<usd::Diagnostic> errors;
+        for (auto& error : hgi.take_errors()) {
+            std::cerr << error << '\n';
+            errors.push_back({usd::Diagnostic::Severity::error, std::move(error)});
+        }
+        keep(errors, Source::graphics);
+    }
+
+    void keep(const std::vector<usd::Diagnostic>& diagnostics, Source source, std::string_view command = {}) {
+        for (const auto& [severity, text] : diagnostics)
+            log.add({.source = source,
+                     .command = command,
+                     .severity = severity,
+                     .message = text,
+                     .revision = workbench.revision(),
+                     .frame = presenter.counters().frames});
+    }
+
+    inspection::Observed<inspection::Frame> last_frame() const override {
+        if (shown_frame) return *shown_frame;
+        return inspection::Unavailable{Why::unmeasured, "No frame has shown the stage yet"};
+    }
+
+    inspection::Observed<inspection::Presentation> presentation() const override {
+        const auto statistics = viewport.statistics();
+        const auto& counters = presenter.counters();
+        return inspection::Presentation{.renderer = renderer,
+                                        .hgi = figures.hgi,
+                                        .transfers = observe_transfers(statistics),
+                                        .ui_copies = viewport.copies().count,
+                                        .ui_copied_bytes = viewport.copies().bytes,
+                                        .frames = counters.frames,
+                                        .swapchains = counters.swapchains,
+                                        .glyph_uploads = counters.glyph_uploads,
+                                        .readbacks = counters.capture_readbacks,
+                                        .timings = observe_timings(),
+                                        .memory = observe_memory(statistics)};
     }
 
     // Declared in construction order: each object is destroyed before what it borrows.
     hgi_vulkan::Device hgi;
-    bool payloads; // Whether opening a stage loads them.
+    inspection::DiagnosticLog log; // Of everything that was told to a person.
+    bool payloads;                 // Whether opening a stage loads them.
     workbench::Workbench workbench;
     win32::Window window;
     win32::VulkanDevice device;
@@ -696,10 +757,65 @@ public:
     std::optional<FrameReport::Render> last_completed; // Belongs to the presenter's completed().
     bool reports_timings = true;      // The renderer does. Otherwise its statistics are not collected in every frame.
     std::uint64_t renderer_frame = 0; // The last one whose timings were read.
-    kumihimo::ExternalTextureRequest request; // The viewport's, as last presented.
+    kumihimo::ExternalTextureRequest request;     // The viewport's, as last presented.
+    std::optional<inspection::Frame> shown_frame; // The last frame with the viewport.
     bool changed = true;
+    const inspection::Observer observer{workbench, log, this};
 
 private:
+    using Why = inspection::Unavailable::Why;
+
+    RendererUse renderer_use(const pxr::VtDictionary& statistics) const {
+        auto use = RendererUse::read(statistics);
+        // OpenUSD 26.08 adds Storm's textures to its total twice: HdStResourceRegistry::_TallyResourceAllocation() does,
+        // and then HdStRenderDelegate::GetRenderStats().
+        if (renderer == hydra::storm() && use.memory && use.textures)
+            *use.memory -= std::min(*use.memory, *use.textures);
+        return use;
+    }
+
+    static inspection::Observed<inspection::Presentation::Transfers>
+    observe_transfers(const pxr::VtDictionary& statistics) {
+        const auto from = RendererTransfers::read(statistics);
+        if (!from) return inspection::Unavailable{Why::unsupported, "The renderer does not report its transfers"};
+        return inspection::Presentation::Transfers{from->mode,   from->fallback, from->copies, from->copied_bytes,
+                                                   from->cpu[0], from->cpu[1],   from->cpu[2]};
+    }
+
+    inspection::Observed<inspection::Presentation::Memory> observe_memory(const pxr::VtDictionary& statistics) const {
+        const auto use = renderer_use(statistics);
+        if (!use.memory) return inspection::Unavailable{Why::unsupported, "The renderer does not report its memory"};
+        return inspection::Presentation::Memory{*use.memory, use.primvars, use.topology, use.shaders, use.textures};
+    }
+
+    // Of the frame that the presenter last found completed, which it had to wait for anyway.
+    inspection::Observed<inspection::Presentation::Timings> observe_timings() const {
+        const auto& completed = presenter.completed();
+        if (!completed) return inspection::Unavailable{Why::unmeasured, "No frame is known to be completed yet"};
+        const auto measured = [](const std::optional<double>& time,
+                                 const char* otherwise) -> inspection::Observed<double> {
+            if (time) return *time;
+            return inspection::Unavailable{Why::unmeasured, otherwise};
+        };
+        constexpr auto no_gpu_time = "The GPU time of this frame was not measured";
+        constexpr auto no_scene = "This frame did not show the stage";
+        constexpr auto no_renderer_time = "The renderer reported no time for this frame";
+        const bool rendered_scene = last_completed && last_completed->frame == completed->frame;
+        const auto own = rendered_scene ? last_completed->renderer : std::nullopt;
+        return inspection::Presentation::Timings{
+            .frame = completed->frame,
+            .cpu_render = measured(rendered_scene ? std::optional(last_completed->hydra) : std::nullopt, no_scene),
+            .cpu_renderer = measured(own ? std::optional(own->cpu_wait) : std::nullopt, no_renderer_time),
+            .cpu_fence_wait = completed->cpu_fence_wait,
+            .cpu_swapchain_wait = completed->cpu_swapchain_wait,
+            .cpu_idle_wait = completed->cpu_idle_wait,
+            .gpu_span = measured(completed->gpu_producer, no_gpu_time),
+            .gpu_renderer = measured(own ? own->gpu : std::nullopt, no_renderer_time),
+            .gpu_copy = measured(completed->gpu_copy, no_gpu_time),
+            .gpu_swapchain_wait = measured(completed->gpu_swapchain_wait, no_gpu_time),
+            .gpu_ui = measured(completed->gpu_ui, no_gpu_time)};
+    }
+
     // What the renderer reports about the frame it just rendered, but nothing if it reused an earlier one.
     std::optional<RendererTimings> new_renderer_timings() {
         if (!reports_timings) return std::nullopt;
@@ -2069,6 +2185,89 @@ void check_stage_change(Application& app) {
     app.settle();
 }
 
+// Observing everything in every frame costs the frames nothing, and tells which frame first showed a change.
+void check_observations(Application& app, bool merlin) {
+    using Why = inspection::Unavailable::Why;
+    const auto& observer = app.observer;
+    const pxr::SdfPath object("/World/Object"), points("/World/Object.points");
+    std::uint64_t last = 0;
+    const auto observe = [&] {
+        const auto session = observer.session();
+        const auto presentation = observer.presentation();
+        expect(session && session->state.frame && session->view && session->renderer && observer.stage() &&
+                   observer.prims() && observer.properties(object) && observer.value(points) &&
+                   observer.metadata(object) && observer.layers(object) && observer.composition(object) &&
+                   observer.diagnostics(),
+               "everything can be observed between two frames");
+        const auto& frame = *session->state.frame;
+        expect(frame.id == app.presenter.counters().frames && frame.revision == app.workbench.revision() &&
+                   frame.first <= frame.id && frame.width == app.request.extent.width &&
+                   frame.height == app.request.extent.height,
+               "an observation names the last frame");
+        expect(presentation && presentation->frames == frame.id && presentation->renderer == app.renderer &&
+                   presentation->transfers.operator bool() == merlin,
+               "the presentation is observed, with the transfers that Merlin reports");
+        if (!merlin)
+            expect(presentation->transfers.unavailable().why == Why::unsupported, "what Storm does not report is said");
+        expect(presentation->timings.operator bool(), "the last completed frame has its times");
+        const auto& times = *presentation->timings;
+        expect(times.frame + win32::Presenter::frames_in_flight == frame.id && times.frame > last,
+               "the times name the frame that completed");
+        expect(times.cpu_render && times.gpu_span && times.gpu_copy && times.gpu_ui && times.cpu_idle_wait == 0 &&
+                   times.gpu_renderer.operator bool() == merlin && times.cpu_renderer.operator bool() == merlin,
+               "the times are those that were measured, and no frame waits for the device to become idle");
+        last = times.frame;
+    };
+    const auto step = [&] {
+        app.workbench.advance(1.0 / 60);
+        app.window.poll(false);
+        expect(app.frame(), "an observed frame presents");
+    };
+    for (std::uint32_t i = 0; i < win32::Presenter::frames_in_flight; ++i) step();
+    std::optional<RendererTransfers> transfers;
+    if (merlin) transfers = merlin_transfers(app);
+    const auto before = app.presenter.counters();
+    const auto copies = app.viewport.copies().count;
+    for (int i = 0; i < 60; ++i) {
+        step();
+        observe();
+    }
+    const auto after = app.presenter.counters();
+    expect(after.frames == before.frames + 60 && after.capture_readbacks == before.capture_readbacks &&
+               after.swapchains == before.swapchains && app.viewport.copies().count == copies + 60,
+           "observing adds no frame, no copy and no readback");
+    if (merlin) check_merlin_copies(app, *transfers, 60);
+
+    const auto stage = app.workbench.stage();
+    stage->SetEditTarget(stage->GetSessionLayer());
+    const auto ground = stage->GetPrimAtPath(pxr::SdfPath("/World/Ground"));
+    const auto shown = app.presenter.counters().frames;
+    ground.SetActive(false);
+    const auto unsettled = observer.stage();
+    expect(!unsettled && unsettled.unavailable().why == Why::outdated, "an unsettled change is not mixed in");
+    app.settle();
+    const auto settled = observer.stage();
+    expect(settled && settled->state.frame->id == shown && settled->state.frame->revision < settled->state.revision,
+           "an observation tells that a change is not on the screen yet");
+    for (int i = 0; i < 3; ++i) expect(app.frame(), "a changed stage presents");
+    const auto later = observer.stage();
+    expect(later && later->state.frame->id == shown + 3 && later->state.frame->first == shown + 1 &&
+               later->state.frame->revision == later->state.revision,
+           "an observation names the frame that first showed a change");
+    ground.SetActive(true);
+    app.settle();
+
+    // What went wrong is kept with the command that it belongs to.
+    const auto told = app.log.last();
+    app.requested.push_back(workbench::SelectPrims{{pxr::SdfPath("/Nowhere")}});
+    app.execute_requested();
+    const auto messages = observer.diagnostics(told);
+    expect(messages && messages->rows.size() == 1 && messages->rows[0].command == "selection.set" &&
+               messages->rows[0].source == Source::command && messages->rows[0].frame == shown + 3 &&
+               messages->rows[0].revision == app.workbench.revision(),
+           "a refusal can be observed");
+}
+
 // The File menu opens another stage and reads it again from disk, with a new renderer, while frames are in flight.
 void check_opening(Application& app, const Options& options) {
     // The fixture without its ground, and then with it.
@@ -2372,6 +2571,7 @@ void smoke(Options options) {
         if (merlin) check_merlin_copies(app, *transfers, 60);
         check_report(app, merlin);
         check_heads_up(app, merlin);
+        check_observations(app, merlin);
         check_playing(app);
         check_timeline(app);
         check_menus(app);
@@ -2513,7 +2713,7 @@ void benchmark(const Options& options) {
         for (int x = 0; x < options.viewport_width; ++x)
             pixels.write(
                 reinterpret_cast<const char*>(&capture.pixels[((top + y) * capture.extent.width + left + x) * 4]), 3);
-    report_errors(app.hgi);
+    app.report_errors();
     if (!file || !pixels) throw std::runtime_error("Cannot write the benchmark's results");
 }
 
@@ -2679,7 +2879,7 @@ void interaction_benchmark(const Options& options) {
                    std::to_string(int(time));
         });
     file << ",\n\"prims\": " << all - 1 << ", \"properties\": " << listed << "\n}\n";
-    report_errors(app.hgi);
+    app.report_errors();
     if (!file) throw std::runtime_error("Cannot write the benchmark's results");
 }
 
@@ -2751,7 +2951,7 @@ void pick_benchmark(const Options& options) {
     write("frame_ms", plain);
     write("highlighted_frame_ms", highlighted);
     file << "\n}\n";
-    report_errors(app.hgi);
+    app.report_errors();
     if (!file) throw std::runtime_error("Cannot write the benchmark's results");
 }
 

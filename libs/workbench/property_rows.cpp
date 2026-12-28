@@ -9,6 +9,7 @@
 #include <pxr/usd/usd/variantSets.h>
 #pragma warning(pop)
 #include <algorithm>
+#include <utility>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -48,14 +49,23 @@ std::vector<VariantSetRow> read_variant_sets(const UsdPrim& prim) {
 
 } // namespace
 
-PropertyRows read_property_rows(const UsdStageRefPtr& stage, const SdfPath& path, double time, Revision revision) {
+PropertyRows read_property_rows(const UsdStageRefPtr& stage, const SdfPath& path, double time, Revision revision,
+                                std::size_t first, std::size_t count) {
     PropertyRows result{.revision = revision, .time = time};
     const auto prim = stage && !path.IsEmpty() ? stage->GetPrimAtPath(path) : UsdPrim();
     if (!prim) return result;
     result.prim = path;
     result.variant_sets = read_variant_sets(prim);
     result.in_instance = prim.IsInstanceProxy() || prim.IsInPrototype();
-    for (const auto& property : prim.GetProperties()) {
+    std::vector<std::pair<std::string, UsdProperty>> properties; // By what they are ordered by.
+    for (const auto& property : prim.GetProperties())
+        properties.emplace_back(TfStringToLowerAscii(property.GetName().GetString()), property);
+    std::ranges::stable_sort(properties, {}, [](const auto& each) -> const std::string& { return each.first; });
+    result.total = properties.size();
+    first = std::min(first, properties.size());
+    count = std::min(count, properties.size() - first);
+    for (std::size_t i = first; i < first + count; ++i) {
+        const auto& property = properties[i].second;
         PropertyRow row{.name = property.GetName().GetString()};
         SdfPathVector targets;
         if (const auto attribute = property.As<UsdAttribute>()) {
@@ -69,7 +79,6 @@ PropertyRows read_property_rows(const UsdStageRefPtr& stage, const SdfPath& path
         row.targets = describe(targets);
         result.rows.push_back(std::move(row));
     }
-    std::ranges::stable_sort(result.rows, {}, [](const PropertyRow& row) { return TfStringToLowerAscii(row.name); });
     return result;
 }
 

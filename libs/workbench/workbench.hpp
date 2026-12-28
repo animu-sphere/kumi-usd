@@ -290,6 +290,8 @@ public:
     // Settles what changed on the stage since the last call into at most one new revision, and forgets selected
     // and expanded prims and a camera prim that no longer exist. Call once in each frame; execute() also does it first.
     void settle();
+    // Whether there is nothing to settle, so that the revision describes the stage.
+    bool settled() const { return !session_.opened || !session_.opened->changed(); }
     // What settling, or reopening the stage, had to change by itself, for the user to see.
     std::vector<usd::Diagnostic> take_diagnostics() { return std::exchange(diagnostics_, {}); }
 
@@ -312,6 +314,7 @@ public:
     const std::string& property() const { return session_.property; }
     // The elements to list of its value, if that is an array.
     const ValueSlice& value_slice() const { return session_.slice; }
+    const std::string& search() const { return session_.browsing.search; } // In the prim tree.
     const PrimKinds& prim_kinds() const { return session_.browsing.kinds; }
     // Whether LoadPrims would accept the selected prims.
     bool selection_loadable() const;
@@ -338,6 +341,9 @@ public:
     pxr::SdfPath selected_camera() const;
     // The view at the current time, before it is fitted to a viewport. Needs a stage. Call settle() first.
     pxr::GfCamera camera() const;
+    // The same, but nothing instead of a view that camera() would first have to choose or measure. To look without having
+    // any effect.
+    std::optional<pxr::GfCamera> known_camera() const;
     // How many stage units a viewport of this aspect ratio shows from bottom to top, at the point the camera looks at.
     // Also needs a stage.
     double view_height(double aspect) const { return free_camera().view_height(aspect); }

@@ -475,6 +475,7 @@ void Presenter::end(const kumihimo::UiDrawList& draw_list, kumihimo::Size logica
         const Stopwatch waiting(current_.cpu_swapchain_wait);
         presented = vkQueuePresentKHR(device_.queue, &present);
     }
+    current_.frame = counters_.frames + 1;
     slot.timings = current_;
     if (presented == VK_ERROR_OUT_OF_DATE_KHR || presented == VK_SUBOPTIMAL_KHR)
         stale_ = true;

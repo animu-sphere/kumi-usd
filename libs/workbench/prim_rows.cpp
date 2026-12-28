@@ -13,20 +13,10 @@ namespace kumiusd::workbench {
 
 namespace {
 
-Usd_PrimFlagsPredicate predicate(const PrimKinds& kinds) {
-    Usd_PrimFlagsConjunction wanted;
-    if (!kinds.inactive) wanted &= UsdPrimIsActive;
-    if (!kinds.undefined) wanted &= UsdPrimIsDefined;
-    if (!kinds.abstract) wanted &= !UsdPrimIsAbstract;
-    return UsdTraverseInstanceProxies(wanted);
-}
-
 // The prototypes, if they are shown.
 std::vector<UsdPrim> prototypes(const UsdStageRefPtr& stage, const PrimKinds& kinds) {
     return kinds.prototypes ? stage->GetPrototypes() : std::vector<UsdPrim>{};
 }
-
-bool unloaded(const UsdPrim& prim) { return prim.IsActive() && !prim.IsLoaded() && prim.HasAuthoredPayloads(); }
 
 PrimRow row_of(const UsdPrim& prim, std::size_t depth) {
     return {.path = prim.GetPath(),
@@ -91,6 +81,16 @@ std::vector<PrimRow> fold(std::vector<PrimRow> rows, const SdfPathSet& collapsed
 }
 
 } // namespace
+
+Usd_PrimFlagsPredicate predicate(const PrimKinds& kinds) {
+    Usd_PrimFlagsConjunction wanted;
+    if (!kinds.inactive) wanted &= UsdPrimIsActive;
+    if (!kinds.undefined) wanted &= UsdPrimIsDefined;
+    if (!kinds.abstract) wanted &= !UsdPrimIsAbstract;
+    return UsdTraverseInstanceProxies(wanted);
+}
+
+bool unloaded(const UsdPrim& prim) { return prim.IsActive() && !prim.IsLoaded() && prim.HasAuthoredPayloads(); }
 
 bool shows(const PrimKinds& kinds, const UsdPrim& prim) {
     if (prim.IsPseudoRoot()) return true;

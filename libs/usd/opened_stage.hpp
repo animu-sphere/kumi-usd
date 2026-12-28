@@ -71,6 +71,7 @@ public:
     WorkingSet working_set() const { return {stage_->GetLoadRules(), stage_->GetPopulationMask()}; }
     // What changed in content or composition since the last call, or nothing.
     std::optional<StageChanges> take_changes() { return std::exchange(changes_, std::nullopt); }
+    bool changed() const { return changes_.has_value(); } // Whether that would give anything.
 
 private:
     // Runs a change of the stage, and appends as warnings what is wrong only since then.

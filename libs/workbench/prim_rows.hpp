@@ -26,6 +26,10 @@ struct PrimKinds {
 };
 // Whether the prim tree has a prim, unless a collapsed ancestor or a search hides it.
 bool shows(const PrimKinds&, const pxr::UsdPrim&);
+// The same for going through the prims of a stage, also those in instances. It does not know about prototypes.
+pxr::Usd_PrimFlagsPredicate predicate(const PrimKinds&);
+// Whether it has a payload that is not loaded.
+bool unloaded(const pxr::UsdPrim&);
 
 // How a person looks at the prim tree.
 struct PrimBrowsing {

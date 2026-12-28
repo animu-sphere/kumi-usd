@@ -25,7 +25,6 @@ namespace kumiusd::workbench {
 
 namespace {
 
-constexpr std::size_t line_limit = 240;               // Characters.
 constexpr std::size_t shown_whole = 6, shown_end = 3; // Elements of an array, and at each end of a larger one.
 
 template<class T> std::string describe_one(const T& value) {
@@ -166,14 +165,14 @@ void write_visible(TfUtf8CodePoint character, std::ostream& result) {
 
 } // namespace
 
-std::string one_line(std::string_view text) {
+std::string one_line(std::string_view text, std::size_t limit) {
     // Most names and values need no change, and a stage can have very many of them.
-    if (text.size() <= line_limit && std::ranges::all_of(text, [](char c) { return c >= 0x20 && c < 0x7f; }))
+    if (text.size() <= limit && std::ranges::all_of(text, [](char c) { return c >= 0x20 && c < 0x7f; }))
         return std::string(text);
     std::ostringstream result;
     std::size_t length = 0;
     for (const auto character : TfUtf8CodePointView(text)) {
-        if (length++ == line_limit) {
+        if (length++ == limit) {
             result << "...";
             break;
         }

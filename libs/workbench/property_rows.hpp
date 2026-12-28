@@ -42,10 +42,13 @@ struct PropertyRows {
     std::vector<VariantSetRow> variant_sets;
     bool in_instance = false; // So it cannot be edited.
     std::vector<PropertyRow> rows;
+    std::size_t total = 0; // Properties of the prim, of which the rows can be a part.
 };
 
 // Reads the variant sets, and the properties that are authored on the prim or built into its schemas.
-PropertyRows read_property_rows(const pxr::UsdStageRefPtr&, const pxr::SdfPath& prim, double time, Revision);
+// Reads the values of only so many of them, starting with the one at `first`.
+PropertyRows read_property_rows(const pxr::UsdStageRefPtr&, const pxr::SdfPath& prim, double time, Revision,
+                                std::size_t first = 0, std::size_t count = std::size_t(-1));
 
 // Whether the rows may differ at another time.
 bool animated(const PropertyRows&);

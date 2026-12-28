@@ -50,6 +50,7 @@ public:
     struct Render {
         double hydra = 0;
         std::optional<RendererTimings> renderer;
+        std::uint64_t frame = 0; // The presenter's count of it, once it is presented.
     };
     void add(const win32::Presenter::Timings&, const Render&);
     // Adds the time from one frame to the next while the stage plays.
