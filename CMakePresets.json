@@ -1,6 +1,6 @@
 {
   "version": 6,
-  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "cmakeMinimumRequired": { "major": 3, "minor": 28, "patch": 0 },
   "configurePresets": [
     {
       "name": "windows-release",
@@ -24,6 +24,13 @@
       "configurePreset": "windows-release",
       "output": { "outputOnFailure": true },
       "execution": { "noTestsAction": "error" }
+    },
+    {
+      "name": "windows-release-headless",
+      "displayName": "Only the tests that need no window or GPU",
+      "inherits": "windows-release",
+      "filter": { "include": { "label": "^headless$" } },
+      "execution": { "jobs": 4 }
     }
   ]
 }

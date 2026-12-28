@@ -1,0 +1,49 @@
+name: CI
+
+# Builds pull requests and runs the tests that need no GPU. Hosted runners have none, so nothing here shows that KumiUSD
+# draws: the native tests have to be run on a computer with a GPU. Merlin, the USD 3DGS plugins and the package are left
+# to the release workflow.
+on:
+  pull_request:
+    paths-ignore: ["**/*.md", "docs/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  headless:
+    name: Build and headless tests / Windows x64
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13.14" # The OpenUSD SDK requires exactly this.
+          architecture: x64
+
+      - name: Set up Visual C++, the Vulkan SDK and ost
+        run: .github/scripts/setup-windows.ps1
+
+      - name: Fetch OpenUSD
+        run: tools/setup-openusd.ps1
+
+      - name: Build KumiUSD
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake --preset windows-release
+          cmake --build --preset windows-release
+
+      - name: Run the tests that need no GPU
+        run: ctest --preset windows-release-headless

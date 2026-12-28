@@ -4,7 +4,7 @@ The versions marked *in the build* are used together by the current build. [Buil
 
 | Dependency | Role | Version |
 | --- | --- | --- |
-| C++ and CMake | Language and build | In the build: C++20, CMake 3.25 or newer, MSVC toolset v143 |
+| C++ and CMake | Language and build | In the build: C++20, [CMake 3.28 or newer](#cmake-version), MSVC toolset v143 |
 | [Kumihimo](https://github.com/animu-sphere/kumihimo) | UI runtime and Vulkan UI renderer | In the build: 0.11.10, built from source at the [pinned revision](#reference-revisions) |
 | [OpenUSD](https://github.com/PixarAnimationStudios/OpenUSD) | Stage, composition, Hydra, plugins | In the build: 26.08, from the [SDK package below](#openusd-sdk), [adopted](#decision-openusd-2608-and-its-abi) |
 | [Hydra Merlin](https://github.com/animu-sphere/hydra-merlin) | First renderer besides Storm, through [standard Hydra](../architecture/gpu-presentation.md#decision-standard-hydra-only) | Loaded at run time, optional: 0.18.9, built by [`tools/setup-merlin.ps1`](../../tools/setup-merlin.ps1) at the [pinned revision](#reference-revisions) |
@@ -24,7 +24,7 @@ It is the package Merlin's GPU capability workflow uses. It was chosen because i
 
 ### Decision: OpenUSD 26.08 and its ABI
 
-KumiUSD adopts OpenUSD 26.08, and exactly the package above. The build accepts no other `PXR_VERSION`.
+KumiUSD adopts OpenUSD 26.08, and exactly the package above. The build accepts no other `PXR_VERSION`, and no compiler other than those of toolset v143 for x64.
 
 **The ABI is that package's:** Windows x64, MSVC toolset v143, the Release runtime library, Python 3.13 and the package's own dependencies. A compiled plugin must be built against the same package to be expected to load. One built for another OpenUSD version or package is unsupported.
 
@@ -35,6 +35,10 @@ KumiUSD adopts OpenUSD 26.08, and exactly the package above. The build accepts n
 **Limits.** Storm is the only renderer in the package, so Storm and Merlin are the only renderers tried. Of other compiled plugins, only the [file formats for Gaussian splats](../integrations/openusd-plugins.md#usd-3dgs-plugins) have been loaded, and no resolver. Built against the package, they load. So did their release binaries for another package of 26.08, in one trial, which does not make that supported. Binaries for 26.05 did not load.
 
 Reconsider this when Merlin validates a newer version and a package with `hgiVulkan` exists for it, or when a needed plugin or fix requires one. Then move the pin, rerun the tests, record new baselines, and recheck the statements tied to the [reference revisions](#reference-revisions).
+
+## CMake version
+
+Kumihimo is declared with an option of `FetchContent_Declare`, `EXCLUDE_FROM_ALL`, that [came with CMake 3.28](https://cmake.org/cmake/help/latest/module/FetchContent.html). With 3.25.0, configuring failed, because the option kept Kumihimo from being fetched. With 3.28.0, KumiUSD was built without its tests on 2026-12-29. That version does not find the Visual C++ runtime of Visual Studio 2026, which the [package](../guides/build.md#package) needs. The other builds here were made with 4.4.3.
 
 ## Points to reconcile
 

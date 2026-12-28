@@ -5,8 +5,8 @@ KumiUSD builds on Windows x64 only. The exact versions and pins are in [dependen
 ## Requirements
 
 - Visual Studio with the C++ tools, including a v143 toolset
-- CMake 3.25 or newer, and Ninja
-- Vulkan SDK 1.4.350.0, which includes the pinned `slangc`
+- CMake 3.28 or newer, and Ninja
+- Vulkan SDK 1.4.350.0, which includes the pinned [Slang](https://github.com/shader-slang/slang) compiler, `slangc`
 - Python 3.13.14 x64, which the OpenUSD SDK requires exactly
 - The [OpenStrata](https://github.com/animu-sphere/open-strata) CLI, `ost`, to fetch the OpenUSD SDK
 
@@ -71,7 +71,7 @@ cmake --build --preset windows-release --target package      # Writes dist/KumiU
 python packaging/check.py <empty directory>                  # With the Python listed above. Opens windows.
 ```
 
-The zip has KumiUSD, the OpenUSD SDK's libraries, Merlin, the plugins and the Visual C++ runtime, and [their licenses](../reference/dependencies.md#licensing), some of which are downloaded for it. It runs from any directory. Its `REVISION.txt` names the commit, with `-dirty` if there were other changes. [`check.py`](../../packaging/check.py) starts it as if on another computer, and compares its images with those of the build. Packages for others are made by the [release workflow](release.md).
+The zip has KumiUSD, the OpenUSD SDK's libraries, Merlin, the plugins and the Visual C++ runtime, and [their licenses](../reference/dependencies.md#licensing), some of which are downloaded for it and kept in the build directory. Set `KUMIUSD_LICENSE_CACHE` to keep them elsewhere, for example to make a package offline from a new build directory. It runs from any directory. Its `REVISION.txt` names the commit, with `-dirty` if there were other changes. [`check.py`](../../packaging/check.py) starts it as if on another computer, and compares its images with those of the build. Packages for others are made by the [release workflow](release.md).
 
 ## OpenStrata component
 
@@ -102,7 +102,9 @@ ost plugin package --workspace --product --profile lookdev   # The product is in
 ctest --preset windows-release
 ```
 
-`workbench`, `inspection`, `automation`, `agent` and `ui` need no window or GPU; run them alone with `ctest --preset windows-release -L headless`. Add `-j 4` to run all tests at the same time.
+`workbench`, `inspection`, `automation`, `agent` and `ui` need no window or GPU; run them alone with `ctest --preset windows-release-headless`. Add `-j 4` to the command above to run all tests at the same time. The [CI workflow](../../.github/workflows/ci.yml) builds pull requests and runs these five. It has no GPU, so run the native tests yourself.
+
+To build without any tests, configure with `-DBUILD_TESTING=OFF`.
 
 `native.storm_scene_window`, `native.merlin_scene_window`, `native.renderer_controls` and `native.gaussian_splats` open a window, so they need a desktop session, a Vulkan 1.3 device and the Khronos validation layer. They fail, rather than skip, when validation is not active. They ignore the mouse and keyboard, so the desktop can be used meanwhile. The Storm test fails now and then because of a [known defect](../reports/2026-12-27-storm-blank-viewport.md). `native.renderer_controls` uses a small renderer that is built with the tests, and the first two switch to it and back. The Merlin test is listed as disabled if Merlin was not installed when CMake configured, and the test with splats if Merlin or the USD 3DGS plugins were not.
 
