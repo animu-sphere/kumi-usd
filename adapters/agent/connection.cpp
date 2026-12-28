@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 
 PXR_NAMESPACE_USING_DIRECTIVE
@@ -159,11 +160,22 @@ JsValue to_js(const JsonValue& value) {
     return {};
 }
 
-kumihimo::Result<JsonValue::Object> carry_out(automation::Agent& agent, const char* operation,
-                                              const JsonValue::Object& arguments) {
+// Whether a command did not do what was asked. A command that was withdrawn is refused, as was asked.
+bool unsuccessful(std::string_view operation, const JsObject& result) {
+    if (operation != "command.run" && operation != "command.result") return false;
+    const auto& outcome = result.at("outcome").GetString();
+    return outcome == "failed" || outcome == "refused";
+}
+
+kumihimo::agent::OperationResult carry_out(automation::Agent& agent, const char* operation,
+                                           const JsonValue::Object& arguments) {
     const auto reply = agent.call(operation, to_js(arguments));
-    if (const auto result = reply.find("result"); result != reply.end())
-        return {std::get<JsonValue::Object>(to_kumihimo(result->second).value), {}};
+    if (const auto result = reply.find("result"); result != reply.end()) {
+        auto value = std::get<JsonValue::Object>(to_kumihimo(result->second).value);
+        if (unsuccessful(operation, result->second.GetJsObject()))
+            return kumihimo::agent::OperationResult::failure(std::move(value));
+        return {std::move(value), {}};
+    }
     const auto& error = reply.at("error").GetJsObject();
     return {std::nullopt,
             {{error.at("why").GetString(), kumihimo::Severity::error, "", error.at("reason").GetString(), {}}}};

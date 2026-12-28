@@ -9,9 +9,10 @@ namespace {
 // Follows what Kumihimo tells about its own tools.
 constexpr const char* instructions =
     "This application is KumiUSD. Its own tools inspect and operate the OpenUSD stage that a person has open in it. Use "
-    "only those: the ui_ tools find nothing here, because the user interface is hidden from agents. "
-    "While no window lets agents connect, only the ui_ tools are listed and every call gives not_running: ask the "
-    "person to open KumiUSD and choose Agent > Let Agents Connect, then call observe_session, and list the tools again. "
+    "only those: the user interface is hidden from agents. "
+    "While no window lets agents connect, only ui_ tools are listed and every call gives not_running: ask the person to "
+    "open KumiUSD and choose Agent > Let Agents Connect, then call ui_query, which finds nothing but reaches the window, "
+    "and list the tools again. "
     "Begin with observe_session and observe_stage. Change things only with command_run; command_list names the commands, "
     "their arguments, and what you may do. Look at the outcome of a command: it can be \"succeeded\", \"failed\" or "
     "\"refused\". When it is \"waiting\", a person decides about it in the window: tell them, and ask with "
@@ -30,6 +31,8 @@ int main(int argc, char** argv) {
         return 2;
     }
     try {
+        // Identity::ui_tools stays on. The window hides these tools once it is reached, but only a call can reach it and
+        // have the client list the tools again, and before that there is no other tool to call (kumihimo#712).
         // The prefix is that of agent::address(), whose library needs OpenUSD. This program does not.
         const auto failed = kumihimo::agent_rpc::mcp::relay_stdio(
             "kumi-usd." + name, {.name = "kumi-usd", .version = "0", .instructions = instructions}); // No release yet.
