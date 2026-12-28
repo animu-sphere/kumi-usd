@@ -1,0 +1,51 @@
+import "prim_tree_menu.kumihimo"
+
+// The panels around the scene, which a person can resize. The names are those of the view.
+component Panes {
+    VerticalSplitPane {
+        id: panes
+        label: "Resize upper and lower panels"
+        size: bind(top_height)
+        min_first: 160
+        min_second: 120
+        pointer_through: true
+        height: 0
+        grow: 1
+        HorizontalSplitPane {
+            id: "upper-panes"
+            label: "Resize prim tree"
+            size: bind(prims_width)
+            min_first: 160
+            min_second: 160
+            pointer_through: true
+            height: 0
+            grow: 1
+            Column {
+                id: "tree-panel"
+                PrimTreeMenu { }
+                HostElement { element: prims }
+            }
+            HostElement { element: view }
+        }
+        Column {
+            id: "lower-area"
+            height: 0
+            grow: 1
+            if scene_open {
+                HostElement { element: scene }
+            } else {
+                HorizontalSplitPane {
+                    id: "lower-panes"
+                    label: "Resize properties"
+                    size: bind(properties_width)
+                    min_first: 160
+                    min_second: 160
+                    height: 0
+                    grow: 1
+                    HostElement { element: properties }
+                    HostElement { element: inspector }
+                }
+            }
+        }
+    }
+}

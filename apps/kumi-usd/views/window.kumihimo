@@ -1,3 +1,7 @@
+import "window/application_menu.kumihimo"
+import "window/panes.kumihimo"
+import "window/status_bar.kumihimo"
+
 view Window {
     // The prim tree with its search box.
     input prims: element
@@ -64,44 +68,7 @@ view Window {
         background: #1F1F1F
         color: #D9DEE6
         pointer_through: true
-        MenuBar {
-            id: menus
-            label: "Application menu"
-            open: open_menu
-            MenuBarMenu {
-                key: file
-                label: "File"
-                on activate: menu.file
-                MenuItem { key: open  label: "Open"  shortcut: "Ctrl+O"  on activate: stage.open }
-                MenuItem { key: reopen  label: "Reopen Stage"  shortcut: "Ctrl+Shift+R"  on activate: stage.reopen }
-                MenuItem { key: reload  label: "Reload All Layers"  shortcut: "Ctrl+R"  on activate: stage.reload }
-                MenuSeparator { }
-                MenuItem { key: quit  label: "Quit"  shortcut: "Ctrl+Q"  on activate: app.quit }
-            }
-            MenuBarMenu {
-                key: edit
-                label: "Edit"
-                on activate: menu.edit
-                MenuItem { key: remove_visibility  label: "Remove Session Visibility"  on activate: prims.remove_visibility }
-                MenuItem { key: load  label: "Load"  on activate: prims.load }
-                MenuItem { key: unload  label: "Unload"  on activate: prims.unload }
-            }
-            MenuBarMenu {
-                key: window
-                label: "Window"
-                on activate: menu.window
-                MenuItem { key: viewer  label: "Toggle Viewer-Only Mode"  shortcut: "F11"  checked: viewer_only  on activate: window.viewer }
-                MenuSeparator { }
-                MenuItem { key: flags  label: "Debug Flags"  on activate: window.debug_flags }
-                MenuItem { key: scene  label: "Hydra Scene Debugger"  checked: scene_open  on activate: window.scene }
-            }
-            MenuBarMenu {
-                key: agent
-                label: "Agent"
-                on activate: menu.agent
-                MenuItem { key: listen  label: "Let Agents Connect"  checked: listening  on activate: agent.listen }
-            }
-        }
+        ApplicationMenu { }
         if viewer_only {
             Row {
                 id: "only-view"
@@ -111,81 +78,11 @@ view Window {
                 HostElement { element: view }
             }
         } else {
-            VerticalSplitPane {
-                id: panes
-                label: "Resize upper and lower panels"
-                size: bind(top_height)
-                min_first: 160
-                min_second: 120
-                pointer_through: true
-                height: 0
-                grow: 1
-                HorizontalSplitPane {
-                    id: "upper-panes"
-                    label: "Resize prim tree"
-                    size: bind(prims_width)
-                    min_first: 160
-                    min_second: 160
-                    pointer_through: true
-                    height: 0
-                    grow: 1
-                    Column {
-                        id: "tree-panel"
-                        MenuBar {
-                            id: "prim-menus"
-                            label: "Prim tree menu"
-                            open: open_prim_menu
-                            MenuBarMenu {
-                                key: show
-                                label: "Show"
-                                on activate: menu.show
-                                MenuItem { key: inactive  label: "Inactive Prims"  checked: inactive_shown  on activate: prims.show_inactive }
-                                MenuItem { key: prototypes  label: "Prototype Prims"  checked: prototypes_shown  on activate: prims.show_prototypes }
-                                MenuItem { key: undefined  label: "Undefined Prims (Overs)"  checked: undefined_shown  on activate: prims.show_undefined }
-                                MenuItem { key: abstract  label: "Abstract Prims (Classes)"  checked: abstract_shown  on activate: prims.show_abstract }
-                            }
-                        }
-                        HostElement { element: prims }
-                    }
-                    HostElement { element: view }
-                }
-                Column {
-                    id: "lower-area"
-                    height: 0
-                    grow: 1
-                    if scene_open {
-                        HostElement { element: scene }
-                    } else {
-                        HorizontalSplitPane {
-                            id: "lower-panes"
-                            label: "Resize properties"
-                            size: bind(properties_width)
-                            min_first: 160
-                            min_second: 160
-                            height: 0
-                            grow: 1
-                            HostElement { element: properties }
-                            HostElement { element: inspector }
-                        }
-                    }
-                }
-            }
+            Panes { }
         }
         HostElement { element: timeline }
         HostElement { element: agent }
-        Column {
-            id: status
-            padding: 8
-            gap: 4
-            if message != "" {
-                Text { id: "status-message"  text: message  color: #FFB4A8 }
-            }
-            if !viewer_only {
-                Text { id: "status-path"  text: path }
-                Text { id: "status-cpu"  text: cpu }
-                Text { id: "status-gpu"  text: gpu }
-            }
-        }
+        StatusBar { }
         HostElement { element: renderer_dialog }
         HostElement { element: debug_flags }
     }

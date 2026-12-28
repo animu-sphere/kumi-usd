@@ -1,0 +1,35 @@
+import "../components/table.kumihimo"
+
+// The layer stack of the selected prim or property. The names are those of the view.
+component LayerTable {
+    Row {
+        id: "layers-area"
+        height: 0
+        grow: 1
+        Table {
+            id: layers
+            label: "Layer Stack"
+            style: StickyHeader
+            rows: layers
+            virtual_rows: true
+            striped: true
+            widths: bind(layers_widths)
+            width: 0
+            grow: 1
+            TableColumn { key: layer  label: "Layer"  width: 3fr }
+            if layers_offset {
+                TableColumn { key: offset  label: "Layer Offset"  width: 2fr }
+            }
+            if layers_opinion {
+                TableColumn { key: path  label: "Path"  width: 3fr }
+                TableColumn { key: value  label: opinion  width: 4fr }
+            }
+        }
+        VerticalScrollbar {
+            id: "layers-scrollbar"
+            label: "Scroll layers"
+            target: layers
+            on activate: inspector.scroll
+        }
+    }
+}

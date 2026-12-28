@@ -1,10 +1,7 @@
+import "components/table.kumihimo"
+
 style Wide {
     part panel { width: 760  max_width: 760 }
-}
-
-// Keeps the headers in view.
-style Tree {
-    part header_row { position: sticky  top: 0  z_index: 1  background: #1F1F1F }
 }
 
 // OpenUSD's debug flags by group, as in usdview. libs/ui supplies them.
@@ -32,7 +29,7 @@ view DebugFlags {
                     TreeTable {
                         id: "debug-flags"
                         label: "Debug flags"
-                        style: Tree
+                        style: StickyHeader
                         rows: flags
                         on select: flags.activate
                         on toggle: flags.activate

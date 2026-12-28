@@ -34,6 +34,7 @@
 #include <functional>
 #include <iostream>
 #include <iterator>
+#include <optional>
 #include <random>
 #include <source_location>
 #include <stdexcept>
@@ -52,9 +53,12 @@ void check(bool condition, std::source_location where = std::source_location::cu
 std::string view_directory;
 
 authoring::LoadedView load_view(const std::string& name) {
-    std::ifstream file(view_directory + "/" + name, std::ios::binary);
-    const std::string source{std::istreambuf_iterator<char>(file), {}};
-    return ui::take(authoring::Runtime::load_view(source, name));
+    const auto read = [](std::string_view path) -> std::optional<std::string> {
+        std::ifstream file(view_directory + "/" + std::string(path), std::ios::binary);
+        if (!file) return {};
+        return std::string{std::istreambuf_iterator<char>(file), {}};
+    };
+    return ui::take(authoring::Runtime::load_view(read(name).value(), name, read));
 }
 
 struct Host {
