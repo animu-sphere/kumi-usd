@@ -9,7 +9,7 @@ The versions marked *in the build* are used together by the current build. [Buil
 | [OpenUSD](https://github.com/PixarAnimationStudios/OpenUSD) | Stage, composition, Hydra, plugins | In the build: 26.08, from the [SDK package below](#openusd-sdk), [adopted](#decision-openusd-2608-and-its-abi) |
 | [Hydra Merlin](https://github.com/animu-sphere/hydra-merlin) | First renderer besides Storm, through [standard Hydra](../architecture/gpu-presentation.md#decision-standard-hydra-only) | Loaded at run time, optional: 0.18.8, built by [`tools/setup-merlin.ps1`](../../tools/setup-merlin.ps1) at the [pinned revision](#reference-revisions) |
 | [USD 3DGS plugins](https://github.com/animu-sphere/usd-3dgs-plugins) | [File formats for Gaussian splats](../integrations/openusd-plugins.md#usd-3dgs-plugins) | Loaded at run time, optional: 0.13.0, built by [`tools/setup-3dgs.ps1`](../../tools/setup-3dgs.ps1) at the [pinned revision](#reference-revisions) |
-| [OpenStrata](https://github.com/animu-sphere/open-strata) | Fetches the OpenUSD SDK, and [combines KumiUSD with other components](../architecture/overview.md#decision-the-role-of-openstrata) | Tool only, not linked: `ost` 0.23.21 was used |
+| [OpenStrata](https://github.com/animu-sphere/open-strata) | Fetches the OpenUSD SDK, and [combines KumiUSD with other components](../architecture/overview.md#decision-the-role-of-openstrata) | Tool only, not linked: `ost` 0.23.21 was used, and the [release workflow](../guides/release.md) pins it |
 | Vulkan | Graphics API of the first host | In the build: SDK 1.4.350.0. HgiVulkan creates a Vulkan 1.3 instance |
 | OpenGL | Named by the link interface of OpenUSD's `usdImagingGL` | From the Windows SDK. KumiUSD does not render with it |
 

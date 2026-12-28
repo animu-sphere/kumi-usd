@@ -5,4 +5,5 @@ target_link_libraries(kumiusd_agent PUBLIC kumiusd_automation kumihimo::agent_rp
 
 # What an MCP client starts. It needs no OpenUSD, so that it runs without its libraries in PATH.
 add_executable(kumi-usd-mcp main.cpp)
+set_source_files_properties(main.cpp PROPERTIES COMPILE_DEFINITIONS KUMIUSD_VERSION="${PROJECT_VERSION}")
 target_link_libraries(kumi-usd-mcp PRIVATE kumihimo::agent_rpc kumiusd_options)

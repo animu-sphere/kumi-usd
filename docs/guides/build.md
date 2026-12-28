@@ -31,6 +31,7 @@ The `run` target opens a test fixture. To open another stage, configure with `-D
 kumi-usd [--camera <prim path>] [--unloaded] [--mask <prim path>[,<prim path>...]] [--renderer <plugin ID>]
          [--trace <new file>] [--agent <name>] [<stage>]
 kumi-usd --repeat <file from --trace> [--renderer <plugin ID>] <stage>
+kumi-usd --version
 ```
 
 Without a stage, a dialog asks for one. Without `--camera`, a free camera frames the whole stage. `--unloaded` leaves out payloads, and `--mask` all prims but these, their ancestors and their descendants ([loading](../architecture/stage-session.md#implemented-loading)). The File menu opens another stage, and reopens or reloads the current one from disk; the Edit menu loads and unloads the payloads of the selected prims ([menus and shortcuts](../architecture/commands.md#menus-and-shortcuts)). Space plays and stops, and Left and Right [step through the frames](../architecture/stage-session.md#implemented-timeline). `--agent` [lets agents connect](agents.md) from the start. `--trace` records the commands of the session, and `--repeat` [repeats them](../architecture/automation.md#implemented-command-trace). Click to [select in the view](../architecture/stage-session.md#implemented-picking), and move the camera with [Alt and the mouse](../architecture/stage-session.md#implemented-camera). The menus over the viewport choose [how it shows the stage](../architecture/stage-session.md#implemented-display). The default renderer is Storm, `HdStormRendererPlugin`, and the Renderer menu [switches to others](../architecture/stage-session.md#implemented-renderer-controls). The `run` target sets up the environment. Git Bash rewrites arguments that start with `/`, such as prim paths, unless `MSYS_NO_PATHCONV=1` is set. To start `kumi-usd.exe` another way, first add the SDK's `bin` and `lib` directories and the Python directory to `PATH`.
@@ -66,11 +67,11 @@ To start `kumi-usd.exe` another way, also add the four directories in `install/u
 After installing Merlin and the USD 3DGS plugins as above:
 
 ```powershell
-cmake --build --preset windows-release --target package      # Writes dist/KumiUSD-windows-x64.zip.
+cmake --build --preset windows-release --target package      # Writes dist/KumiUSD-<version>-windows-x64.zip.
 python packaging/check.py <empty directory>                  # With the Python listed above. Opens windows.
 ```
 
-The zip has KumiUSD, the OpenUSD SDK's libraries, Merlin, the plugins and the Visual C++ runtime, and [their licenses](../reference/dependencies.md#licensing), some of which are downloaded for it. It runs from any directory. Its `REVISION.txt` names the commit, with `-dirty` if there were other changes. [`check.py`](../../packaging/check.py) starts it as if on another computer, and compares its images with those of the build.
+The zip has KumiUSD, the OpenUSD SDK's libraries, Merlin, the plugins and the Visual C++ runtime, and [their licenses](../reference/dependencies.md#licensing), some of which are downloaded for it. It runs from any directory. Its `REVISION.txt` names the commit, with `-dirty` if there were other changes. [`check.py`](../../packaging/check.py) starts it as if on another computer, and compares its images with those of the build. Packages for others are made by the [release workflow](release.md).
 
 ## OpenStrata component
 

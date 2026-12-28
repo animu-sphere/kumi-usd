@@ -13,17 +13,20 @@ Each fact has one owning page. Other pages link to it.
 | [Images](images/README.md) | How each image was made | |
 | [AGENTS](../AGENTS.md) | Rules for coding agents | Technical contracts |
 | [CONTRIBUTING](../CONTRIBUTING.md) | How to contribute and what review expects | Architecture |
+| [Code of conduct](../CODE_OF_CONDUCT.md) | How people treat each other here, and how to report a problem with that | |
+| [Security policy](../SECURITY.md) | How to report a vulnerability, and what counts as one | |
+| [`VERSION`](../VERSION) | The version of KumiUSD, which `openstrata.toml` repeats | |
 | [Product](product/vision.md) | Purpose, priorities, principles, non-goals | Implementation status |
 | [Architecture](architecture/overview.md) | Responsibilities, boundaries, contracts | Task lists, measurements |
 | [Requirements](requirements/usdview-parity.md) | What users and KumiUSD need, and why | How it is implemented |
 | [Performance](performance/methodology.md) | How to measure, workloads, results | Design of the measured paths |
 | [Reference](reference/support-matrix.md) | Support status, dependency versions, licensing | Future plans |
-| [Guides](guides/build.md) | How to build, run, test and connect an agent | Version pins |
+| [Guides](guides/build.md) | How to build, run, test, release and connect an agent | Version pins |
 | [Integrations](integrations/openusd-plugins.md) | How plugins and renderers connect | Shared contracts |
 | [Reports](reports/2026-12-27-storm-blank-viewport.md) | What an investigation of a defect saw, tried and left open, as of its date | Support status |
 | [Roadmap](roadmap/current.md) | Unfinished work, exit criteria, open decisions | Completed work |
 
-Add `proposals/` and `releases/` when they have a first page: a proposal when a design needs comparison before adoption, and a release page at the first release.
+Add `proposals/` and `releases/` when they have a first page: a proposal when a design needs comparison before adoption, and a [release page](guides/release.md#steps) at the first release.
 
 ## Status of the architecture pages
 
@@ -66,7 +69,7 @@ Architecture pages describe **intended design**, except for sections marked as i
 
 ### Guides
 
-[Build and run](guides/build.md) · [Let an agent connect](guides/agents.md)
+[Build and run](guides/build.md) · [Release](guides/release.md) · [Let an agent connect](guides/agents.md)
 
 ### Integrations
 

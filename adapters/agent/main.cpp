@@ -32,7 +32,7 @@ int main(int argc, char** argv) {
         // The prefix is that of agent::address(), whose library needs OpenUSD. This program does not.
         const auto failed = kumihimo::agent_rpc::mcp::relay_stdio(
             "kumi-usd." + name,
-            {.name = "kumi-usd", .version = "0", .instructions = instructions, .ui_tools = false}); // No release yet.
+            {.name = "kumi-usd", .version = KUMIUSD_VERSION, .instructions = instructions, .ui_tools = false});
         for (const auto& each : failed) std::cerr << each.message << '\n';
         return failed.empty() ? 0 : 2;
     } catch (const std::exception& error) {

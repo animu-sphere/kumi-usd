@@ -4228,7 +4228,8 @@ Options parse(const std::vector<std::string>& arguments) {
         "       kumi-usd --interaction-benchmark <output.json> [--frames <count>] [--no-vsync]\n"
         "                [--renderer <plugin ID>] <stage from benchmarks/interaction/make_scene.py>\n"
         "       kumi-usd --pick-benchmark <output.json> [--viewport <width>x<height>] [--frames <count>] [--no-vsync]\n"
-        "                [--camera <prim path>] [--renderer <plugin ID>] <stage>");
+        "                [--camera <prim path>] [--renderer <plugin ID>] <stage>\n"
+        "       kumi-usd --version");
     Options options;
     for (std::size_t i = 0; i < arguments.size(); ++i) {
         const auto& argument = arguments[i];
@@ -4337,6 +4338,10 @@ std::optional<int> restart_with_vulkan() {
 } // namespace
 
 int wmain(int argc, wchar_t** argv) {
+    if (argc == 2 && std::wstring_view(argv[1]) == L"--version") {
+        std::cout << "KumiUSD " KUMIUSD_VERSION << std::endl;
+        return 0;
+    }
     try {
         DWORD processes[2];
         const bool own_console = GetConsoleProcessList(processes, 2) == 1; // Nothing else shows what went wrong.

@@ -1,5 +1,11 @@
 cmake_minimum_required(VERSION 3.25)
-project(KumiUSD LANGUAGES CXX)
+file(STRINGS VERSION version)
+project(KumiUSD VERSION ${version} LANGUAGES CXX)
+file(STRINGS openstrata.toml component_version REGEX "^version = ")
+if(NOT component_version STREQUAL "version = \"${version}\"")
+    message(FATAL_ERROR "openstrata.toml and VERSION name different versions. Change both together.")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS VERSION openstrata.toml)
 
 if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "KumiUSD has a Windows x64 host only; see docs/reference/support-matrix.md.")

@@ -15,5 +15,6 @@ The second window is a console with messages. Closing it ends KumiUSD.
 
 licenses\ has the licenses of the software in this package, and
 share\kumi-usd that of KumiUSD. REVISION.txt names the source it was built
-from. The Visual C++ runtime in bin\ is Microsoft's, distributed under the
-license terms of Visual Studio.
+from, and "bin\kumi-usd.exe --version" prints its version. The Visual C++
+runtime in bin\ is Microsoft's, distributed under the license terms of
+Visual Studio.

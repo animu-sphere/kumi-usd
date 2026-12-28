@@ -1,6 +1,6 @@
 # Contributing
 
-KumiUSD is at an early stage. [Build and run](docs/guides/build.md) covers setup, tests and formatting. Read [current work](docs/roadmap/current.md) and the [architecture page](docs/README.md#architecture) nearest to your change first.
+KumiUSD is at an early stage. [Build and run](docs/guides/build.md) covers setup, tests and formatting. Read [current work](docs/roadmap/current.md) and the [architecture page](docs/README.md#architecture) nearest to your change first. The [code of conduct](CODE_OF_CONDUCT.md) applies. Report vulnerabilities as the [security policy](SECURITY.md) says, not in an issue.
 
 ## Changes
 

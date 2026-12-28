@@ -1,0 +1,26 @@
+name: Feature request
+description: Suggest something that KumiUSD should do.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Look at the [non-goals](https://github.com/animu-sphere/kumi-usd/blob/main/docs/product/non-goals.md), [usdview parity](https://github.com/animu-sphere/kumi-usd/blob/main/docs/requirements/usdview-parity.md) and the [backlog](https://github.com/animu-sphere/kumi-usd/blob/main/docs/roadmap/backlog.md) first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to do
+      description: The task, and what stops you today. If usdview or another tool can do it, say how.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What KumiUSD should do
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Workarounds, example stages, links.
