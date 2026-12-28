@@ -3355,11 +3355,16 @@ void check_splats(Options options) {
     using Linear = std::array<double, 3>;
     const Linear grey{background[0], background[1], background[2]}, wall{0.05, 0.4, 0.1};
     const Linear red{0.9, 0.2, 0.1}, blue{0.1, 0.2, 0.9};
+    bool trained = false; // Merlin takes the colors of splats as sRGB, and decodes them after blending.
     // A splat over what lies behind it, at so many standard deviations from its center.
-    const auto over = [](const Linear& splat, const Linear& behind, double deviations, double opacity = 0.8) {
+    const auto over = [&](const Linear& splat, const Linear& behind, double deviations, double opacity = 0.8) {
         const auto alpha = opacity * std::exp(-deviations * deviations / 2);
+        const auto decoded = [&](double value) {
+            if (!trained) return value;
+            return value <= 0.04045 ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4);
+        };
         Linear result;
-        for (std::size_t i = 0; i < 3; ++i) result[i] = splat[i] * alpha + behind[i] * (1 - alpha);
+        for (std::size_t i = 0; i < 3; ++i) result[i] = decoded(splat[i] * alpha) + behind[i] * (1 - alpha);
         return result;
     };
     const auto shows = [](const win32::Capture& image, double x, double y, const Linear& color, int tolerance) {
@@ -3395,12 +3400,19 @@ void check_splats(Options options) {
     expect(shows_all(still_image(app)), "selected splats are not highlighted");
     expect(selects(-0.5, 0.6, {}), "a click beside the splats clears the selection");
 
-    const std::string flag = "GPU Gaussian execution";
-    const auto initial = std::get<bool>(renderer_setting(app, flag).first);
-    for (const bool gpu : {!initial, initial}) {
+    const auto turn = [&](const std::string& flag, bool on) {
         for (const auto& setting : app.workbench.renderer()->settings())
-            if (setting.name == flag) require(app.workbench, workbench::SetRendererSettings{{{setting.key, gpu}}});
+            if (setting.name == flag) require(app.workbench, workbench::SetRendererSettings{{{setting.key, on}}});
+        expect(std::get<bool>(renderer_setting(app, flag).first) == on, "a setting for splats changes: " + flag);
+    };
+    const std::string on_gpu = "GPU Gaussian execution", srgb = "Gaussian sRGB radiance";
+    const auto initial = std::get<bool>(renderer_setting(app, on_gpu).first);
+    for (const bool gpu : {!initial, initial}) {
+        turn(on_gpu, gpu);
         expect(shows_all(still_image(app)), "splats look the same when Merlin prepares them elsewhere");
+        turn(srgb, trained = true);
+        expect(shows_all(still_image(app)), "splats with trained colors are decoded, and the mesh stays as it is");
+        turn(srgb, trained = false);
     }
     expect_no_errors(app, "with splats");
 

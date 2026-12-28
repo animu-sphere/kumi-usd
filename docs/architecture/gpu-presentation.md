@@ -30,7 +30,7 @@ For scale, an uncompressed RGBA8 color buffer at 3840×2160 and 60 FPS is about 
 
 ## What exists upstream
 
-**Hydra Merlin** implements the CPU fallback and GPU copy through Hgi on Vulkan and Metal ([presentation policy](https://github.com/animu-sphere/hydra-merlin/blob/0791ffbf34f448d914d5d87038681da16277532e/docs/design/hgi-host-presentation.md)). With a native bridge, ordinary frames avoid color readback and upload, and non-color AOVs are downloaded only when a CPU consumer asks for them.
+**Hydra Merlin** implements the CPU fallback and GPU copy through Hgi on Vulkan and Metal ([presentation policy](https://github.com/animu-sphere/hydra-merlin/blob/7a692d474000cdeabbf2fe150b2148b3940ab766/docs/design/hgi-host-presentation.md)). With a native bridge, ordinary frames avoid color readback and upload, and non-color AOVs are downloaded only when a CPU consumer asks for them.
 
 Merlin rejects direct sharing with Hgi on its validated OpenUSD 26.05 and 26.08 packages, because public Hgi can neither import a renderer-owned texture nor report when the host has finished using it. This finding covers those packages, not every OpenUSD version. It also concerns handing an image *to Hgi*. An image can go from Merlin's native API straight to Kumihimo, without Hgi, but [not through Merlin's Hydra plugin](#decision-no-direct-sharing-in-m0).
 
