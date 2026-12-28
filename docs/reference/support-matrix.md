@@ -142,6 +142,8 @@ Starting KumiUSD as a component of a [Formation](../integrations/openusd-plugins
 - The checks of `native.storm_scene_window` and `native.merlin_scene_window` passed in the environment that `ost formation env` gives. The renderer made for the tests, which they need, was added to it.
 - The published package of Merlin 0.16.6, built for a runtime without Vulkan, was refused before KumiUSD started.
 
+On 2026-12-29, with `ost` 0.23.22 and KumiUSD declared as a `tool` instead of a `renderer`, the same components passed the first two of these again. The lock file records the kind `tool`.
+
 Not exercised: another computer, components from a registry, and other renderers and plugins.
 
 ## Display and images
