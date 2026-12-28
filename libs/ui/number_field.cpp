@@ -39,4 +39,8 @@ void NumberField::write(authoring::Change& change) const {
     if (writes_text_) change.set(draft_, take(runtime_.text_edit_state(shown_text_)));
 }
 
+void NumberField::revert(authoring::Change& change) const {
+    if (draft_.read().text != shown_text_) change.set(draft_, take(runtime_.text_edit_state(shown_text_)));
+}
+
 } // namespace kumiusd::ui

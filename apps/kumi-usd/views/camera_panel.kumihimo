@@ -3,7 +3,8 @@ style Beside {
     part label { display: none }
 }
 
-// The free camera's lens, aspect ratio and clipping planes, over the view, as in usdview's dialog Adjust Free Camera.
+// The free camera's lens, aspect ratio and clipping planes, as in usdview's dialog Adjust Free Camera. Floats over the
+// window, where a person can move it.
 view CameraPanel {
     input open: bool
     // An orthographic camera has no field of view.
@@ -16,29 +17,35 @@ view CameraPanel {
     binding far_draft: text_edit
     binding aspect: double
     binding aspect_draft: text_edit
-    binding aspect_locked: bool
+    input aspect_locked: bool
     // Whether a person chose the plane. Otherwise its field shows where it is.
-    binding near_given: bool
-    binding far_given: bool
+    input near_given: bool
+    input far_given: bool
+    command camera.give_near
+    command camera.give_far
+    command camera.lock_aspect
     command camera.close_panel
     Column {
         id: "camera-panel-area"
         pointer_through: true
-        stack_horizontal: start
-        stack_vertical: center
+        // Not only hidden, so that closing it by Escape does not apply what is typed.
         if open {
-            Column {
+            FloatingPanel {
                 id: "camera-panel"
-                margin: 8
-                padding: 12
-                gap: 8
+                title: "Adjust Free Camera"
+                open: true
+                on close: camera.close_panel
                 width: 320
-                background: #1F1F1F
-                Text { id: "camera-panel-title"  text: "Adjust Free Camera" }
                 Row {
                     gap: 8
                     align: center
-                    Checkbox { id: "camera-near-given"  label: "Override Near"  checked: bind(near_given)  width: 130 }
+                    Checkbox {
+                        id: "camera-near-given"
+                        label: "Override Near"
+                        checked: near_given
+                        on activate: camera.give_near
+                        width: 130
+                    }
                     NumberInput {
                         id: "camera-near"
                         label: "Near"
@@ -56,7 +63,13 @@ view CameraPanel {
                 Row {
                     gap: 8
                     align: center
-                    Checkbox { id: "camera-far-given"  label: "Override Far"  checked: bind(far_given)  width: 130 }
+                    Checkbox {
+                        id: "camera-far-given"
+                        label: "Override Far"
+                        checked: far_given
+                        on activate: camera.give_far
+                        width: 130
+                    }
                     NumberInput {
                         id: "camera-far"
                         label: "Far"
@@ -74,7 +87,13 @@ view CameraPanel {
                 Row {
                     gap: 8
                     align: center
-                    Checkbox { id: "camera-aspect-locked"  label: "Aspect Ratio"  checked: bind(aspect_locked)  width: 130 }
+                    Checkbox {
+                        id: "camera-aspect-locked"
+                        label: "Aspect Ratio"
+                        checked: aspect_locked
+                        on activate: camera.lock_aspect
+                        width: 130
+                    }
                     NumberInput {
                         id: "camera-aspect"
                         label: "Locked aspect ratio"
@@ -101,7 +120,6 @@ view CameraPanel {
                         max: 179
                     }
                 }
-                Button { id: "camera-panel-close"  label: "Close"  on activate: camera.close_panel }
             }
         }
     }

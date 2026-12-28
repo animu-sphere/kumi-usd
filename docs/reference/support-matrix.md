@@ -88,7 +88,7 @@ Not exercised: production stages, the time that switching takes, nested variant 
 
 The [camera](../architecture/stage-session.md#implemented-camera) is Validated by the tests `workbench` and `ui` without a window or GPU, and by the native tests above in the window, on 2026-12-27. Perspective and orthographic cameras, stages with Y and with Z up, taking over from camera prims, and the mouse buttons, wheel and F key were exercised. All input was injected.
 
-The panel for the field of view and the clipping planes is Validated by the same tests, with Storm and Merlin, on 2026-12-28. The far plane and the field of view were checked by pixels, the near plane only by the camera's numbers.
+The panel for the field of view and the clipping planes is Validated by the same tests, with Storm and Merlin, on 2026-12-28. The far plane and the field of view were checked by pixels, the near plane only by the camera's numbers. Moving the panel and closing it with Escape are Validated by the test `ui`, on 2026-12-29, with injected input.
 
 The locked aspect ratio, the camera masks, the frame and the reticles are Validated by the same tests, with Storm and Merlin, on 2026-12-28. By pixels, the edge of a full mask, a partial mask and one reticle of a free camera were checked; the frame, the other reticles and the ratio of a camera prim were checked only by the layout and by numbers.
 
@@ -193,7 +193,7 @@ On 2026-12-28, a person's input and an agent also [did the same 17 steps](../arc
 | Claude Code 2.1.358 with the model Claude Sonnet 5.6, on the Open Chess Set with Merlin | Tried once by hand on 2026-12-28, [as told below](#a-language-model-as-the-agent) |
 | Other clients and models | Not exercised |
 
-With Kumihimo 0.11.9, the test `agent` starts `kumi-usd-mcp` before anything listens, begins with a handshake (version 2025-11-25) and gets an empty list. Once agents can connect, it is told to list the tools again without a call, and then has KumiUSD's 19 tools. The clients in the table were tried with 0.11.6 and not again.
+With Kumihimo 0.11.10, the test `agent` starts `kumi-usd-mcp` before anything listens, begins with a handshake (version 2025-11-25) and gets an empty list. Once agents can connect, it is told to list the tools again without a call, and then has KumiUSD's 19 tools. The clients in the table were tried with 0.11.6 and not again.
 
 Also not exercised: another user's or an elevated process, production stages, and the size and time of replies on them.
 

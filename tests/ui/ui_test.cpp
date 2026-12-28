@@ -1091,7 +1091,9 @@ void adjusts_the_free_camera(const std::string& fixture) {
     Host host([](Host& self) {
         auto scene = authoring::ExternalTextureView(
             "Viewport", "viewport", {self.camera_frame->compose(), self.camera_panel->compose()},
-            {.node = {.id = "viewport", .style = {.width = Dimension::points(600)}, .pointer_through = true}});
+            {.node = {.id = "viewport",
+                      .style = {.width = Dimension::points(600), .grow = 1.f},
+                      .pointer_through = true}});
         return authoring::Column({self.view_menu->compose(), std::move(scene)},
                                  {.style = {.height = Dimension::points(400)}, .pointer_through = true});
     });
@@ -1135,6 +1137,30 @@ void adjusts_the_free_camera(const std::string& fixture) {
     wheel(host.center("camera-panel-title"));
     check(executed().empty());
 
+    // It opens at the left of the view. A person drags it by its title, within the window, and it stays there.
+    const auto scene = ui::content_box(*host.runtime, "viewport").value();
+    const auto first = host.box("camera-panel");
+    check(first.origin.x == scene.origin.x + 8 && first.origin.y >= scene.origin.y);
+    const auto drag = [&](Point by) {
+        const auto from = host.center("camera-panel-title");
+        host.send(PointerDown{{1}, from, PointerButton::primary, {}});
+        host.send(PointerMove{{1}, {from.x + by.x, from.y + by.y}, {}});
+        host.send(PointerUp{{1}, {from.x + by.x, from.y + by.y}, PointerButton::primary, {}});
+    };
+    const Point beside{first.origin.x + 4, first.origin.y + first.size.height / 2};
+    wheel(beside);
+    check(executed().empty());
+    drag({100, 0});
+    check(host.box("camera-panel").origin == Point{first.origin.x + 100, first.origin.y});
+    wheel(beside); // Now over the scene.
+    check(executed() == Ids{"camera.zoom"});
+    choose("adjust");
+    choose("adjust");
+    check(host.box("camera-panel").origin == Point{first.origin.x + 100, first.origin.y});
+    drag({-1000, 0});
+    check(host.box("camera-panel").origin == Point{0, first.origin.y});
+    check(executed().empty());
+
     // The field of view applies with Enter, or when the focus goes on.
     type("camera-fov", "35.5");
     check(executed().empty());
@@ -1152,7 +1178,11 @@ void adjusts_the_free_camera(const std::string& fixture) {
     type("camera-near", "0.2");
     wheel({500, 200});
     check(text("camera-near") == "0.2" && planes().GetMin() == 0.25f);
+    // Escape closes the panel and drops it.
     host.key(Key::escape);
+    check(!host.camera_panel->open().read() && clipping().near_plane == 0.25);
+    choose("adjust");
+    check(text("camera-near") == "0.25" && clipping().near_plane == 0.25);
     host.click("camera-far-given");
     type("camera-far", "90");
     host.key(Key::enter);
@@ -1949,6 +1979,7 @@ void decides_about_agents() {
 // The dialog groups the flags, shows who else sets them, and turns them on and off.
 void sets_debug_flags() {
     Host host([](Host& self) { return self.debug_flags->compose(); });
+    ui::take(host.runtime->resize({1100, 600})); // Room for the whole dialog.
     auto& dialog = host.debug_flags;
     const std::string flag = "USD_CHANGES", item = "debug-flags-item-";
     const auto has = [&](const std::string& id) { return bool(host.runtime->semantic(id)); };
@@ -1958,7 +1989,24 @@ void sets_debug_flags() {
     };
     check(!dialog->show() && !has("debug-flags"));
     ui::take(host.runtime->update([&](authoring::Change& change) { dialog->open(change); }));
-    check(dialog->is_open() && dialog->show() && !dialog->show());
+    check(dialog->is_open() && !dialog->show());
+    // The borders of the headers can be dragged, but the keyboard starts at the rows, and one Tab stop holds them all.
+    const auto focused = [&] { return host.runtime->focused().value_or(""); };
+    check(focused().starts_with(item));
+    const auto start = focused();
+    host.key(Key::tab, {.shift = true});
+    check(focused() == "debug-flags-resize-name");
+    host.key(Key::right, {.control = true});
+    check(focused() == "debug-flags-resize-state");
+    host.key(Key::tab);
+    check(focused() == start);
+    const auto names = [&] { return host.box("debug-flags-column-name").size.width; };
+    const auto from = host.center("debug-flags-resize-name");
+    const auto before = names();
+    host.send(PointerDown{{1}, from, PointerButton::primary, {}});
+    host.send(PointerMove{{1}, {from.x - 40, from.y}, {}});
+    host.send(PointerUp{{1}, {from.x - 40, from.y}, PointerButton::primary, {}});
+    check(names() == before - 40);
     ui::take(host.runtime->update([&](authoring::Change& change) { change.reveal_item("debug-flags", "group-USD"); }));
     check(!has(item + "flag-" + flag));
     host.click(item + "group-USD");

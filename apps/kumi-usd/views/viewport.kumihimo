@@ -4,7 +4,7 @@ view Viewport {
     input view_menu: element
     // What is drawn around the part of the view that the camera shows.
     input camera_guides: element
-    // The free camera's lens, aspect ratio and clipping planes, over the view while it is open.
+    // The free camera's lens, aspect ratio and clipping planes, in a panel that floats over the window while it is open.
     input camera_panel: element
     // The heads-up display, by lines in each corner of the view; empty to show nothing there.
     input hud_subtree: string

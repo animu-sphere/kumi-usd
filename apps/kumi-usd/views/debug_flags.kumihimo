@@ -11,6 +11,8 @@ style Tree {
 view DebugFlags {
     input open: bool
     input flags: data
+    // Of the columns that were resized.
+    binding widths: column_widths
     command flags.activate
     command flags.close
     command flags.scroll
@@ -36,6 +38,7 @@ view DebugFlags {
                         on toggle: flags.activate
                         virtual_rows: true
                         striped: true
+                        widths: bind(widths)
                         width: 0
                         grow: 1
                         TableColumn { key: name  label: "Debug Symbol"  width: 6fr }

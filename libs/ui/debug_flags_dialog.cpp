@@ -30,6 +30,7 @@ DebugFlagsDialog::DebugFlagsDialog(authoring::Runtime& runtime, authoring::Loade
     command("flags.scroll", "Scroll debug flags", [](authoring::Change&) {}); // The runtime scrolls by itself.
     view_.bind("open", open_);
     view_.data("flags", authoring::Value<Tree>(items_));
+    view_.bind("widths", runtime.state("debug_flags_widths", authoring::ColumnWidths{}));
     // The runtime supplies these to the view it mounts, but not to one placed in it.
     placed_.scroll_boxes([&runtime](std::string_view id) { return runtime.scroll(id); })
         .virtual_layouts([&runtime](std::string_view id) { return runtime.virtual_layout(id); });
@@ -37,7 +38,13 @@ DebugFlagsDialog::DebugFlagsDialog(authoring::Runtime& runtime, authoring::Loade
 
 authoring::Element DebugFlagsDialog::compose() const { return take(view_.compose(placed_)); }
 
-void DebugFlagsDialog::open(authoring::Change& change) { change.set(open_, true); }
+void DebugFlagsDialog::open(authoring::Change& change) {
+    // With its rows, so that the first of them takes the focus.
+    flags_ = workbench::debug_flags();
+    regrouped_ = false;
+    change.set(items_, tree());
+    change.set(open_, true);
+}
 
 DebugFlagsDialog::Tree DebugFlagsDialog::tree() const {
     std::vector<authoring::TreeTableRow> groups;
