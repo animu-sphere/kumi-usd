@@ -1,4 +1,4 @@
-add_executable(kumi-usd main.cpp frame_report.cpp viewport.cpp)
+add_executable(kumi-usd main.cpp frame_report.cpp viewport.cpp utf8.manifest)
 target_link_libraries(kumi-usd PRIVATE kumiusd_host_win32 kumiusd_hgi_vulkan kumiusd_hydra
     kumiusd_agent kumiusd_automation kumiusd_inspection kumiusd_ui hd hio kumihimo::fonts_builtin kumihimo::default_fonts kumiusd_options)
 add_dependencies(kumi-usd kumihimo_vulkan_shaders)
@@ -13,9 +13,11 @@ add_custom_command(TARGET kumi-usd POST_BUILD
     VERBATIM)
 
 # The program finds its views and shaders beside itself. OpenUSD, the renderers and the plugins are not installed.
-install(TARGETS kumi-usd kumi-usd-mcp RUNTIME DESTINATION bin)
-install(DIRECTORY "$<TARGET_FILE_DIR:kumi-usd>/views" "$<TARGET_FILE_DIR:kumi-usd>/shaders" DESTINATION bin)
-install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" "${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md" DESTINATION share/kumi-usd)
+install(TARGETS kumi-usd kumi-usd-mcp RUNTIME DESTINATION bin COMPONENT program)
+install(DIRECTORY "$<TARGET_FILE_DIR:kumi-usd>/views" "$<TARGET_FILE_DIR:kumi-usd>/shaders" DESTINATION bin
+    COMPONENT program)
+install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" "${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md" DESTINATION share/kumi-usd
+    COMPONENT program)
 
 set(runtime_path)
 foreach(directory IN LISTS KUMIUSD_RUNTIME_PATH)

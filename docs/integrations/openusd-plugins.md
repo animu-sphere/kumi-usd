@@ -43,7 +43,7 @@ Four file format plugins, one each for PLY, SPZ, SOG and `.splat`. KumiUSD does 
 | --- | --- |
 | Storm is the renderer | It draws nothing for the splats, and neither OpenUSD nor KumiUSD says so. The rest of the scene is drawn. The tree, the properties and the framing do not depend on the renderer |
 | A plugin is missing | The rest of a stage opens, with a warning that names the file and says that its format cannot be determined. A splat file by itself does not open, and the stage before it stays |
-| A plugin was built for OpenUSD 26.05 | The same, and the message also names the plugin that failed to load. OpenUSD passes on the reason in the system's code page, so it is unreadable if Windows is not in English |
+| A plugin was built for OpenUSD 26.05 | The same, and the message also names the plugin that failed to load. |
 | A PLY file holds a mesh, or a file is damaged | It does not open, and the message has the plugin's reason with its code, such as `GSPLY-E001` |
 
 Known limits:

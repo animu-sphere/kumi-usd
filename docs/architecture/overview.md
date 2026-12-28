@@ -47,7 +47,7 @@ OpenUSD's HgiVulkan creates the GPU device, and the others [borrow it](gpu-prese
 | OpenUSD SDK | An OpenStrata runtime, [pinned by digest](../reference/dependencies.md#openusd-sdk) |
 | Combining exact builds of KumiUSD, renderers and plugins | A Formation, OpenStrata's file that names a runtime, components and a command by digest. KumiUSD is one of the components, so a renderer's or plugin's repository [can start it](../integrations/openusd-plugins.md#start-kumiusd-from-another-project), as it can usdview |
 | Daily build and tests | CMake alone. `ost build` runs the same CMake project, and is needed only to pack KumiUSD as a component |
-| Package for people who only want to use KumiUSD | Not a Formation. It is to contain everything it needs, made from the same install rules and pinned parts |
+| [Package](../guides/build.md#package) for people who only want to use KumiUSD | Not a Formation. It contains everything it needs, and is made from the same install rules and pinned parts |
 
 **Why a Formation.** It refuses parts that were built for another runtime before anything starts. OpenUSD itself would notice only while loading them, or not at all. It also records which builds ran. The alternative, a list of directories in `PXR_PLUGINPATH_NAME`, does neither.
 
