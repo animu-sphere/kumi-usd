@@ -126,7 +126,9 @@ The [package](../guides/build.md#package) is Validated on the computer that buil
 - Every DLL came from the package or from Windows.
 - The place of MaterialX's library that the OpenUSD SDK has built in was made invalid, because it can exist on that computer.
 
-The published package of [0.1.0](https://github.com/animu-sphere/kumi-usd/releases/tag/v0.1.0), which the [release workflow](../guides/release.md) made on a GitHub-hosted runner, passed the same check on that computer on 2026-12-29, after it was downloaded from the release. So did the package of the dry run before it.
+This was repeated on the same day with the [current OpenUSD SDK](dependencies.md#openusd-sdk), which all tests of `ctest --preset windows-release` also passed.
+
+The published package of [0.1.0](https://github.com/animu-sphere/kumi-usd/releases/tag/v0.1.0), which the [release workflow](../guides/release.md) made on a GitHub-hosted runner with the earlier build of the SDK, passed the same check on that computer on 2026-12-29, after it was downloaded from the release. So did the package of the dry run before it.
 
 Tried by hand on 2026-12-28, with Merlin 0.18.8: starting without a stage and cancelling the dialog, a stage that does not exist, and `kumi-usd-mcp`.
 
@@ -143,6 +145,8 @@ Starting KumiUSD as a component of a [Formation](../integrations/openusd-plugins
 - The published package of Merlin 0.16.6, built for a runtime without Vulkan, was refused before KumiUSD started.
 
 On 2026-12-29, with `ost` 0.23.22 and KumiUSD declared as a `tool` instead of a `renderer`, the same components passed the first two of these again. The lock file records the kind `tool`.
+
+On the same day, with `ost` 0.23.23 and a build of the SDK, `sha256:6d1516cb…`, that differs from the [current one](dependencies.md#openusd-sdk) only by lacking one license text, KumiUSD, Merlin 0.18.9 and the USD 3DGS plugins 0.13.0 were packed again and passed the first two of these. From the second start on, the unpacked runtime was used again, and a file added to it was refused.
 
 Not exercised: another computer, components from a registry, and other renderers and plugins.
 

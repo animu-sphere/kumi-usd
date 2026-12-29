@@ -1,0 +1,4 @@
+# Runs when the package is made, and records which source it was made from.
+execute_process(COMMAND git -C "@PROJECT_SOURCE_DIR@" describe --always --dirty --abbrev=40 --match=
+    OUTPUT_VARIABLE revision OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+file(WRITE "${CMAKE_INSTALL_PREFIX}/REVISION.txt" "https://github.com/animu-sphere/kumi-usd ${revision}\n")
