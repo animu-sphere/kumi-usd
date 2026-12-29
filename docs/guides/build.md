@@ -36,7 +36,7 @@ kumi-usd --version
 
 Without a stage, a dialog asks for one. Without `--camera`, a free camera frames the whole stage. `--unloaded` leaves out payloads, and `--mask` all prims but these, their ancestors and their descendants ([loading](../architecture/stage-session.md#implemented-loading)). The File menu opens another stage, and reopens or reloads the current one from disk; the Edit menu loads and unloads the payloads of the selected prims ([menus and shortcuts](../architecture/commands.md#menus-and-shortcuts)). Space plays and stops, and Left and Right [step through the frames](../architecture/stage-session.md#implemented-timeline). `--agent` [lets agents connect](agents.md) from the start. `--trace` records the commands of the session, and `--repeat` [repeats them](../architecture/automation.md#implemented-command-trace). Click to [select in the view](../architecture/stage-session.md#implemented-picking), and move the camera with [Alt and the mouse](../architecture/stage-session.md#implemented-camera). The menus over the viewport choose [how it shows the stage](../architecture/stage-session.md#implemented-display). The default renderer is Storm, `HdStormRendererPlugin`, and the Renderer menu [switches to others](../architecture/stage-session.md#implemented-renderer-controls). The `run` target sets up the environment. Git Bash rewrites arguments that start with `/`, such as prim paths, unless `MSYS_NO_PATHCONV=1` is set. To start `kumi-usd.exe` another way, first add the SDK's `bin` and `lib` directories and the Python directory to `PATH`.
 
-After fetching OpenUSD again because its pin moved, build once with `--clean-first`, and clean the builds of Merlin and the USD 3DGS plugins under `build/` too. All files of the SDK have the same old date, so Ninja does not notice that they changed.
+After fetching OpenUSD again because its pin moved, build once with `--clean-first`, and clean the builds of Merlin, Lotus and the USD 3DGS plugins under `build/` too. All files of the SDK have the same old date, so Ninja does not notice that they changed.
 
 To build against a local Kumihimo checkout, configure with `-DFETCHCONTENT_SOURCE_DIR_KUMIHIMO=<path>`.
 
@@ -51,6 +51,18 @@ cmake --build --preset windows-release --target run
 ```
 
 To start `kumi-usd.exe` another way, also add `install/hydra-merlin/lib/usd/hdMerlin/resources` to `PXR_PLUGINPATH_NAME`, and pass `--renderer HdMerlinRendererPlugin`.
+
+## Lotus
+
+[Hydra Lotus](../integrations/openusd-plugins.md#hydra-lotus), a path tracer, is optional too, and is set up in the same way:
+
+```powershell
+tools/setup-lotus.ps1                          # Builds the pinned Lotus into install/hydra-lotus.
+cmake --preset windows-release -DKUMIUSD_RUN_RENDERER=HdLotusRendererPlugin
+cmake --build --preset windows-release --target run
+```
+
+Its plugin directory is `install/hydra-lotus/lib/usd/hdLotus/resources`.
 
 ## Gaussian splats
 
@@ -108,7 +120,7 @@ ctest --preset windows-release
 
 To build without any tests, configure with `-DBUILD_TESTING=OFF`.
 
-`native.storm_scene_window`, `native.merlin_scene_window`, `native.renderer_controls` and `native.gaussian_splats` open a window, so they need a desktop session, a Vulkan 1.3 device and the Khronos validation layer. They fail, rather than skip, when validation is not active. They ignore the mouse and keyboard, so the desktop can be used meanwhile. The Storm test fails now and then because of a [known defect](../reports/2026-12-27-storm-blank-viewport.md). `native.renderer_controls` uses a small renderer that is built with the tests, and the first two switch to it and back. The Merlin test is listed as disabled if Merlin was not installed when CMake configured, and the test with splats if Merlin or the USD 3DGS plugins were not.
+`native.storm_scene_window`, `native.merlin_scene_window`, `native.lotus_scene_window`, `native.renderer_controls` and `native.gaussian_splats` open a window, so they need a desktop session, a Vulkan 1.3 device and the Khronos validation layer. They fail, rather than skip, when validation is not active. They ignore the mouse and keyboard, so the desktop can be used meanwhile. The Storm test fails now and then because of a [known defect](../reports/2026-12-27-storm-blank-viewport.md). `native.renderer_controls` uses a small renderer that is built with the tests, and the first two switch to it and back. The tests of Merlin and of Lotus are listed as disabled if that renderer was not installed when CMake configured, and the test with splats if Merlin or the USD 3DGS plugins were not.
 
 ### Published scenes
 

@@ -3,7 +3,7 @@ add_executable(kumi-usd main.cpp application.cpp application/agents.cpp applicat
 # The program's own checks and benchmarks, which its command line starts. They operate the same window as a person.
 set(tests "${PROJECT_SOURCE_DIR}/tests/native")
 target_sources(kumi-usd PRIVATE ${tests}/agent.cpp ${tests}/camera.cpp ${tests}/display.cpp ${tests}/expect.cpp
-    ${tests}/input.cpp ${tests}/observations.cpp ${tests}/panels.cpp ${tests}/picking.cpp ${tests}/pixels.cpp
+    ${tests}/input.cpp ${tests}/observations.cpp ${tests}/panels.cpp ${tests}/path_tracer.cpp ${tests}/picking.cpp ${tests}/pixels.cpp
     ${tests}/renderer.cpp ${tests}/scene.cpp ${tests}/smoke.cpp ${tests}/splats.cpp ${tests}/stage.cpp
     ${tests}/window.cpp "${PROJECT_SOURCE_DIR}/benchmarks/native/benchmarks.cpp")
 target_include_directories(kumi-usd PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

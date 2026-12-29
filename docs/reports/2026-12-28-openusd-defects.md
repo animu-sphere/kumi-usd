@@ -1,10 +1,10 @@
 # Defects found in OpenUSD 26.08
 
-**Status:** open in OpenUSD, worked around or accepted in KumiUSD. Not reported to OpenUSD yet. Written on 2026-12-28.
+**Status:** open in OpenUSD, worked around or accepted in KumiUSD. Not reported to OpenUSD yet, except for [one that is fixed there](#usdrecord-does-not-find-storm-by-its-name). Written on 2026-12-28, and added to on 2026-12-29.
 
 This page collects what KumiUSD met in OpenUSD itself, so that it can be reported there and checked again when the pin moves. The first two were found with the [renderer's other outputs](../architecture/gpu-presentation.md#outputs-other-than-color), and the third with [Gaussian splats](../integrations/openusd-plugins.md#usd-3dgs-plugins). They are described here in full. The others are described where KumiUSD deals with them.
 
-The configuration is that of the [support matrix](../reference/support-matrix.md#window-with-a-usd-scene): OpenUSD 26.08 from the pinned package, HgiVulkan, an RTX A5000 with driver 597.16, and Windows 11. All were seen through KumiUSD. None was tried in usdview or with OpenGL.
+The configuration is that of the [support matrix](../reference/support-matrix.md#window-with-a-usd-scene): OpenUSD 26.08 from the pinned package, HgiVulkan, an RTX A5000 with driver 597.16, and Windows 11. All but the one with `usdrecord` were seen through KumiUSD, and none of those was tried in usdview or with OpenGL.
 
 ## HgiVulkan does not wait for a resolved depth image
 
@@ -46,6 +46,18 @@ The layer 1.3.290 does not report it. Merlin, which does not draw through Hgi, i
 **A possible fix,** not tried: add `particleField` to the list.
 
 **In KumiUSD.** Nothing works around it. That variable would change how all of a stage reaches Hydra. The test `native.gaussian_splats` expects no highlight, so it fails when OpenUSD is fixed.
+
+## usdrecord does not find Storm by its name
+
+**Seen.** With Merlin or Lotus installed, `usdrecord --renderer Storm` and `--renderer GL` render with one of those instead, without a warning. Only the line `Renderer plugin:` of the output tells.
+
+**Cause, from the source.** [`rendererArgs.py`](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/usdImaging/usdAppUtils/rendererArgs.py) turns `Storm` into `GL`, but then looks for a renderer whose display name is `GL`, while the engine calls it `Storm`. Nothing is found, so the default renderer is used.
+
+**Instead,** name the plugin: `usdrecord --renderer HdStormRendererPlugin`.
+
+**Upstream.** Fixed on `dev` by [`bf7e5de`](https://github.com/PixarAnimationStudios/OpenUSD/commit/bf7e5debebd0dcfd947e9aafc081e275c61ddc27). 26.11.1 does not have the fix.
+
+**In KumiUSD.** No effect: it takes plugin IDs only, and refuses unknown ones. usdview finds Storm by both names, so the [comparison](../performance/baselines.md) with it is not affected.
 
 ## Found earlier
 

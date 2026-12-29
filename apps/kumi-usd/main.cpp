@@ -78,6 +78,8 @@ int wmain(int argc, wchar_t** argv) {
             native::check_background_renderer(options);
         else if (options.smoke && !options.splats.empty())
             native::check_splats(options);
+        else if (options.smoke && options.renderer == "HdLotusRendererPlugin")
+            native::check_path_tracer(options);
         else if (options.smoke)
             native::smoke(options);
         else if (!options.scene_test.empty())
