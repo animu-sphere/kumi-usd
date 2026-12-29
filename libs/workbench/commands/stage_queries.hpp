@@ -14,6 +14,10 @@ inline bool has_camera(const pxr::UsdStageRefPtr& stage, const pxr::SdfPath& pat
     return prim && prim.IsActive() && pxr::UsdGeomCamera(prim);
 }
 
+inline bool in_instance(const pxr::UsdPrim& prim) {
+    return prim.IsInstanceProxy() || prim.IsInPrototype() || prim.IsPrototype();
+}
+
 // By usdview's rule.
 inline bool loadable(const pxr::UsdPrim& prim) {
     return prim && prim.IsActive() && !prim.IsPrototype() && !prim.IsInPrototype() &&

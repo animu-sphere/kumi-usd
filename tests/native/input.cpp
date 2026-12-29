@@ -71,7 +71,8 @@ void press(Application& app, WPARAM code, std::initializer_list<int> held) {
     std::array<BYTE, 256> keys{};
     for (const int key : held) keys[key] = 0x80;
     SetKeyboardState(keys.data());
-    SendMessageW(app.window.handle(), code == VK_F10 ? WM_SYSKEYDOWN : WM_KEYDOWN, code, 1);
+    const bool system = code == VK_F10 || keys[VK_MENU] && !keys[VK_CONTROL];
+    SendMessageW(app.window.handle(), system ? WM_SYSKEYDOWN : WM_KEYDOWN, code, 1);
     SetKeyboardState(std::array<BYTE, 256>{}.data());
     app.dispatch_input();
 }

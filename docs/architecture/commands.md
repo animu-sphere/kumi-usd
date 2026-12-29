@@ -62,7 +62,8 @@ The edit kind changes the stage but reaches nothing outside the session, because
 | `stage.reload` | Reads the layers of the current stage again [from disk](stage-session.md#implemented-loading), and keeps its session layer | External access |
 | `prims.load` | Loads the payloads of prims and of all below them, or unloads them | External access |
 | `variant.set` | Selects a variant of a prim [in the session layer](stage-session.md#implemented-edits), or removes the selection there | Edit |
-| `prims.visibility` | Makes prims invisible or as visible as their parent [in the session layer](stage-session.md#implemented-edits), or removes what the session says about it | Edit |
+| `prims.visibility` | Makes prims invisible, as visible as their parent, visible whatever hides them, or the only visible ones [in the session layer](stage-session.md#implemented-edits), or removes what the session says about it | Edit |
+| `prims.reset_visibility` | Removes all that the session layer says about visibility | Edit |
 | `prims.guides` | Shows or hides the guides of cameras in the session layer | Edit |
 | `selection.set` | Replaces the selected prims, with [point instances](stage-session.md#implemented-picking) if given, and expands their ancestors in the prim tree | View state |
 | `property.select` | Selects a property of the one selected prim, [to inspect it](stage-session.md#implemented-inspector), or none | View state |
@@ -121,8 +122,12 @@ The viewer-only mode leaves out the prim tree, the properties, the inspector, th
 | File > Reopen Stage | Ctrl+Shift+R | `stage.reopen` |
 | File > Reload All Layers | Ctrl+R | `stage.reload` |
 | File > Quit | Ctrl+Q | None; closes the window |
-| Edit > Remove Session Visibility | | `prims.visibility`, for the selected prims |
 | Edit > Load, Edit > Unload | | `prims.load`, for the selected prims |
+| Edit > Make Visible | Shift+H | `prims.visibility`, for the selected prims |
+| Edit > Vis Only | Alt+H | The same |
+| Edit > Make Invisible | Ctrl+H | The same |
+| Edit > Remove Session Visibility | Ctrl+U | The same |
+| Edit > Reset All Session Visibility | Shift+U | `prims.reset_visibility` |
 | Window > Toggle Viewer-Only Mode | F11 | None; hides or shows the panels around the viewport |
 | Window > Debug Flags | | `debug.flag`, at once for each flag in the dialog |
 | Window > Hydra Scene Debugger | | None; shows or hides [the panel](stage-session.md#implemented-hydra-scene-debugger-and-debug-flags), which only looks |

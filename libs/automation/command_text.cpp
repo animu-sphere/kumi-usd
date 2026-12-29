@@ -32,6 +32,7 @@ template<class V> void fields(SetVisibility& command, V&& visit) {
     visit("paths", command.paths);
     visit("visibility", command.visibility);
 }
+template<class V> void fields(ResetVisibility&, V&&) {}
 template<class V> void fields(ShowGuides& command, V&& visit) {
     visit("paths", command.paths);
     visit("shown", command.shown);

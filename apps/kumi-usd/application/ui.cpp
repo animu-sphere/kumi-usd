@@ -114,13 +114,18 @@ void Application::mount_window() {
     const auto load = [this](bool loaded) { requested.push_back(workbench::LoadPrims{workbench.selection(), loaded}); };
     item("prims.load", "Load", [load] { load(true); }, *loadable);
     item("prims.unload", "Unload", [load] { load(false); }, *loadable);
+    has_visibility = runtime->state("has-visibility", workbench.selection_has_visibility());
     visibility_set = runtime->state("visibility-set", workbench.selection_has_session_visibility());
-    item(
-        "prims.remove_visibility", "Remove Session Visibility",
-        [this] {
-            requested.push_back(workbench::SetVisibility{workbench.selection(), workbench::Visibility::from_files});
-        },
-        *visibility_set);
+    const auto set_visibility = [this](workbench::Visibility visibility) {
+        return [this, visibility] { requested.push_back(workbench::SetVisibility{workbench.selection(), visibility}); };
+    };
+    using enum workbench::Visibility;
+    item("prims.make_visible", "Make Visible", set_visibility(visible), *has_visibility);
+    item("prims.vis_only", "Vis Only", set_visibility(only), *has_visibility);
+    item("prims.make_invisible", "Make Invisible", set_visibility(invisible), *has_visibility);
+    item("prims.remove_visibility", "Remove Session Visibility", set_visibility(from_files), *visibility_set);
+    item("prims.reset_visibility", "Reset All Session Visibility",
+         [this] { requested.push_back(workbench::ResetVisibility{}); });
     item("app.quit", "Quit", [this] { window.close(); });
     // Opens the menu, or closes it while it is open.
     const auto menu = [&](const char* id, const char* label, const char* key, Text& open) {
@@ -213,11 +218,14 @@ void Application::show_diagnostics(const std::vector<usd::Diagnostic>& diagnosti
 
 void Application::show_editable() {
     const bool can_load = workbench.selection_loadable();
-    const bool has_visibility = workbench.selection_has_session_visibility();
-    if (loadable->read() == can_load && visibility_set->read() == has_visibility) return;
+    const bool can_change = workbench.selection_has_visibility();
+    const bool can_remove = workbench.selection_has_session_visibility();
+    if (loadable->read() == can_load && has_visibility->read() == can_change && visibility_set->read() == can_remove)
+        return;
     take(runtime->update([&](authoring::Change& change) {
         change.set(*loadable, can_load);
-        change.set(*visibility_set, has_visibility);
+        change.set(*has_visibility, can_change);
+        change.set(*visibility_set, can_remove);
     }));
     changed = true;
 }

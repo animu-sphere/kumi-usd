@@ -38,7 +38,11 @@ view Window {
     command stage.reload
     command prims.load
     command prims.unload
+    command prims.make_visible
+    command prims.vis_only
+    command prims.make_invisible
     command prims.remove_visibility
+    command prims.reset_visibility
     command app.quit
     // The menus are laid out and named as in usdview. The key of the bar's open menu; empty while all are closed.
     input open_menu: string

@@ -77,12 +77,14 @@ struct SetVariant {
     std::string variant_set;
     std::string variant;
 };
-// Makes prims invisible, with all below them, or lets them be as visible as their parent, in the session layer and at
-// every time. Leaves out prims that have no say, and is refused if none has: those must be active and imageable, and not
-// in an instance, which shares its content with others.
+// Makes prims visible or invisible, with all below them, in the session layer and at every time. Leaves out prims that
+// have no say, and is refused if none has: those must be active and imageable, and not in an instance, which shares its
+// content with others.
 enum class Visibility {
-    inherited,
+    inherited, // As visible as their parent.
     invisible,
+    visible,    // Also shows the ancestors that hide them at the current time. What else those hid stays hidden.
+    only,       // First resets all visibility as ResetVisibility does, and hides everything but these.
     from_files, // Removes what the session says, so that the files decide again.
 };
 struct SetVisibility {
@@ -90,6 +92,11 @@ struct SetVisibility {
     static constexpr Kind kind = Kind::edit;
     pxr::SdfPathVector paths;
     Visibility visibility = Visibility::invisible;
+};
+// Removes all that the session layer says about the visibility of prims, so that the files decide again.
+struct ResetVisibility {
+    static constexpr std::string_view id = "prims.reset_visibility";
+    static constexpr Kind kind = Kind::edit;
 };
 // Shows or hides the guides of cameras, in the session layer. Leaves out other prims, and is refused if there is no
 // active camera, or only ones in an instance.
@@ -323,12 +330,13 @@ struct SetDebugFlag {
     bool on = true;
 };
 using Command =
-    std::variant<OpenStage, ReopenStage, ReloadLayers, LoadPrims, SetVariant, SetVisibility, ShowGuides, SelectPrims,
-                 SetPickMode, ShowPrimInfo, SelectProperty, ExpandPrim, SearchPrims, ShowPrimKinds, SliceValue, SetTime,
-                 SetPlaying, StepTime, SetPlaybackRange, UseCamera, OrbitCamera, PanCamera, ZoomCamera, FrameSelection,
-                 ToggleFramedView, ResetCamera, SetFieldOfView, SetClipping, LockAspect, ShowCameraGuides, SetShading,
-                 SetComplexity, ShowPurposes, SetLights, ShowBoundingBoxes, SetBackground, ShowHeadsUp, ShowOutput,
-                 UseRenderer, SetRendererSettings, PauseRenderer, StopRenderer, SetDebugFlag>;
+    std::variant<OpenStage, ReopenStage, ReloadLayers, LoadPrims, SetVariant, SetVisibility, ResetVisibility,
+                 ShowGuides, SelectPrims, SetPickMode, ShowPrimInfo, SelectProperty, ExpandPrim, SearchPrims,
+                 ShowPrimKinds, SliceValue, SetTime, SetPlaying, StepTime, SetPlaybackRange, UseCamera, OrbitCamera,
+                 PanCamera, ZoomCamera, FrameSelection, ToggleFramedView, ResetCamera, SetFieldOfView, SetClipping,
+                 LockAspect, ShowCameraGuides, SetShading, SetComplexity, ShowPurposes, SetLights, ShowBoundingBoxes,
+                 SetBackground, ShowHeadsUp, ShowOutput, UseRenderer, SetRendererSettings, PauseRenderer, StopRenderer,
+                 SetDebugFlag>;
 
 std::string_view id(const Command&);
 Kind kind(const Command&);
@@ -425,6 +433,8 @@ public:
     const PrimKinds& prim_kinds() const { return session_.browsing.kinds; }
     // Whether LoadPrims would accept the selected prims.
     bool selection_loadable() const;
+    // Whether SetVisibility would accept the selected prims.
+    bool selection_has_visibility() const;
     // Whether the session layer says something about the visibility of a selected prim, which SetVisibility can remove.
     bool selection_has_session_visibility() const;
     // The rows of the prim tree at the current time. A new object only when they changed. Changes that are not settled
@@ -508,6 +518,7 @@ private:
     Result run(const LoadPrims&);
     Result run(const SetVariant&);
     Result run(const SetVisibility&);
+    Result run(const ResetVisibility&);
     Result run(const ShowGuides&);
     Result run(const SelectPrims&);
     Result run(const SetPickMode&);
@@ -565,9 +576,11 @@ private:
     void use(FreeCamera);
     View view() const;
     Result succeeded(std::vector<usd::Diagnostic> = {}) const;
-    // Edits those of the prims that `editable` accepts in the session layer. Refused, for the reason, if it accepts none.
+    // Edits those of the prims that `editable` accepts in the session layer, ancestors first, after what `prepare` does.
+    // Refused, for the reason, if it accepts none.
     Result edit_prims(const pxr::SdfPathVector&, const std::function<bool(const pxr::UsdPrim&)>& editable,
-                      const std::function<bool(pxr::UsdPrim)>& edit, std::string reason);
+                      const std::function<bool(pxr::UsdPrim)>& edit, std::string reason,
+                      const std::function<bool()>& prepare = {});
     Result refused(std::string reason) const;
     Result failed(std::string reason) const;
 

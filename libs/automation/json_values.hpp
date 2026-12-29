@@ -29,7 +29,7 @@ constexpr auto names_of(Shading) {
                       "geometry",  "geometry_smooth",      "geometry_flat"};
 }
 constexpr auto names_of(Complexity) { return std::array{"low", "medium", "high", "very_high"}; }
-constexpr auto names_of(Visibility) { return std::array{"inherited", "invisible", "from_files"}; }
+constexpr auto names_of(Visibility) { return std::array{"inherited", "invisible", "visible", "only", "from_files"}; }
 constexpr auto names_of(CameraMask) { return std::array{"none", "partial", "full"}; }
 constexpr auto names_of(Background) { return std::array{"black", "dark_grey", "light_grey", "white"}; }
 
