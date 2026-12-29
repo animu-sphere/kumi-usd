@@ -72,6 +72,8 @@ struct PrimRow {
 struct PrimRows {
     // A search stops here, so that a short text does not list a whole large stage.
     static constexpr std::size_t match_limit = 1000;
+    // Nor can one command expand so much that there are more, because instances can hold more prims than memory.
+    static constexpr std::size_t expand_limit = 1'000'000;
 
     Revision revision = 0; // Of the stage when they were read. Later changes that leave them as they are keep them.
     std::string search;

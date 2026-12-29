@@ -16,6 +16,7 @@
 #include <pxr/usd/sdf/path.h>
 #pragma warning(pop)
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string_view>
@@ -164,6 +165,14 @@ struct ExpandPrim {
     static constexpr Kind kind = Kind::view_state;
     pxr::SdfPath path;
     bool expanded = true;
+};
+// Shows this many levels of children below the stage's root in the prim tree, and collapses all deeper prims. While
+// searching, this applies to that search only. Refused if the tree would get more rows than PrimRows::expand_limit.
+struct ExpandToDepth {
+    static constexpr std::string_view id = "prims.expand_to_depth";
+    static constexpr Kind kind = Kind::view_state;
+    static constexpr int all = std::numeric_limits<int>::max();
+    int depth = 1; // 0 collapses the root too.
 };
 // Limits the prim tree to the prims whose name contains the text, with their ancestors. An empty text ends the search.
 struct SearchPrims {
@@ -357,11 +366,11 @@ struct SetDebugFlag {
 using Command =
     std::variant<OpenStage, ReopenStage, ReloadLayers, LoadPrims, SetVariant, SetVisibility, ResetVisibility,
                  ActivatePrims, SetDrawMode, ShowGuides, SelectPrims, SetPickMode, ShowPrimInfo, SelectProperty,
-                 ExpandPrim, SearchPrims, ShowPrimKinds, SliceValue, SetTime, SetPlaying, StepTime, SetPlaybackRange,
-                 UseCamera, OrbitCamera, PanCamera, ZoomCamera, FrameSelection, ToggleFramedView, ResetCamera,
-                 SetFieldOfView, SetClipping, LockAspect, ShowCameraGuides, SetShading, SetComplexity, ShowPurposes,
-                 SetLights, ShowBoundingBoxes, SetBackground, ShowHeadsUp, ShowOutput, UseRenderer, SetRendererSettings,
-                 PauseRenderer, StopRenderer, SetDebugFlag>;
+                 ExpandPrim, ExpandToDepth, SearchPrims, ShowPrimKinds, SliceValue, SetTime, SetPlaying, StepTime,
+                 SetPlaybackRange, UseCamera, OrbitCamera, PanCamera, ZoomCamera, FrameSelection, ToggleFramedView,
+                 ResetCamera, SetFieldOfView, SetClipping, LockAspect, ShowCameraGuides, SetShading, SetComplexity,
+                 ShowPurposes, SetLights, ShowBoundingBoxes, SetBackground, ShowHeadsUp, ShowOutput, UseRenderer,
+                 SetRendererSettings, PauseRenderer, StopRenderer, SetDebugFlag>;
 
 std::string_view id(const Command&);
 Kind kind(const Command&);
@@ -554,6 +563,7 @@ private:
     Result run(const ShowPrimInfo&);
     Result run(const SelectProperty&);
     Result run(const ExpandPrim&);
+    Result run(const ExpandToDepth&);
     Result run(const SearchPrims&);
     Result run(const ShowPrimKinds&);
     Result run(const SliceValue&);

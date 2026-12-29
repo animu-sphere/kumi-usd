@@ -1,6 +1,7 @@
 #include <workbench/workbench.hpp>
 #pragma warning(push, 0)
 #include <pxr/usd/usd/prim.h>
+#include <pxr/usd/usd/primRange.h>
 #pragma warning(pop)
 #include <algorithm>
 #include <optional>
@@ -127,6 +128,43 @@ Result Workbench::run(const ExpandPrim& command) {
     auto& paths = searching ? browsing.collapsed : browsing.expanded;
     const bool listed = command.expanded != searching;
     if (listed ? paths.insert(command.path).second : paths.erase(command.path) > 0) prim_rows_outdated_ = true;
+    return succeeded();
+}
+
+Result Workbench::run(const ExpandToDepth& command) {
+    if (command.depth < 0) return refused("The depth " + std::to_string(command.depth) + " is negative");
+    const auto depth = std::size_t(command.depth);
+    auto& browsing = session_.browsing;
+    SdfPathSet paths;
+    if (!browsing.search.empty()) {
+        const PrimBrowsing whole{.search = browsing.search, .kinds = browsing.kinds};
+        for (const auto& row : read_prim_rows(stage(), whole, session_.time, revision_).rows)
+            if (row.branch && row.depth > depth) paths.insert(row.path);
+        if (paths != browsing.collapsed) prim_rows_outdated_ = true;
+        browsing.collapsed = std::move(paths);
+        return succeeded();
+    }
+    std::size_t rows = 1; // The root's.
+    // Adds the parents of the prims that get a row. False once there are too many.
+    const auto visit = [&](UsdPrimRange prims) {
+        for (auto prim = prims.begin(); prim != prims.end(); ++prim) {
+            if (++rows > PrimRows::expand_limit) return false;
+            const auto path = prim->GetPath();
+            paths.insert(path.GetParentPath());
+            if (path.GetPathElementCount() >= depth) prim.PruneChildren();
+        }
+        return true;
+    };
+    const auto shown = predicate(browsing.kinds);
+    bool complete = depth == 0 || visit(UsdPrimRange::Stage(stage(), shown));
+    if (depth > 0 && browsing.kinds.prototypes)
+        for (const auto& prototype : stage()->GetPrototypes())
+            complete = complete && visit(UsdPrimRange(prototype, shown));
+    if (!complete)
+        return refused("The prim tree would get more than " + std::to_string(PrimRows::expand_limit) +
+                       " rows. Expand fewer levels");
+    if (paths != browsing.expanded) prim_rows_outdated_ = true;
+    browsing.expanded = std::move(paths);
     return succeeded();
 }
 

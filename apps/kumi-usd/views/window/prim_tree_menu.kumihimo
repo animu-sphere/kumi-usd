@@ -1,7 +1,10 @@
-// The menu over the prim tree, which says what kinds of prims it shows. The commands are those of the view.
+// The menu over the prim tree, which says how deep it is expanded and what kinds of prims it shows.
+// The commands are those of the view.
 component PrimTreeMenu {
     // The key of the open menu; empty while it is closed.
     prop open_menu: string
+    // The open submenu; empty while it is closed.
+    prop open_submenus: list<string>
     prop inactive_shown: bool
     prop prototypes_shown: bool
     prop undefined_shown: bool
@@ -10,10 +13,28 @@ component PrimTreeMenu {
         id: "prim-menus"
         label: "Prim tree menu"
         open: open_menu
+        submenus: open_submenus
         MenuBarMenu {
             key: show
             label: "Show"
             on activate: menu.show
+            MenuItem {
+                key: depth
+                label: "Prim View Depth"
+                on activate: menu.depth
+                MenuItem { key: "1"  label: "Level 1"  shortcut: "Alt+1"  on activate: prims.depth(level: "1") }
+                MenuItem { key: "2"  label: "Level 2"  shortcut: "Alt+2"  on activate: prims.depth(level: "2") }
+                MenuItem { key: "3"  label: "Level 3"  shortcut: "Alt+3"  on activate: prims.depth(level: "3") }
+                MenuItem { key: "4"  label: "Level 4"  shortcut: "Alt+4"  on activate: prims.depth(level: "4") }
+                MenuItem { key: "5"  label: "Level 5"  shortcut: "Alt+5"  on activate: prims.depth(level: "5") }
+                MenuItem { key: "6"  label: "Level 6"  shortcut: "Alt+6"  on activate: prims.depth(level: "6") }
+                MenuItem { key: "7"  label: "Level 7"  shortcut: "Alt+7"  on activate: prims.depth(level: "7") }
+                MenuItem { key: "8"  label: "Level 8"  shortcut: "Alt+8"  on activate: prims.depth(level: "8") }
+                MenuSeparator { }
+                MenuItem { key: all  label: "Expand All"  shortcut: "Alt+9"  on activate: prims.depth(level: "all") }
+                MenuItem { key: none  label: "Collapse All"  shortcut: "Alt+0"  on activate: prims.depth(level: "0") }
+            }
+            MenuSeparator { }
             MenuItem { key: inactive  label: "Inactive Prims"  checked: inactive_shown  on activate: prims.show_inactive }
             MenuItem { key: prototypes  label: "Prototype Prims"  checked: prototypes_shown  on activate: prims.show_prototypes }
             MenuItem { key: undefined  label: "Undefined Prims (Overs)"  checked: undefined_shown  on activate: prims.show_undefined }

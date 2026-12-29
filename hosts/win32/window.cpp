@@ -254,8 +254,8 @@ LRESULT Window::handle_message(UINT type, WPARAM w, LPARAM l) {
             break;
         case WM_SYSKEYDOWN:
             // F10 arrives as a system key, and would open the window's menu instead of the application's. So do letters
-            // with Alt. Others, such as Alt+F4, are the system's.
-            if (w != VK_F10 && (w < 'A' || w > 'Z')) break;
+            // and digits with Alt. Others, such as Alt+F4, are the system's.
+            if (w != VK_F10 && (w < 'A' || w > 'Z') && (w < '0' || w > '9')) break;
             push(KeyDown{w == VK_F10 ? Key::f10 : *key(w), modifiers(), (HIWORD(l) & KF_REPEAT) != 0});
             return 0;
         case WM_SYSCHAR:

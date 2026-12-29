@@ -56,7 +56,10 @@ view Window {
     command window.scene
     // The kinds of prims in the tree, which are checked while it shows them.
     input open_prim_menu: string
+    input open_prim_submenus: list<string>
     command menu.show
+    command menu.depth
+    command prims.depth(level: string)
     input inactive_shown: bool
     input prototypes_shown: bool
     input undefined_shown: bool
@@ -96,6 +99,7 @@ view Window {
                 properties_width: bind(properties_width)
                 PrimTreeMenu {
                     open_menu: open_prim_menu
+                    open_submenus: open_prim_submenus
                     inactive_shown: inactive_shown
                     prototypes_shown: prototypes_shown
                     undefined_shown: undefined_shown

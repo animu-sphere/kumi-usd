@@ -134,6 +134,30 @@ void check_menus(Application& app) {
                "the Show menu shows and hides kinds of prims");
         expect(app.frame(), "the prim tree presents");
     }
+
+    // It also expands the prim tree to a level, and so do Alt and a digit.
+    const auto rows = [&] {
+        app.settle();
+        expect(app.message->read().empty(), "the prim tree expands");
+        return app.workbench.prim_rows()->rows.size();
+    };
+    choose(app, "prim-menus-show", "depth", "none");
+    expect(rows() == 1 && app.open_prim_menu->read().empty() && app.open_prim_submenus->read().empty(),
+           "Collapse All leaves the root alone and closes the menu");
+    choose(app, "prim-menus-show", "depth", "1");
+    const auto level = rows();
+    choose(app, "prim-menus-show", "depth", "all");
+    const auto all = rows();
+    expect(level > 1 && all > level, "Level 1 shows the root's children, and Expand All shows more");
+    press(app, '0', {VK_MENU});
+    expect(rows() == 1, "Alt+0 collapses all");
+    press(app, '1', {VK_MENU});
+    expect(rows() == level, "Alt+1 expands to the first level");
+    press(app, '9', {VK_MENU});
+    expect(rows() == all, "Alt+9 expands all");
+    press(app, '1', {});
+    expect(rows() == all, "a digit alone does nothing");
+    expect(app.frame(), "the expanded prim tree presents");
 }
 
 // The scene debugger looks into the scene that the renderer draws, and follows it.

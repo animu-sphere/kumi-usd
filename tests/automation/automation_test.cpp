@@ -58,6 +58,7 @@ std::vector<Command> commands() {
             ShowPrimInfo{false},
             SelectProperty{"xformOp:translate"},
             ExpandPrim{a, false},
+            ExpandToDepth{ExpandToDepth::all},
             SearchPrims{"\u691c\u7d22"},
             ShowPrimKinds{{false, true, true, true}},
             SliceValue{{4, INT64_MIN, -3}},

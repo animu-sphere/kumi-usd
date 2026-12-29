@@ -95,6 +95,8 @@ The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../
 - **A person resizes the columns** by the borders between the headers, here and in the tables of the properties, the inspector, the scene debugger and the debug flags. A width chosen for the names replaces the estimate, and the table grows with the other columns instead of taking room from the names. The widths last until the window closes. The pointer shows where a border can be dragged. By key, one Tab stop holds the borders of a table: Control with Left or Right goes to the next one, and Left and Right resize.
 - **The columns are read from several threads,** because their values take most of the time. The first row is the root of the stage, which holds its metadata and layers. The search is below the tree, as in usdview.
 - **A search visits the stage** on the main thread. It lists the shown kinds of prims whose name contains the text, ignoring the case of ASCII letters, with their ancestors, and stops after 1000 matches, which the panel says.
+- **Expanding to a level collapses what is deeper,** as in usdview: level 1 shows the root's children, and the root has no level. During a search it applies to the matches, and the tree returns to how it was once the search ends.
+- **Expanding to a level reads every prim down to it.** If the tree would get more than 1,000,000 rows, which a few nested instances can cause, the command is refused and the tree stays as it is.
 - **Selecting a prim expands its ancestors,** so it is in the tree once a search ends.
 - Kumihimo realizes only the rows near the visible ones. It rejects trees deeper than 256 levels, so the panel leaves out what lies deeper; the rows still have it.
 
