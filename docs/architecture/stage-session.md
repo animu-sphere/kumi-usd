@@ -16,7 +16,7 @@ A stage session is the application's unit of work on one opened USD stage. It li
 | --- | --- |
 | Stage | Root layer, session layer, load rules and population mask |
 | Selection | Identified by scene path, plus [point instances](#implemented-picking) or a [property](#implemented-inspector) where needed |
-| Prim tree | Expanded prims, the search and the kinds of prims to show |
+| Prim tree | Expanded prims, the search, the kinds of prims to show, and whether display names are used |
 | Picking | What a click selects, and whether to tell about the prim under the pointer |
 | Time | Current time code, playback range and playback state |
 | Camera | The free camera, or the path of the scene camera in use |
@@ -88,6 +88,7 @@ The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../
 
 - **Browsing reads only the children of expanded prims,** and whether each of those has children. The rows are read again only after [a change that can affect them](#implemented-following-stage-changes).
 - **The Show menu chooses the kinds of prims,** with the items and the defaults of usdview: inactive prims are shown, and undefined prims, abstract prims and prototypes are not. Prims in instances always are. What it hides is not selected any more. The choice lasts for stages that are opened later. A row says if its prim is of one of these kinds, where usdview uses colors.
+- **Prims go by their display names** where they have one, as in usdview, until Use Display Name in the Show menu is turned off. This also lasts for stages that are opened later. The search then looks at the display names instead of the names of these prims. Commands and paths always have the names. usdview shows both in a tooltip, which KumiUSD does not.
 - **The columns are usdview's:** the type, the visibility, the guides of cameras and the draw mode of models, by the rules of its `UsdviewqUtils::PrimInfo` in the pinned revision. V is visible and I invisible at the current time, by the prim's own opinion. If an ancestor hides the prim, its V is dimmed.
 - **A press on V or I [changes it](#implemented-edits),** and does not select the prim. If the prim is selected, all selected prims become the same, where usdview flips each of them. In an instance the letters are only shown. usdview shows an inherited draw mode in italics, which KumiUSD does not.
 - **A press on a draw mode opens a menu** with usdview's choices, default, cards, bounds and origin, and Clear in place of its X button. It applies to the same prims as a press on V or I.
@@ -356,7 +357,7 @@ USD reports changes through notices. The session collects them, settles them at 
 
 | Kept | Read again after |
 | --- | --- |
-| Rows of the prim tree | A resync of a root prim or of one whose parent has a row. During a search or while prototypes are shown, a resync of any prim. Also a change of any visibility, guide visibility or draw mode, and if a shown visibility is animated, of the root. When only the time changes, just the animated ones are read. If the new rows are the same, the former ones stay, so that the panel has nothing to do |
+| Rows of the prim tree | A resync of a root prim or of one whose parent has a row. During a search or while prototypes are shown, a resync of any prim. Also a change of any visibility, guide visibility or draw mode, while display names are used of any metadata of a prim, and if a shown visibility is animated, of the root. When only the time changes, just the animated ones are read. If the new rows are the same, the former ones stay, so that the panel has nothing to do |
 | Properties of the selected prim | A resync of the prim or of an ancestor, and any change of the prim or its properties |
 | Value of the selected property | As the properties of its prim, and a change of the root, because the curve of a spline covers the stage's time range |
 | Metadata of the selected prim or property | As its properties, and for the root of the stage a change of the root |

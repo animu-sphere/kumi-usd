@@ -23,7 +23,7 @@ The tests `workbench` and `ui` need no window or GPU. The native tests operate t
 | Prim tree | Activate and deactivate | M4 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [native](../../tests/native/stage.cpp) |
 | Prim tree | Change the draw mode | M4 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/stage.cpp) |
 | Prim tree | Expand to a level, expand or collapse all | M4 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [native](../../tests/native/window.cpp) |
-| Prim tree | Show display names | Unscheduled | |
+| Prim tree | Show display names | M4 | Works, [without the tooltip](../architecture/stage-session.md#implemented-prim-tree): [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/window.cpp) |
 | Prim tree | Select the stage root, the enclosing model, or a bound material or its binding | Unscheduled | |
 | Properties | List attributes and relationships with values at the current time | M1 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/panels.cpp) |
 | Properties | Metadata, layer stack and composition of the selection | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/panels.cpp) |

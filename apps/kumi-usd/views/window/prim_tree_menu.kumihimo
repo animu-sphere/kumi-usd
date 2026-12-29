@@ -1,4 +1,4 @@
-// The menu over the prim tree, which says how deep it is expanded and what kinds of prims it shows.
+// The menu over the prim tree, which says how deep it is expanded what kinds of prims it shows, and by which names.
 // The commands are those of the view.
 component PrimTreeMenu {
     // The key of the open menu; empty while it is closed.
@@ -9,6 +9,7 @@ component PrimTreeMenu {
     prop prototypes_shown: bool
     prop undefined_shown: bool
     prop abstract_shown: bool
+    prop display_names_used: bool
     MenuBar {
         id: "prim-menus"
         label: "Prim tree menu"
@@ -39,6 +40,7 @@ component PrimTreeMenu {
             MenuItem { key: prototypes  label: "Prototype Prims"  checked: prototypes_shown  on activate: prims.show_prototypes }
             MenuItem { key: undefined  label: "Undefined Prims (Overs)"  checked: undefined_shown  on activate: prims.show_undefined }
             MenuItem { key: abstract  label: "Abstract Prims (Classes)"  checked: abstract_shown  on activate: prims.show_abstract }
+            MenuItem { key: display_names  label: "Use Display Name (Prims)"  checked: display_names_used  on activate: prims.use_display_names }
         }
     }
 }

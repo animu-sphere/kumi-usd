@@ -102,8 +102,8 @@ public:
                           std::string_view command = {});
     // Enables the menu items that change the selected prims, or disables them.
     void show_editable();
-    // Checks the menu items of the kinds of prims that the tree shows.
-    void show_prim_kinds();
+    // Checks the menu items for what the prim tree shows.
+    void show_prim_browsing();
     // Tells about the prim under the pointer. Call after a frame, whose image it reads.
     void show_prim_info();
     // Shows in the scene debugger what the last frame changed in Hydra. While time passes, that waits as show_time() does.
@@ -167,6 +167,7 @@ public:
     std::optional<kumihimo::Signal<bool>> has_visibility;               // Whether a selected prim's can be changed.
     std::optional<kumihimo::Signal<bool>> visibility_set; // Whether the session says something about a selected prim's.
     std::array<std::optional<kumihimo::Signal<bool>>, prim_kinds.size()> kinds_shown;
+    std::optional<kumihimo::Signal<bool>> display_names_used;
     std::optional<ui::PrimPanel> prims;
     std::optional<ui::PropertyPanel> properties;
     std::optional<ui::InspectorPanel> inspector;

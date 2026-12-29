@@ -19,11 +19,14 @@ constexpr auto toggle_visibility_id = "prims.toggle_visibility", toggle_guides_i
 constexpr kumihimo::Color dimmed{0.5f, 0.5f, 0.5f, 1};
 
 std::string describe(const PrimRow& row) {
-    return (row.path.IsAbsoluteRootPath() ? "root" : row.path.GetName()) + (!row.active    ? " (inactive)"
-                                                                            : !row.defined ? " (undefined)"
-                                                                            : row.abstract ? " (abstract)"
-                                                                            : row.unloaded ? " (unloaded)"
-                                                                                           : "");
+    return (row.path.IsAbsoluteRootPath() ? "root"
+            : row.display_name.empty()    ? row.path.GetName()
+                                          : row.display_name) +
+           (!row.active    ? " (inactive)"
+            : !row.defined ? " (undefined)"
+            : row.abstract ? " (abstract)"
+            : row.unloaded ? " (unloaded)"
+                           : "");
 }
 
 // About how wide the first column must be to show every name whole. Measuring the text of every row would cost more than

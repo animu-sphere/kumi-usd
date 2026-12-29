@@ -73,6 +73,7 @@ The edit kind changes the stage but reaches nothing outside the session, because
 | `prims.expand_to_depth` | Expands the [prim tree](stage-session.md#implemented-prim-tree) to a level and collapses all deeper prims | View state |
 | `prims.search` | Limits the prim tree to prims whose name contains a text | View state |
 | `prims.show` | Chooses the kinds of prims [in the prim tree](stage-session.md#implemented-prim-tree), and deselects those it hides | View state |
+| `prims.use_display_names` | Chooses whether prims go by their display names in the prim tree and its search | View state |
 | `value.slice` | Chooses which elements to list of the selected property's array | View state |
 | `pick.mode` | Chooses [what a click in the view selects](stage-session.md#implemented-picking) | View state |
 | `pick.info` | Shows or hides information about the prim under the pointer | View state |
@@ -139,6 +140,7 @@ The viewer-only mode leaves out the prim tree, the properties, the inspector, th
 | Show > Prim View Depth > Level 1 to Level 8 | Alt+1 to Alt+8 | `prims.expand_to_depth` |
 | Show > Prim View Depth > Expand All, Collapse All | Alt+9, Alt+0 | The same |
 | Show > Inactive Prims, Prototype Prims, Undefined Prims, Abstract Prims | | `prims.show` |
+| Show > Use Display Name (Prims) | | `prims.use_display_names` |
 | Renderer > one of the renderers | | `renderer.use` |
 | Renderer > Hydra Settings | | `renderer.settings`, at once for one that is on or off, and after the dialog for the others |
 | Renderer > Hydra AOVs | | `view.aov` |

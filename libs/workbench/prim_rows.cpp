@@ -40,7 +40,8 @@ bool has_draw_mode(const UsdPrim& prim) {
 }
 
 // What usdview's further columns show, by its rules in UsdviewqUtils::PrimInfo.
-void read_columns(const UsdPrim& prim, double time, PrimRow& row) {
+void read_columns(const UsdPrim& prim, double time, bool display_names, PrimRow& row) {
+    if (display_names && !prim.IsPseudoRoot()) row.display_name = one_line(prim.GetDisplayName());
     row.in_instance = prim.IsInstanceProxy() || prim.IsInPrototype() || prim.IsPrototype();
     if (!row.active) return;
     if (const UsdGeomImageable imageable{prim}) {
@@ -107,7 +108,9 @@ void search(const UsdStageRefPtr& stage, const PrimBrowsing& browsing, PrimRows&
         for (const auto& prim : prims) {
             lineage.resize(prim.GetPath().GetPathElementCount());
             lineage.emplace_back(prim, false);
-            if (TfStringToLowerAscii(prim.GetName().GetString()).find(wanted) == std::string::npos) continue;
+            auto name = browsing.display_names ? prim.GetDisplayName() : std::string();
+            if (name.empty()) name = prim.GetName().GetString();
+            if (TfStringToLowerAscii(name).find(wanted) == std::string::npos) continue;
             if (result.matches == PrimRows::match_limit) return false;
             ++result.matches;
             for (std::size_t i = 0; i < lineage.size(); ++i)
@@ -165,7 +168,7 @@ PrimRows read_prim_rows(const UsdStageRefPtr& stage, const PrimBrowsing& browsin
     // Resolving values takes most of the time, and OpenUSD reads a stage from several threads safely.
     WorkParallelForN(result.rows.size(), [&](std::size_t begin, std::size_t end) {
         for (auto i = begin; i < end; ++i)
-            read_columns(stage->GetPrimAtPath(result.rows[i].path), time, result.rows[i]);
+            read_columns(stage->GetPrimAtPath(result.rows[i].path), time, browsing.display_names, result.rows[i]);
     });
     pass_down_visibility(result.rows);
     result.animated = std::ranges::any_of(result.rows, &PrimRow::visibility_animated);

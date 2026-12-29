@@ -61,6 +61,7 @@ std::vector<Command> commands() {
             ExpandToDepth{ExpandToDepth::all},
             SearchPrims{"\u691c\u7d22"},
             ShowPrimKinds{{false, true, true, true}},
+            UseDisplayNames{false},
             SliceValue{{4, INT64_MIN, -3}},
             SetTime{0.1},
             SetPlaying{true},

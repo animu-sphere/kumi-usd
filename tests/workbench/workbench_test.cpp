@@ -92,6 +92,7 @@ void declares_commands() {
     check(id(ExpandToDepth{}) == "prims.expand_to_depth" && kind(ExpandToDepth{}) == Kind::view_state);
     check(id(ExpandPrim{}) == "prims.expand" && kind(ExpandPrim{}) == Kind::view_state);
     check(id(SearchPrims{}) == "prims.search" && kind(SearchPrims{}) == Kind::view_state);
+    check(id(UseDisplayNames{}) == "prims.use_display_names" && kind(UseDisplayNames{}) == Kind::view_state);
     check(id(ShowPrimKinds{}) == "prims.show" && kind(ShowPrimKinds{}) == Kind::view_state);
     check(id(SliceValue{}) == "value.slice" && kind(SliceValue{}) == Kind::view_state);
     check(id(StepTime{}) == "time.step" && kind(StepTime{}) == Kind::view_state);
@@ -1103,6 +1104,60 @@ def Xform "Off" (kind = "component"; active = false) {}
     check_refused(workbench, {SetDrawMode{}});
 }
 
+void uses_display_names() {
+    const auto layer = SdfLayer::CreateAnonymous("names.usda");
+    check(layer->ImportFromString(R"(#usda 1.0
+def Xform "Named" (displayName = "Left Door") {
+    def Cube "Plain" {}
+}
+def Cube "Off" (
+    active = false
+    displayName = "Two\nlines"
+) {}
+def Xform "Instance" (
+    instanceable = true
+    references = </Named>
+) {}
+)"));
+    Workbench workbench;
+    check_refused(workbench, {UseDisplayNames{false}}); // Without a stage.
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier()}});
+    const auto names = [&] {
+        std::string result;
+        for (const auto& row : workbench.prim_rows()->rows) result += row.path.GetName() + "=" + row.display_name + ";";
+        return result;
+    };
+    const auto search = [&](const char* text) {
+        check_succeeds(workbench, {SearchPrims{text}});
+        return workbench.prim_rows()->matches;
+    };
+    check(workbench.uses_display_names());
+    check(names() == "/=;Named=Left Door;Off=Two lines;Instance=Left Door;");
+    // A search goes by what is shown.
+    check(search("left d") == 2 && search("named") == 0 && search("plain") == 2);
+    check_succeeds(workbench, {UseDisplayNames{false}});
+    check(search("left d") == 0 && search("named") == 1 && search("plain") == 2 && search("") == 0);
+    check(names() == "/=;Named=;Off=;Instance=;");
+    // Then a changed one makes no difference, but once they are used again it does.
+    auto rows = workbench.prim_rows();
+    workbench.stage()->GetPrimAtPath(SdfPath("/Named")).SetDisplayName("Right Door");
+    workbench.settle();
+    check(workbench.prim_rows() == rows);
+    // Another stage is shown the same way.
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier()}});
+    check(!workbench.uses_display_names());
+    check_succeeds(workbench, {UseDisplayNames{true}});
+    rows = workbench.prim_rows();
+    check_succeeds(workbench, {UseDisplayNames{true}});
+    check(workbench.prim_rows() == rows);
+    workbench.stage()->GetPrimAtPath(SdfPath("/Named")).SetDisplayName("Back Door");
+    workbench.settle();
+    check(names().find("Named=Back Door;") != std::string::npos);
+    workbench.stage()->GetPrimAtPath(SdfPath("/Named")).SetDisplayName("");
+    workbench.settle();
+    check(names().find("Named=;") != std::string::npos);
+}
+
 void expands_to_a_depth() {
     const auto layer = SdfLayer::CreateAnonymous("deep.usda");
     check(layer->ImportFromString(R"(#usda 1.0
@@ -1331,6 +1386,7 @@ def Material "Look"
     SdfPathSet expanded{SdfPath::AbsoluteRootPath()};
     std::string search;
     PrimKinds kinds;
+    bool display_names = true;
     int compared = 0, properties_compared = 0;
     for (int i = 0; i < 1500; ++i) {
         // Several edits can be settled at once.
@@ -1400,6 +1456,7 @@ def Material "Look"
             if (action == 10)
                 prim.CreateRelationship(TfToken("friend")).SetTargets({SdfPath(paths[pick(paths.size())])});
             if (action == 11) prim.SetMetadata(TfToken("comment"), std::to_string(number));
+            if (action == 11 && pick(2)) prim.SetDisplayName(pick(3) ? "Name " + std::to_string(number) : "");
         }
         workbench.settle();
         std::erase_if(expanded, [&](const SdfPath& path) { return !stage->GetPrimAtPath(path); });
@@ -1421,6 +1478,10 @@ def Material "Look"
             for (const auto& each : workbench.selection())
                 check(kinds == before || shows(kinds, stage->GetPrimAtPath(each)));
         }
+        if (pick(10) == 0) {
+            display_names = !display_names;
+            check_succeeds(workbench, {UseDisplayNames{display_names}});
+        }
         if (pick(20) == 0) {
             search = search.empty() ? "e" : "";
             check_succeeds(workbench, {SearchPrims{search}});
@@ -1429,7 +1490,9 @@ def Material "Look"
         const auto selection = workbench.selection();
         const auto selected = selection.empty() ? SdfPath() : selection.front();
         check(*workbench.prim_rows() ==
-              read_prim_rows(stage, {.expanded = expanded, .search = search, .kinds = kinds}, workbench.time(), 0));
+              read_prim_rows(stage,
+                             {.expanded = expanded, .search = search, .kinds = kinds, .display_names = display_names},
+                             workbench.time(), 0));
         check(workbench.property_rows()->prim == selected &&
               workbench.property_rows()->rows == read_property_rows(stage, selected, 0, 0).rows &&
               workbench.property_rows()->variant_sets == read_property_rows(stage, selected, 0, 0).variant_sets &&
@@ -3149,6 +3212,7 @@ int main(int argc, char** argv) {
         activates_prims();
         changes_draw_modes();
         expands_to_a_depth();
+        uses_display_names();
         keeps_what_did_not_change(argv[1]);
         agrees_with_a_new_reading();
         keeps_bounds_in_parts();
