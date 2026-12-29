@@ -14,7 +14,8 @@ using Items = authoring::SharedRows<authoring::TreeTableRow>;
 namespace {
 
 constexpr auto tree_id = "prims"; // In the view.
-constexpr auto toggle_visibility_id = "prims.toggle_visibility", toggle_guides_id = "prims.toggle_guides";
+constexpr auto toggle_visibility_id = "prims.toggle_visibility", toggle_guides_id = "prims.toggle_guides",
+               open_draw_modes_id = "prims.open_draw_modes";
 constexpr kumihimo::Color dimmed{0.5f, 0.5f, 0.5f, 1};
 
 std::string describe(const PrimRow& row) {
@@ -80,7 +81,9 @@ authoring::TreeTableRow item_of(const PrimRow& row) {
         shown_cell(row, row.visibility, row.visibility == visible && row.hidden_above, toggle_visibility_id));
     item.cells.push_back(
         shown_cell(row, row.guides, row.visibility == invisible || row.hidden_above, toggle_guides_id));
-    item.cells.push_back({row.draw_mode});
+    authoring::DataGridCell draw_mode{row.draw_mode};
+    if (!row.draw_mode.empty()) draw_mode.activate = open_draw_modes_id; // Only models that can be edited have one.
+    item.cells.push_back(std::move(draw_mode));
     // Kumihimo rejects deeper trees, so what lies deeper is left out.
     if (row.branch && row.depth < kumihimo::max_tree_depth) {
         item.expanded = row.expanded;
@@ -201,7 +204,10 @@ PrimPanel::PrimPanel(authoring::Runtime& runtime, authoring::LoadedView view, Su
       items_(runtime.state("prim-items", share({}))),
       selected_(runtime.state("prim-selection", std::vector<std::string>{})),
       search_(runtime.state("prim_search", take(runtime.text_edit_state("")))),
-      summary_(runtime.state("prim-summary", std::string())), names_(names_width({})),
+      summary_(runtime.state("prim-summary", std::string())), draw_modes_open_(runtime.state("draw-modes-open", false)),
+      draw_mode_cell_(runtime.state("draw-mode-cell", std::string(tree_id))),
+      draw_mode_(runtime.state("draw-mode", std::string())),
+      draw_mode_edited_(runtime.state("draw-mode-edited", false)), names_(names_width({})),
       widths_(runtime.state("prim_widths", authoring::ColumnWidths{})),
       width_(runtime.state("prim-table-width", table_width(names_, {}))) {
     const auto command = [&](const char* id, const char* label, std::function<void(authoring::Change&)> run) {
@@ -218,6 +224,16 @@ PrimPanel::PrimPanel(authoring::Runtime& runtime, authoring::LoadedView view, Su
         authoring::Command(toggle_guides_id, "Show or hide guides").run([this](authoring::Change& change) {
             toggle_guides(change);
         })));
+    take(runtime.command(
+        authoring::Command(open_draw_modes_id, "Choose draw mode").run([this](authoring::Change& change) {
+            open_draw_modes(change);
+        })));
+    view_.command("prims.draw_mode",
+                  take(runtime.command(authoring::Command("prims.draw_mode", "Change draw mode")
+                                           .parameter({.name = "mode", .type = kumihimo::CommandParameterType::string})
+                                           .run([this](authoring::Change& change) { choose_draw_mode(change); }))));
+    command("prims.close_draw_modes", "Close draw modes",
+            [this](authoring::Change& change) { change.set(draw_modes_open_, false); });
     // The runtime scrolls by itself; the command only accepts it.
     command("prims.scroll", "Scroll prims", [](authoring::Change&) {});
     (void)runtime.on_accept(search_, [this](const kumihimo::TextEditState& edited) {
@@ -226,6 +242,8 @@ PrimPanel::PrimPanel(authoring::Runtime& runtime, authoring::LoadedView view, Su
     view_.data("tree", authoring::Value<Items>(items_))
         .list("selected", authoring::Value<std::vector<std::string>>(selected_));
     view_.value("summary", summary_).bind("search", search_).bind("widths", widths_).bind("table_width", width_);
+    view_.bind("draw_modes_open", draw_modes_open_).value("draw_mode_cell", draw_mode_cell_);
+    view_.value("draw_mode", draw_mode_).bind("draw_mode_edited", draw_mode_edited_);
     // The runtime supplies these to the view it mounts, but not to one placed in it.
     placed_.scroll_boxes([&runtime](std::string_view id) { return runtime.scroll(id); })
         .virtual_layouts([&runtime](std::string_view id) { return runtime.virtual_layout(id); });
@@ -259,6 +277,13 @@ bool PrimPanel::show(const workbench::Workbench& workbench) {
         if (changed) {
             change.set(items_, shown ? follow(items_.read(), shown->rows, rows->rows) : share(rows->rows));
             change.set(summary_, describe(*rows));
+            if (draw_modes_open_.read()) {
+                const auto row = std::ranges::find(rows->rows, draw_mode_prim_, &PrimRow::path);
+                if (row != rows->rows.end() && !row->draw_mode.empty())
+                    offer_draw_modes(change, *row);
+                else
+                    change.set(draw_modes_open_, false);
+            }
         }
         change.set(width_, width);
         if (reveal) change.reveal_item(tree_id, keys.front());
@@ -309,6 +334,31 @@ void PrimPanel::toggle_guides(const authoring::Change& change) {
     const auto row = std::ranges::find(rows_->rows, prim_of_cell(change, "guides"), &PrimRow::path);
     if (row != rows_->rows.end())
         submit_(workbench::ShowGuides{with_selection(row->path), row->guides == workbench::Shown::invisible});
+}
+
+void PrimPanel::offer_draw_modes(authoring::Change& change, const PrimRow& row) {
+    change.set(draw_mode_, row.draw_mode);
+    change.set(draw_mode_edited_, row.draw_mode_edited);
+}
+
+void PrimPanel::open_draw_modes(authoring::Change& change) {
+    if (!rows_) return;
+    const auto row = std::ranges::find(rows_->rows, prim_of_cell(change, "draw_mode"), &PrimRow::path);
+    if (row == rows_->rows.end()) return;
+    draw_mode_prim_ = row->path;
+    offer_draw_modes(change, *row);
+    change.set(draw_mode_cell_, authoring::table_cell_id(tree_id, row->path.GetString(), "draw_mode"));
+    change.set(draw_modes_open_, true);
+}
+
+void PrimPanel::choose_draw_mode(authoring::Change& change) {
+    using enum workbench::ModelDrawMode;
+    constexpr std::pair<std::string_view, workbench::ModelDrawMode> modes[] = {
+        {"default", standard}, {"cards", cards}, {"bounds", bounds}, {"origin", origin}, {"from_files", from_files}};
+    change.set(draw_modes_open_, false);
+    const auto& name = std::get<std::string>(change.arguments().at("mode"));
+    for (const auto& [key, mode] : modes)
+        if (key == name) submit_(workbench::SetDrawMode{with_selection(draw_mode_prim_), mode});
 }
 
 void PrimPanel::toggle(const authoring::Change& change) {

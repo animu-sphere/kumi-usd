@@ -80,6 +80,7 @@ void declares_commands() {
     check(id(ReloadLayers{}) == "stage.reload" && kind(ReloadLayers{}) == Kind::external_access);
     check(id(LoadPrims{}) == "prims.load" && kind(LoadPrims{}) == Kind::external_access);
     check(id(SetVisibility{}) == "prims.visibility" && kind(SetVisibility{}) == Kind::edit);
+    check(id(SetDrawMode{}) == "prims.draw_mode" && kind(SetDrawMode{}) == Kind::edit);
     check(id(ActivatePrims{}) == "prims.activate" && kind(ActivatePrims{}) == Kind::edit);
     check(id(ResetVisibility{}) == "prims.reset_visibility" && kind(ResetVisibility{}) == Kind::edit);
     check(id(ShowGuides{}) == "prims.guides" && kind(ShowGuides{}) == Kind::edit);
@@ -1047,6 +1048,58 @@ def Xform "Instance" (instanceable = true; references = </Source>) {}
     check_succeeds(workbench, {ActivatePrims{{instance}, false}});
     check(!active(instance) && active(SdfPath("/Source")));
     check(!layer->GetPrimAtPath(off)->GetActive() && layer->GetPrimAtPath(set)->GetActive()); // The files' layer.
+}
+
+void changes_draw_modes() {
+    const auto layer = SdfLayer::CreateAnonymous("modes.usda");
+    check(layer->ImportFromString(R"(#usda 1.0
+def Xform "Set" (kind = "assembly") {
+    def Xform "Model" (kind = "component") {
+        def Cube "Shape" {}
+    }
+    def Xform "Own" (kind = "component"; prepend apiSchemas = ["GeomModelAPI"]) {
+        uniform token model:drawMode = "origin"
+    }
+}
+def Xform "Instance" (kind = "component"; instanceable = true; references = </Set/Model>) {}
+def Xform "Off" (kind = "component"; active = false) {}
+)"));
+    Workbench workbench;
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier()}});
+    check_succeeds(workbench, {ExpandPrim{SdfPath("/Set")}});
+    const auto stage = workbench.stage();
+    const SdfPath set("/Set"), model("/Set/Model"), own("/Set/Own"), shape("/Set/Model/Shape"), instance("/Instance");
+    const auto row = [&](const SdfPath& path) {
+        return *std::ranges::find(workbench.prim_rows()->rows, path, &PrimRow::path);
+    };
+    const auto choose = [&](const SdfPathVector& paths, ModelDrawMode mode) {
+        check_succeeds(workbench, {SetDrawMode{paths, mode}});
+    };
+    using enum ModelDrawMode;
+    check(row(own).draw_mode == "origin" && !row(own).draw_mode_edited);
+    const auto revision = workbench.revision();
+    choose({set, shape}, cards); // Only one is a model.
+    check(workbench.revision() == revision + 1 && row(set).draw_mode == "cards" && row(set).draw_mode_edited);
+    check(row(model).draw_mode == "cards" && row(model).draw_mode_inherited && !row(model).draw_mode_edited);
+    check(row(own).draw_mode == "origin" && !stage->GetSessionLayer()->GetPrimAtPath(shape));
+    choose({model}, cards); // It is so already.
+    check(workbench.revision() == revision + 1);
+    choose({model, own, instance}, bounds);
+    for (const auto& path : {model, own, instance})
+        check(row(path).draw_mode == "bounds" && row(path).draw_mode_edited);
+    choose({model}, standard); // Over the ancestor's.
+    check(row(model).draw_mode == "default" && !row(model).draw_mode_inherited);
+
+    choose({model, own}, from_files);
+    check(row(model).draw_mode == "cards" && row(own).draw_mode == "origin" && !row(own).draw_mode_edited);
+    choose({set, instance}, from_files);
+    check(row(model).draw_mode == "default" && row(instance).draw_mode == "default");
+    choose({set}, from_files); // There is nothing to remove.
+
+    check_refused(workbench, {SetDrawMode{{shape, SdfPath("/Off"), SdfPath("/Instance/Shape")}, cards}});
+    check_refused(workbench, {SetDrawMode{{SdfPath::AbsoluteRootPath()}, cards}});
+    check_refused(workbench, {SetDrawMode{{set, SdfPath("/None")}, cards}});
+    check_refused(workbench, {SetDrawMode{}});
 }
 
 // A change makes the workbench read again only what it can affect.
@@ -3016,6 +3069,7 @@ int main(int argc, char** argv) {
         shows_and_edits_visibility();
         shows_only_some_prims();
         activates_prims();
+        changes_draw_modes();
         keeps_what_did_not_change(argv[1]);
         agrees_with_a_new_reading();
         keeps_bounds_in_parts();

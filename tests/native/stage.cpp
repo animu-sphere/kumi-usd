@@ -121,7 +121,7 @@ void check_loading(Application& app, const Options& options) {
     };
     write(world, part);
     write(root, "#usda 1.0\ndef \"Camera\" (references = @./world.usda@</Camera>) {}\n"
-                "def \"World\" (payload = @./world.usda@</World>) {}\n");
+                "def \"World\" (kind = \"component\"; payload = @./world.usda@</World>) {}\n");
     const auto name = root.u8string();
     require(app.workbench, workbench::OpenStage{std::string(name.begin(), name.end()), pxr::SdfPath("/Camera")});
     const auto shows = [&](const Color& color) {
@@ -202,6 +202,18 @@ void check_loading(Application& app, const Options& options) {
     expect(app.can_activate->read() && !app.can_deactivate->read(), "an inactive prim can only be activated");
     choose(app, "menus-edit", "activate");
     expect(orange() && app.message->read().empty(), "an activated prim appears, still selected");
+
+    const auto choose_mode = [&](const char* mode) {
+        click(app, authoring::table_cell_id("prims", "/World", "draw_mode"));
+        app.dispatch_input();
+        expect(app.frame(), "the menu with the draw modes presents");
+        click(app, std::string("draw-modes-item-") + mode);
+        return orange();
+    };
+    expect(!choose_mode("origin"), "the axes at its origin take the place of the model");
+    expect(choose_mode("default"), "the default mode shows the model itself");
+    expect(!choose_mode("bounds"), "its bounds take the place of the model");
+    expect(choose_mode("clear") && app.message->read().empty(), "without the session's mode, the model is back");
     require(app.workbench, workbench::SelectPrims{{pxr::SdfPath("/World")}});
     app.settle();
 

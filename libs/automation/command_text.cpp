@@ -37,6 +37,10 @@ template<class V> void fields(ActivatePrims& command, V&& visit) {
     visit("paths", command.paths);
     visit("active", command.active);
 }
+template<class V> void fields(SetDrawMode& command, V&& visit) {
+    visit("paths", command.paths);
+    visit("mode", command.mode);
+}
 template<class V> void fields(ShowGuides& command, V&& visit) {
     visit("paths", command.paths);
     visit("shown", command.shown);

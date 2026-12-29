@@ -829,6 +829,61 @@ def Xform "Instance" (instanceable = true; references = </Source>) {}
     check(host.executed == std::vector<std::string>{"selection.set"} && cell("/Instance/Part", "vis") == "V");
 }
 
+// A press on a draw mode opens a menu with the others.
+void chooses_draw_modes() {
+    const auto layer = SdfLayer::CreateAnonymous("modes.usda");
+    check(layer->ImportFromString(R"(#usda 1.0
+def Xform "A" (kind = "component") {}
+def Xform "B" (kind = "component") {}
+def Xform "Plain" {}
+)"));
+    Host host;
+    host.open(layer->GetIdentifier());
+    const auto id = [](const char* prim) { return authoring::table_cell_id("prims", prim, "draw_mode"); };
+    const auto mode = [&](const char* prim) { return host.runtime->semantic(id(prim)).value->value.value_or(""); };
+    const auto item = [&](const char* key) { return host.runtime->semantic(std::string("draw-modes-item-") + key); };
+    check(mode("/A") == "default" && mode("/Plain").empty() && !item("cards"));
+    host.click(id("/A"));
+    check(host.executed.empty() && host.workbench.selection().empty());
+    check(item("default").value->selected == true && item("cards").value->selected == false);
+    check(host.box("draw-modes-item-default").origin.y > host.box(id("/A")).origin.y);
+    host.click("draw-modes-item-clear"); // There is nothing to clear.
+    check(host.executed.empty());
+    host.click("draw-modes-item-cards");
+    check(mode("/A") == "cards" && mode("/B") == "default" && !item("cards"));
+    check(host.executed == std::vector<std::string>{"prims.draw_mode"} && host.workbench.selection().empty());
+
+    // By key, and Escape changes nothing.
+    host.click(id("/A"));
+    check(item("cards").value->selected == true);
+    host.key(Key::escape);
+    check(!item("cards") && mode("/A") == "cards" && host.executed.size() == 1);
+    host.click(id("/A"));
+    host.key(Key::down);
+    host.key(Key::down);
+    host.key(Key::enter);
+    check(mode("/A") == "bounds" && !item("cards"));
+
+    // A selected prim takes the others along.
+    host.click("prims-item-/A");
+    host.click("prims-item-/B", {.control = true});
+    host.click(id("/B"));
+    host.click("draw-modes-item-origin");
+    check(mode("/A") == "origin" && mode("/B") == "origin");
+    host.click(id("/A"));
+    host.click("draw-modes-item-clear");
+    check(mode("/A") == "default" && mode("/B") == "default");
+
+    // An open menu follows the stage, and closes when its prim goes.
+    host.click(id("/A"));
+    host.requested.push_back(workbench::SetDrawMode{{SdfPath("/A")}, workbench::ModelDrawMode::bounds});
+    host.settle();
+    check(item("bounds").value->selected == true);
+    host.requested.push_back(workbench::ActivatePrims{{SdfPath("/A")}, false});
+    host.settle();
+    check(!item("bounds") && mode("/A").empty());
+}
+
 // The tree is as wide as its names need, and moves sideways where there is less room.
 void scrolls_sideways() {
     const auto layer = SdfLayer::CreateAnonymous("wide.usda");
@@ -1095,9 +1150,8 @@ void adjusts_the_free_camera(const std::string& fixture) {
     Host host([](Host& self) {
         auto scene = authoring::ExternalTextureView(
             "Viewport", "viewport", {self.camera_frame->compose(), self.camera_panel->compose()},
-            {.node = {.id = "viewport",
-                      .style = {.width = Dimension::points(600), .grow = 1.f},
-                      .pointer_through = true}});
+            {.node = {
+                 .id = "viewport", .style = {.width = Dimension::points(600), .grow = 1.f}, .pointer_through = true}});
         return authoring::Column({self.view_menu->compose(), std::move(scene)},
                                  {.style = {.height = Dimension::points(400)}, .pointer_through = true});
     });
@@ -2148,6 +2202,7 @@ int main(int argc, char** argv) {
         shows_values();
         shows_kinds_of_prims();
         toggles_visibility();
+        chooses_draw_modes();
         scrolls_sideways();
         resizes_columns();
         shows_many_properties();
