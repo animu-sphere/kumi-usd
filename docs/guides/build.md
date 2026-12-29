@@ -73,7 +73,7 @@ cmake --build --preset windows-release --target package      # Writes dist/KumiU
 python packaging/check.py <empty directory>                  # With the Python listed above. Opens windows.
 ```
 
-The zip has KumiUSD, the OpenUSD SDK's libraries, Merlin, the plugins and the Visual C++ runtime, and [their licenses](../reference/dependencies.md#licensing), one of which is downloaded for it and kept in the build directory. Set `KUMIUSD_LICENSE_CACHE` to keep it elsewhere, for example to make a package offline from a new build directory. It runs from any directory. Its `REVISION.txt` names the commit, with `-dirty` if there were other changes. [`check.py`](../../packaging/check.py) starts it as if on another computer, and compares its images with those of the build. Packages for others are made by the [release workflow](release.md).
+The zip has KumiUSD, the OpenUSD SDK's libraries, Merlin, the plugins and the Visual C++ runtime, and [their licenses](../reference/dependencies.md#licensing). It runs from any directory. Its `REVISION.txt` names the commit, with `-dirty` if there were other changes. [`check.py`](../../packaging/check.py) starts it as if on another computer, and compares its images with those of the build. Packages for others are made by the [release workflow](release.md).
 
 ## OpenStrata component
 

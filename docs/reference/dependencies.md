@@ -18,7 +18,7 @@ The versions marked *in the build* are used together by the current build. [Buil
 KumiUSD needs an OpenUSD built with Vulkan, that is, one with `hgiVulkan`. [`tools/setup-openusd.ps1`](../../tools/setup-openusd.ps1) fetches this one, by digest:
 
 - OpenStrata runtime `cy2026`, profile `lookdev`, OpenUSD 26.08, Windows x64, MSVC v143, Python 3.13.14
-- artifact `sha256:6d1516cb06529dbe6de70c84553df5fb06ac2237f89df4ea01b73d26201ac91d`
+- artifact `sha256:a5bf7f2aa5557e7028fbd6e9dee34505d3ebf475d8584ae4ea16a5ea182fafa7`
 
 It was chosen because it also contains usdview, which the [comparison](../performance/baselines.md) needs. On 2026-12-29 it replaced `sha256:03c5a8ed…`, an earlier build of the same versions without the licenses. Its headers are identical, but the [baselines](../performance/baselines.md) were recorded with the earlier one, which Merlin's GPU capability workflow still uses. OpenStrata packages built for OpenGL only lack `hgiVulkan`, and the build rejects them.
 
@@ -69,7 +69,7 @@ The [package](../guides/build.md#package) distributes the following, and has the
 | --- | --- | --- |
 | OpenUSD, with what it bundles, such as libavif, libaom and OpenEXR | Tomorrow Open Source Technology License 1.0, and those that its file lists | The SDK |
 | OpenSubdiv, in OpenUSD and Merlin | Its own `LICENSE.txt` and `NOTICE.txt` | The SDK |
-| oneTBB | Apache 2.0, and those in its `third-party-programs.txt` | The SDK. It lacks `third-party-programs.txt`, which is fetched from the tag until the SDK has it ([open-strata#322](https://github.com/animu-sphere/open-strata/issues/322)) |
+| oneTBB | Apache 2.0, and those in its `third-party-programs.txt` | The SDK |
 | MaterialX | Apache 2.0, and those in its `THIRD-PARTY.md` | The SDK |
 | shaderc, glslang, SPIRV-Tools and SPIRV-Headers, in `usd_hgiVulkan.dll` | Apache 2.0, and those in glslang's file and that of SPIRV-Headers | The SDK, whose SBOM records their revisions |
 | Python, only `python313.dll` | Python Software Foundation License | The Python installation |

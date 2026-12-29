@@ -63,7 +63,7 @@ schema = "openstrata.formation/v1alpha1"
 name = "splats-in-kumi-usd"
 
 [runtime]  # The OpenUSD SDK of KumiUSD
-artifact = "sha256:6d1516cb06529dbe6de70c84553df5fb06ac2237f89df4ea01b73d26201ac91d"
+artifact = "sha256:a5bf7f2aa5557e7028fbd6e9dee34505d3ebf475d8584ae4ea16a5ea182fafa7"
 
 [[components]]
 id = "kumi-usd"

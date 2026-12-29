@@ -146,7 +146,7 @@ Starting KumiUSD as a component of a [Formation](../integrations/openusd-plugins
 
 On 2026-12-29, with `ost` 0.23.22 and KumiUSD declared as a `tool` instead of a `renderer`, the same components passed the first two of these again. The lock file records the kind `tool`.
 
-On the same day, with `ost` 0.23.23 and the [current OpenUSD SDK](dependencies.md#openusd-sdk), KumiUSD, Merlin 0.18.9 and the USD 3DGS plugins 0.13.0 were packed again and passed the first two of these. From the second start on, the unpacked runtime was used again, and a file added to it was refused.
+On the same day, with `ost` 0.23.23 and a build of the SDK, `sha256:6d1516cb…`, that differs from the [current one](dependencies.md#openusd-sdk) only by lacking one license text, KumiUSD, Merlin 0.18.9 and the USD 3DGS plugins 0.13.0 were packed again and passed the first two of these. From the second start on, the unpacked runtime was used again, and a file added to it was refused.
 
 Not exercised: another computer, components from a registry, and other renderers and plugins.
 

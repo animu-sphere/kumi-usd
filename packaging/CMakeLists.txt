@@ -14,7 +14,8 @@ include(InstallRequiredSystemLibraries) # Visual C++'s, of the toolset in use.
 # the package is made, because Merlin and the plugins can be installed after configuring.
 set(required
     "${sdk}/lib/usd_hgiVulkan.dll" "${sdk}/lib/usd/plugInfo.json" "${sdk}/plugin/usd/plugInfo.json"
-    "${sdk}/share/licenses/OpenUSD/LICENSE.txt" "${python_library}" "${python}/LICENSE.txt"
+    "${sdk}/share/licenses/OpenUSD/LICENSE.txt" "${sdk}/share/licenses/oneTBB/third-party-programs.txt"
+    "${python_library}" "${python}/LICENSE.txt"
     "${merlin}/lib/usd/hdMerlin/hdMerlin.dll" "${merlin}/lib/usd/hdMerlin/resources/plugInfo.json"
     "${merlin}/share/merlin/licenses" "${splats}/share/doc/usd-3dgs-plugins")
 foreach(format IN LISTS KUMIUSD_SPLAT_FORMATS)
@@ -61,7 +62,7 @@ foreach(format IN LISTS KUMIUSD_SPLAT_FORMATS)
         DESTINATION plugin/usd/gaussian-${format}/resources ${portable})
 endforeach()
 
-# Licenses of what is above. One that no part brings along is fetched.
+# Licenses of what is above. Each part brings its own.
 install(FILES README.txt DESTINATION . ${portable})
 install(DIRECTORY "${sdk}/share/licenses/" DESTINATION licenses ${portable})
 install(DIRECTORY "${merlin}/share/merlin/licenses/" DESTINATION licenses/HydraMerlin ${portable})
@@ -73,10 +74,8 @@ foreach(font IN ITEMS inter jetbrains-mono)
         ${portable})
 endforeach()
 install(FILES "${python}/LICENSE.txt" DESTINATION licenses/Python ${portable})
-set(KUMIUSD_LICENSE_CACHE "${CMAKE_CURRENT_BINARY_DIR}/licenses" CACHE PATH
-    "Where the package's downloaded license is kept. Once it is there, the package is made without a network")
-configure_file(licenses.cmake.in licenses.cmake @ONLY)
-install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/licenses.cmake" ${portable})
+configure_file(revision.cmake.in revision.cmake @ONLY)
+install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/revision.cmake" ${portable})
 
 set(CPACK_GENERATOR ZIP)
 set(CPACK_PACKAGE_NAME KumiUSD)
