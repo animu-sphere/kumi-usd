@@ -1,0 +1,36 @@
+import "../components/table.kumihimo"
+
+// The metadata of the selected prim or property, below what is given as content. The command is that of the view.
+component MetadataTab {
+    prop rows: data
+    prop widths: binding<column_widths>
+    Tab {
+        key: metadata
+        label: "Meta Data"
+        Slot { }
+        Row {
+            id: "metadata-area"
+            height: 0
+            grow: 1
+            Table {
+                id: metadata
+                label: "Meta Data"
+                style: StickyHeader
+                rows: rows
+                virtual_rows: true
+                striped: true
+                widths: bind(widths)
+                width: 0
+                grow: 1
+                TableColumn { key: name  label: "Field Name"  width: 2fr }
+                TableColumn { key: value  label: "Field Value"  width: 3fr }
+            }
+            VerticalScrollbar {
+                id: "metadata-scrollbar"
+                label: "Scroll metadata"
+                target: metadata
+                on activate: inspector.scroll
+            }
+        }
+    }
+}

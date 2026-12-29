@@ -15,18 +15,6 @@ set_source_files_properties(main.cpp PROPERTIES COMPILE_DEFINITIONS KUMIUSD_VERS
 set(views views/agent.kumihimo views/camera_panel.kumihimo views/debug_flags.kumihimo views/inspector.kumihimo
     views/prims.kumihimo views/properties.kumihimo views/renderer_dialog.kumihimo views/scene.kumihimo
     views/timeline.kumihimo views/view_menu.kumihimo views/viewport.kumihimo views/window.kumihimo)
-# What the views import. Only the install rule below needs these, since a file without a view is not checked by itself.
-set(view_parts views/components/table.kumihimo
-    views/inspector/composition_table.kumihimo views/inspector/layer_table.kumihimo
-    views/inspector/metadata_table.kumihimo views/inspector/value_table.kumihimo
-    views/inspector/variant_boxes.kumihimo
-    views/window/application_menu.kumihimo views/window/panes.kumihimo views/window/prim_tree_menu.kumihimo
-    views/window/status_bar.kumihimo)
-file(GLOB_RECURSE present RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" CONFIGURE_DEPENDS views/*.kumihimo)
-list(REMOVE_ITEM present ${views} ${view_parts})
-if(present)
-    message(FATAL_ERROR "These views are not listed, so they would not be installed: ${present}")
-endif()
 kumihimo_add_documents(kumi-usd ROOT views OUTPUT_DIRECTORY views FILES ${views})
 
 # Kumihimo's shaders go there too, also when only they have changed.
@@ -43,10 +31,7 @@ add_dependencies(kumi-usd kumi-usd_shaders)
 
 # The program finds its views and shaders beside itself. OpenUSD, the renderers and the plugins are not installed.
 install(TARGETS kumi-usd kumi-usd-mcp RUNTIME DESTINATION bin COMPONENT program)
-foreach(view IN LISTS views view_parts) # In their directories, by which they import each other.
-    cmake_path(GET view PARENT_PATH directory)
-    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/${view}" DESTINATION "bin/${directory}" COMPONENT program)
-endforeach()
+install(DIRECTORY "$<TARGET_PROPERTY:kumi-usd,KUMIHIMO_DOCUMENT_DIR>/" DESTINATION bin/views COMPONENT program)
 install(FILES ${shaders} DESTINATION bin/shaders COMPONENT program)
 install(FILES "${PROJECT_SOURCE_DIR}/LICENSE" "${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md" DESTINATION share/kumi-usd
     COMPONENT program)

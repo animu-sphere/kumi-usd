@@ -1,7 +1,14 @@
-import "prim_tree_menu.kumihimo"
-
-// The panels around the scene, which a person can resize. The names are those of the view.
+// The panels around the scene, which a person can resize. The content is the panel beside the scene.
 component Panes {
+    prop view: element
+    prop properties: element
+    prop inspector: element
+    // Takes the place of the properties and the inspector while it is open.
+    prop scene: element
+    prop scene_open: bool
+    prop top_height: binding<float>
+    prop prims_width: binding<float>
+    prop properties_width: binding<float>
     VerticalSplitPane {
         id: panes
         label: "Resize upper and lower panels"
@@ -22,8 +29,7 @@ component Panes {
             grow: 1
             Column {
                 id: "tree-panel"
-                PrimTreeMenu { }
-                HostElement { element: prims }
+                Slot { }
             }
             HostElement { element: view }
         }

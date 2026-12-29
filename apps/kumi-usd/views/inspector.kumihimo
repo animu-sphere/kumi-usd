@@ -1,7 +1,7 @@
-import "inspector/composition_table.kumihimo"
-import "inspector/layer_table.kumihimo"
-import "inspector/metadata_table.kumihimo"
-import "inspector/value_table.kumihimo"
+import "inspector/composition_tab.kumihimo"
+import "inspector/layer_tab.kumihimo"
+import "inspector/metadata_tab.kumihimo"
+import "inspector/value_tab.kumihimo"
 import "inspector/variant_boxes.kumihimo"
 
 // The tables scroll by themselves, in the room that the tabs leave.
@@ -13,23 +13,6 @@ style Sections {
 style Curve {
     part legend { display: none }
     part summary { display: none }
-}
-
-// A variant set of the prim, with the key of the variant that it selects. One that the prim does not have has a note
-// instead of a box. The ID includes the prim, so that a list does not stay open for another one.
-record VariantSet {
-    id: string
-    name: string
-    label: string
-    choice: string
-    note: string
-}
-
-record Variant {
-    set: string
-    key: string
-    label: string
-    disabled: bool
 }
 
 // What the selected prim or property is and how it came to be, as in usdview. libs/ui supplies the names. The rows have
@@ -83,39 +66,34 @@ view Inspector {
             style: Sections
             selected: bind(section)
             grow: 1
-            Tab {
-                key: value
-                label: "Value"
-                Text { id: "value-summary"  text: value_summary }
-                if has_slice {
-                    SearchBox { id: "value-slice"  label: "Slice"  value: bind(slice)  placeholder: "Slice, such as 0:100 or ::-1" }
-                }
-                if value_note != "" {
-                    Text { id: "value-note"  text: value_note }
-                }
-                if has_curve {
-                    HostElement { element: curve }
-                }
-                ValueTable { }
+            ValueTab {
+                rows: value
+                summary: value_summary
+                note: value_note
+                column: value_label
+                has_index: value_index
+                has_knots: value_knots
+                has_slice: has_slice
+                slice: bind(slice)
+                has_curve: has_curve
+                curve: curve
+                widths: bind(value_widths)
             }
-            Tab {
-                key: metadata
-                label: "Meta Data"
+            MetadataTab {
+                rows: metadata
+                widths: bind(metadata_widths)
                 if has_variants {
-                    VariantBoxes { }
+                    VariantBoxes { sets: variant_sets  variants: variants  locked: variants_locked  scrolls: variants_scroll }
                 }
-                MetadataTable { }
             }
-            Tab {
-                key: layers
-                label: "Layer Stack"
-                LayerTable { }
+            LayerTab {
+                rows: layers
+                has_offset: layers_offset
+                has_opinion: layers_opinion
+                opinion: opinion
+                widths: bind(layers_widths)
             }
-            Tab {
-                key: composition
-                label: "Composition"
-                CompositionTable { }
-            }
+            CompositionTab { rows: composition  widths: bind(composition_widths) }
         }
     }
 }

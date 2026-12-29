@@ -1,5 +1,5 @@
 # Dependency pins. docs/reference/dependencies.md explains them; change both together.
-set(KUMIUSD_KUMIHIMO_REVISION a50adf0d2f52e2795813b795f56ead7db11ad815)
+set(KUMIUSD_KUMIHIMO_REVISION 7ff4f7da24aafb22bfb6212bddbc5664289e8f5b)
 set(KUMIUSD_PXR_VERSION 2608)
 
 # The OpenUSD SDK and its plugins are built with this toolset, whose compilers have these versions.

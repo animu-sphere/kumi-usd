@@ -1,5 +1,11 @@
-// What went wrong last, and how the frames reach the screen. The names are those of the view.
+// What went wrong last, and how the frames reach the screen.
 component StatusBar {
+    prop message: string
+    // Whether to say more than the message.
+    prop detailed: bool
+    prop path: string
+    prop cpu: string
+    prop gpu: string
     Column {
         id: status
         padding: 8
@@ -7,7 +13,7 @@ component StatusBar {
         if message != "" {
             Text { id: "status-message"  text: message  color: #FFB4A8 }
         }
-        if !viewer_only {
+        if detailed {
             Text { id: "status-path"  text: path }
             Text { id: "status-cpu"  text: cpu }
             Text { id: "status-gpu"  text: gpu }

@@ -1,5 +1,10 @@
-// The menus File, Edit, Window and Agent, laid out and named as in usdview. The names are those of the view.
+// The menus File, Edit, Window and Agent, laid out and named as in usdview. The commands are those of the view.
 component ApplicationMenu {
+    // The key of the open menu; empty while all are closed.
+    prop open_menu: string
+    prop viewer_only: bool
+    prop scene_open: bool
+    prop listening: bool
     MenuBar {
         id: menus
         label: "Application menu"

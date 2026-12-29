@@ -1,0 +1,67 @@
+import "../components/table.kumihimo"
+
+// The selected property's value: elements, targets, lines or knots. The command is that of the view.
+component ValueTab {
+    prop rows: data
+    // What the value is, and what the rows leave out of it.
+    prop summary: string
+    prop note: string
+    prop column: string
+    prop has_index: bool
+    prop has_knots: bool
+    // Which elements of an array to list.
+    prop has_slice: bool
+    prop slice: binding<text_edit>
+    // Of a spline.
+    prop has_curve: bool
+    prop curve: element
+    prop widths: binding<column_widths>
+    Tab {
+        key: value
+        label: "Value"
+        Text { id: "value-summary"  text: summary }
+        if has_slice {
+            SearchBox { id: "value-slice"  label: "Slice"  value: bind(slice)  placeholder: "Slice, such as 0:100 or ::-1" }
+        }
+        if note != "" {
+            Text { id: "value-note"  text: note }
+        }
+        if has_curve {
+            HostElement { element: curve }
+        }
+        Row {
+            id: "value-area"
+            height: 0
+            grow: 1
+            Table {
+                id: value
+                label: "Value"
+                style: StickyHeader
+                rows: rows
+                virtual_rows: true
+                striped: true
+                widths: bind(widths)
+                width: 0
+                grow: 1
+                if has_index {
+                    TableColumn { key: index  label: "Index"  width: 1fr }
+                }
+                if has_knots {
+                    TableColumn { key: time  label: "Time"  width: 2fr }
+                }
+                TableColumn { key: value  label: column  width: 4fr }
+                if has_knots {
+                    TableColumn { key: interpolation  label: "Interpolation"  width: 3fr }
+                    TableColumn { key: before  label: "Tangent Before"  width: 4fr }
+                    TableColumn { key: after  label: "Tangent After"  width: 4fr }
+                }
+            }
+            VerticalScrollbar {
+                id: "value-scrollbar"
+                label: "Scroll value"
+                target: value
+                on activate: inspector.scroll
+            }
+        }
+    }
+}

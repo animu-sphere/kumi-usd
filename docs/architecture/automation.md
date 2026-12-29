@@ -104,7 +104,7 @@ MCP client ── standard streams ── kumi-usd-mcp ── named pipe ── 
 | Part | Code |
 | --- | --- |
 | Offers the operations, with their schemas, for as long as agents can connect | [`Connection`](../../adapters/agent/connection.hpp) |
-| The protocol, the named pipe and the queue between threads | Kumihimo's [`agent_rpc`](https://github.com/animu-sphere/kumihimo/blob/a50adf0d2f52e2795813b795f56ead7db11ad815/docs/reference/agent-mcp.md) |
+| The protocol, the named pipe and the queue between threads | Kumihimo's [`agent_rpc`](https://github.com/animu-sphere/kumihimo/blob/7ff4f7da24aafb22bfb6212bddbc5664289e8f5b/docs/reference/agent-mcp.md) |
 | The program that a client starts, which is Kumihimo's relay with instructions for this application | [`kumi-usd-mcp`](../../adapters/agent/main.cpp) |
 | What agents may do, and the request that waits | [`AgentPanel`](../../libs/ui/agent_panel.hpp) |
 

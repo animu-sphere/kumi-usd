@@ -1,16 +1,39 @@
-// A box to choose from for each variant set of the prim. The names are those of the view.
+// A variant set of the prim, with the key of the variant that it selects. One that the prim does not have has a note
+// instead of a box. The ID includes the prim, so that a list does not stay open for another one.
+record VariantSet {
+    id: string
+    name: string
+    label: string
+    choice: string
+    note: string
+}
+
+record Variant {
+    set: string
+    key: string
+    label: string
+    disabled: bool
+}
+
+// A box to choose from for each variant set of the prim. The commands are those of the view.
 component VariantBoxes {
+    prop sets: list<VariantSet>
+    // What all of the sets offer.
+    prop variants: list<Variant>
+    prop locked: bool
+    // Whether there are more than fit.
+    prop scrolls: bool
     Row {
         id: "variants-area"
         // The columns are those of the table below. More than two sets scroll, so that they leave room
         // for it.
         ScrollView {
-            id: variants
+            id: "variants"
             width: 0
             grow: 1
             gap: 4
             max_height: 68
-            for set in variant_sets {
+            for set in sets {
                 Row {
                     key: set.name
                     align: center
@@ -24,7 +47,7 @@ component VariantBoxes {
                             label: set.label
                             selection: set.choice
                             on select: variants.choose(set: set.name)
-                            disabled: variants_locked
+                            disabled: locked
                             width: 0
                             grow: 3
                             for variant in variants {
@@ -37,11 +60,11 @@ component VariantBoxes {
                 }
             }
         }
-        if variants_scroll {
+        if scrolls {
             VerticalScrollbar {
                 id: "variants-scrollbar"
                 label: "Scroll variants"
-                target: variants
+                target: "variants"
                 on activate: inspector.scroll
             }
         }
