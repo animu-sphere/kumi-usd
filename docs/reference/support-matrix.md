@@ -122,8 +122,8 @@ Not exercised: a comparison of a capture with its photos or another viewer, view
 
 The [package](../guides/build.md#package) is Validated on the computer that built it, by [`packaging/check.py`](../../packaging/check.py) on 2026-12-29, in the [configuration above](#window-with-a-usd-scene) without validation layers. It ran from a path with a space and Japanese characters, with only Windows in `PATH`:
 
-- Storm drew the fixture and a MaterialX material, and Merlin the fixture and a splat file. The images were the same as those of the build.
-- Every DLL came from the package or from Windows.
+- Storm drew the fixture and a MaterialX material, Merlin the fixture and a splat file, and Lotus the fixture. The images were the same as those of the build.
+- Every DLL came from the package or from Windows. For this the validation layer was disabled, which Lotus [turns on](../integrations/openusd-plugins.md#hydra-lotus) where a Vulkan SDK is installed.
 - The place of MaterialX's library that the OpenUSD SDK has built in was made invalid, because it can exist on that computer.
 
 This was repeated on the same day with the [current OpenUSD SDK](dependencies.md#openusd-sdk), which all tests of `ctest --preset windows-release` also passed. With Merlin 0.18.10 the check was repeated once more, and the tests passed too, that of Merlin at the second try after a [known error of OpenUSD](../architecture/gpu-presentation.md#decision-picking-reads-the-gpu-on-demand).
@@ -134,7 +134,7 @@ Tried by hand on 2026-12-28, with Merlin 0.18.8: starting without a stage and ca
 
 On the same day, a person was asked to try that package on another computer, or with a new Windows account, and reported that it works. Which of the two it was, the GPU and what was tried are not recorded.
 
-Not known to be exercised: other GPUs, and dropping a file on the program. Not exercised: OpenUSD plugins that are written in Python, which cannot work because the package has no Python modules.
+Not known to be exercised: other GPUs, and dropping a file on the program. Not exercised: Lotus on a GPU that does not trace rays, and OpenUSD plugins that are written in Python, which cannot work because the package has no Python modules.
 
 ## OpenStrata Formation
 

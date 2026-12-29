@@ -37,7 +37,7 @@ When a material has both a universal and a MaterialX surface, Merlin uses the un
 
 ## Hydra Lotus
 
-[`hydra-lotus`](https://github.com/animu-sphere/hydra-lotus) is a path tracer. It is loaded like Merlin, without code for it in KumiUSD. [Build and run](../guides/build.md#lotus) describes the setup, and the [support matrix](../reference/support-matrix.md#renderers-and-plugins) what was exercised. The [package](../reference/support-matrix.md#package) does not contain it.
+[`hydra-lotus`](https://github.com/animu-sphere/hydra-lotus) is a path tracer. It is loaded like Merlin, without code for it in KumiUSD. [Build and run](../guides/build.md#lotus) describes the setup, and the [support matrix](../reference/support-matrix.md#renderers-and-plugins) what was exercised. The [package](../reference/support-matrix.md#package) contains it since 0.2.0.
 
 The image gathers one sample per pixel in each frame and rests after 64, so it is grainy at first. Any change starts it again, so while time passes each frame has one sample. The Hydra Settings of the Renderer menu have the number of samples.
 
@@ -48,6 +48,7 @@ Known limits:
 - **Picking.** A click in the view selects nothing, because Lotus [does not identify prims](https://github.com/animu-sphere/hydra-lotus/blob/aecac45c475130d2cc82111a1506dd9d9fbe718b/docs/reference/AOVS.md#channels) in its image. Select them in the tree.
 - **Background.** A stage without lights [gets an image of a beach](https://github.com/animu-sphere/hydra-lotus/blob/aecac45c475130d2cc82111a1506dd9d9fbe718b/docs/reference/SCENE.md) around it, which lights it and is the background. Hide it with the Lights menu, where the switch for the dome's visibility applies to it too.
 - **CPU.** Lotus renders on a Vulkan device of its own, and [hands its images over through the CPU](https://github.com/animu-sphere/hydra-lotus/blob/aecac45c475130d2cc82111a1506dd9d9fbe718b/docs/reference/AOVS.md#storage-and-binding). The status bar says that it does not report its transfers.
+- **Validation layer.** Lotus [turns it on](https://github.com/animu-sphere/hydra-lotus/issues/176) wherever a Vulkan SDK has installed it, which makes it slower. To prevent this, set `VK_LOADER_LAYERS_DISABLE=VK_LAYER_KHRONOS_validation`. [`check.py`](../../packaging/check.py) does so, and can stop once this is fixed.
 
 ## USD 3DGS plugins
 

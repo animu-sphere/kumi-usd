@@ -26,6 +26,7 @@ RUNS = {
     "storm": ("HdStormRendererPlugin", FIXTURES / "flat_shapes.usda"),
     "materialx": ("HdStormRendererPlugin", FIXTURES / "materialx.usda"),
     "merlin": ("HdMerlinRendererPlugin", FIXTURES / "flat_shapes.usda"),
+    "lotus": ("HdLotusRendererPlugin", FIXTURES / "flat_shapes.usda"),
     "splats": ("HdMerlinRendererPlugin", SPLATS / "tests/fixtures/three-gaussian-binary-le.ply"),
 }
 
@@ -94,10 +95,13 @@ def main():
     bare = {name: os.environ[name] for name in ("SystemRoot", "SystemDrive", "TEMP", "TMP", "USERPROFILE",
                                                 "LOCALAPPDATA", "APPDATA", "ProgramData") if name in os.environ}
     bare["PATH"] = f"{windows}\\System32;{windows}"
+    # Lotus turns this layer on wherever a Vulkan SDK has installed it, which other computers do not have.
+    bare["VK_LOADER_LAYERS_DISABLE"] = "VK_LAYER_KHRONOS_validation"
     python = Path(sys.base_prefix)
     development = dict(os.environ, PATH=os.pathsep.join(map(str, (SDK / "bin", SDK / "lib", python, bare["PATH"]))))
     development["PXR_PLUGINPATH_NAME"] = os.pathsep.join(map(str, [
         ROOT / "install/hydra-merlin/lib/usd/hdMerlin/resources",
+        ROOT / "install/hydra-lotus/lib/usd/hdLotus/resources",
         *(SPLATS / f"plugin/resources/gaussian-{format}" for format in ("ply", "spz", "sog", "splat"))]))
 
     sides = {"package": (package / "bin/kumi-usd.exe", bare),

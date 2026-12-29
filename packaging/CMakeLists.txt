@@ -2,6 +2,7 @@
 # the install component `portable`, so that a plain install stays without them. docs/guides/build.md describes its use.
 set(sdk "${PXR_CMAKE_DIR}")
 set(merlin "${KUMIUSD_MERLIN_DIR}")
+set(lotus "${KUMIUSD_LOTUS_DIR}")
 set(splats "${KUMIUSD_SPLATS_DIR}")
 set(portable COMPONENT portable EXCLUDE_FROM_ALL)
 # OpenUSD's libraries need Python's, but KumiUSD never starts Python, so its modules are left out.
@@ -11,13 +12,15 @@ set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
 include(InstallRequiredSystemLibraries) # Visual C++'s, of the toolset in use.
 
 # Before anything is copied: a missing directory would otherwise only be empty in the package. These are looked for when
-# the package is made, because Merlin and the plugins can be installed after configuring.
+# the package is made, because the renderers and the plugins can be installed after configuring.
 set(required
     "${sdk}/lib/usd_hgiVulkan.dll" "${sdk}/lib/usd/plugInfo.json" "${sdk}/plugin/usd/plugInfo.json"
     "${sdk}/share/licenses/OpenUSD/LICENSE.txt" "${sdk}/share/licenses/oneTBB/third-party-programs.txt"
     "${python_library}" "${python}/LICENSE.txt"
     "${merlin}/lib/usd/hdMerlin/hdMerlin.dll" "${merlin}/lib/usd/hdMerlin/resources/plugInfo.json"
-    "${merlin}/share/merlin/licenses" "${splats}/share/doc/usd-3dgs-plugins")
+    "${merlin}/share/merlin/licenses"
+    "${lotus}/lib/usd/hdLotus/hdLotus.dll" "${lotus}/lib/usd/hdLotus/resources/plugInfo.json"
+    "${lotus}/share/licenses/LICENSE" "${splats}/share/doc/usd-3dgs-plugins")
 foreach(format IN LISTS KUMIUSD_SPLAT_FORMATS)
     string(SUBSTRING ${format} 0 1 initial)
     string(SUBSTRING ${format} 1 -1 rest)
@@ -35,7 +38,7 @@ install(CODE "
     endforeach()
     if(missing)
         message(FATAL_ERROR \"The package needs these, which tools/setup-openusd.ps1, tools/setup-merlin.ps1, \"
-            \"tools/setup-3dgs.ps1 and the Python installer provide:\${missing}\")
+            \"tools/setup-lotus.ps1, tools/setup-3dgs.ps1 and the Python installer provide:\${missing}\")
     endif()
     if(NOT [==[${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS}]==] MATCHES \"/vcruntime140[.]dll\")
         message(FATAL_ERROR \"The package needs the Visual C++ runtime, which CMake did not find. Use a CMake that \"
@@ -55,6 +58,7 @@ install(FILES "${python_library}" ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS} DESTINATI
 
 # Plugins, where the plugInfo.json of plugin/usd includes them. Those for splats name ../../../lib for their DLL.
 install(DIRECTORY "${merlin}/lib/usd/hdMerlin" DESTINATION plugin/usd ${portable} PATTERN "*.reflection.json" EXCLUDE)
+install(DIRECTORY "${lotus}/lib/usd/hdLotus" DESTINATION plugin/usd ${portable})
 install(DIRECTORY "${splats}/lib/" DESTINATION plugin/lib ${portable} FILES_MATCHING PATTERN "*.dll"
     PATTERN "cmake" EXCLUDE)
 foreach(format IN LISTS KUMIUSD_SPLAT_FORMATS)
@@ -66,6 +70,7 @@ endforeach()
 install(FILES README.txt DESTINATION . ${portable})
 install(DIRECTORY "${sdk}/share/licenses/" DESTINATION licenses ${portable})
 install(DIRECTORY "${merlin}/share/merlin/licenses/" DESTINATION licenses/HydraMerlin ${portable})
+install(DIRECTORY "${lotus}/share/licenses/" DESTINATION licenses/HydraLotus ${portable})
 install(DIRECTORY "${splats}/share/doc/usd-3dgs-plugins/" DESTINATION licenses/USD3DGSPlugins ${portable})
 install(FILES "${kumihimo_SOURCE_DIR}/LICENSE" "${kumihimo_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
     DESTINATION licenses/Kumihimo ${portable})
