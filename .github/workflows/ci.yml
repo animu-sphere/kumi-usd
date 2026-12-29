@@ -2,10 +2,11 @@ name: CI
 
 # Builds pull requests and runs the tests that need no GPU. Hosted runners have none, so nothing here shows that KumiUSD
 # draws: the native tests have to be run on a computer with a GPU. Merlin, the USD 3DGS plugins and the package are left
-# to the release workflow.
+# to the release workflow. Changes to nothing but documentation and the version do not run this. The release workflow stops
+# if the two files with the version differ.
 on:
   pull_request:
-    paths-ignore: ["**/*.md", "docs/**"]
+    paths-ignore: ["**/*.md", "docs/**", "VERSION", "openstrata.toml"]
   workflow_dispatch:
 
 permissions:
