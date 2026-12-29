@@ -128,7 +128,9 @@ The [package](../guides/build.md#package) is Validated on the computer that buil
 
 This was repeated on the same day with the [current OpenUSD SDK](dependencies.md#openusd-sdk), which all tests of `ctest --preset windows-release` also passed. With Merlin 0.18.10 the check was repeated once more, and the tests passed too, that of Merlin at the second try after a [known error of OpenUSD](../architecture/gpu-presentation.md#decision-picking-reads-the-gpu-on-demand).
 
-The published package of [0.1.0](https://github.com/animu-sphere/kumi-usd/releases/tag/v0.1.0), which the [release workflow](../guides/release.md) made on a GitHub-hosted runner with the earlier build of the SDK, passed the same check on that computer on 2026-12-29, after it was downloaded from the release. So did the package of the dry run before it.
+The published package of [0.2.0](https://github.com/animu-sphere/kumi-usd/releases/tag/v0.2.0), which the [release workflow](../guides/release.md) made on a GitHub-hosted runner, passed this check, with Lotus, on that computer on 2026-12-29, after it was downloaded from the release. So did the packages of the two dry runs before it.
+
+The published package of [0.1.0](https://github.com/animu-sphere/kumi-usd/releases/tag/v0.1.0), which the [release workflow](../guides/release.md) made on a GitHub-hosted runner with the earlier build of the SDK, passed the same check, then without Lotus, on that computer on 2026-12-29, after it was downloaded from the release. So did the package of the dry run before it.
 
 Tried by hand on 2026-12-28, with Merlin 0.18.8: starting without a stage and cancelling the dialog, a stage that does not exist, and `kumi-usd-mcp`.
 
