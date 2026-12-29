@@ -104,7 +104,7 @@ Not exercised: a real mouse, production stages, nested point instancers in the w
 
 ## Gaussian splats
 
-Opening splat files through the [USD 3DGS plugins](../integrations/openusd-plugins.md#usd-3dgs-plugins) 0.13.0 and showing them with Merlin 0.18.9 is Validated by the test `native.gaussian_splats` on 2026-12-29, in the [configuration above](#window-with-a-usd-scene) with the validation layer 1.3.290. Exercised were:
+Opening splat files through the [USD 3DGS plugins](../integrations/openusd-plugins.md#usd-3dgs-plugins) 0.13.0 and showing them with Merlin 0.18.10 is Validated by the test `native.gaussian_splats` on 2026-12-29, in the [configuration above](#window-with-a-usd-scene) with the validation layer 1.3.290. Exercised were:
 
 - a [fixture](../../tests/fixtures/splats.usda) with a wall and three splats, whose pixels were compared with calculated ones: over the background, before the wall and behind it, with Merlin's preparation on the CPU and on the GPU, and with their colors taken as linear and as sRGB;
 - picking splats, and the wall before them;
@@ -126,7 +126,7 @@ The [package](../guides/build.md#package) is Validated on the computer that buil
 - Every DLL came from the package or from Windows.
 - The place of MaterialX's library that the OpenUSD SDK has built in was made invalid, because it can exist on that computer.
 
-This was repeated on the same day with the [current OpenUSD SDK](dependencies.md#openusd-sdk), which all tests of `ctest --preset windows-release` also passed.
+This was repeated on the same day with the [current OpenUSD SDK](dependencies.md#openusd-sdk), which all tests of `ctest --preset windows-release` also passed. With Merlin 0.18.10 the check was repeated once more, and the tests passed too, that of Merlin at the second try after a [known error of OpenUSD](../architecture/gpu-presentation.md#decision-picking-reads-the-gpu-on-demand).
 
 The published package of [0.1.0](https://github.com/animu-sphere/kumi-usd/releases/tag/v0.1.0), which the [release workflow](../guides/release.md) made on a GitHub-hosted runner with the earlier build of the SDK, passed the same check on that computer on 2026-12-29, after it was downloaded from the release. So did the package of the dry run before it.
 
@@ -242,10 +242,16 @@ Not exercised: a real mouse and keyboard, production stages, and how smooth scru
 | Renderer | Without splats | With the USD 3DGS plugins 0.13.0 |
 | --- | --- | --- |
 | Storm | Validated, with the [known defects](#window-with-a-usd-scene) | Draws no splats, and says nothing about it |
-| [Hydra Merlin](../integrations/openusd-plugins.md#hydra-merlin) 0.18.9 | Validated | [Validated](#gaussian-splats) |
-| [Hydra Lotus](../integrations/openusd-plugins.md#hydra-lotus) 0.11.0 | Validated for [what is listed below](#hydra-lotus), with its [known limits](../integrations/openusd-plugins.md#hydra-lotus) | Not tried |
+| [Hydra Merlin](../integrations/openusd-plugins.md#hydra-merlin) 0.18.10 | Validated. [Implicit shapes](#implicit-shapes) were only looked at | [Validated](#gaussian-splats) |
+| [Hydra Lotus](../integrations/openusd-plugins.md#hydra-lotus) 0.11.1 | Validated for [what is listed below](#hydra-lotus), with its [known limits](../integrations/openusd-plugins.md#hydra-lotus) | Not tried |
 
 This is for the configuration above, within its limits. All other renderers and plugins are Unvalidated. What happens when a plugin is missing or does not fit is told [with the plugins](../integrations/openusd-plugins.md#usd-3dgs-plugins). The candidates, and what must be checked before claiming support, are in [OpenUSD plugins and renderers](../integrations/openusd-plugins.md).
+
+### Implicit shapes
+
+A stage with one each of `Sphere`, `Cube`, `Cone`, `Cylinder`, `Capsule` and `Plane` was rendered with `usdrecord` on 2026-12-29, not with KumiUSD, and looked at. Merlin 0.18.10 and Lotus 0.11.1 draw all six in the places where Storm does. Merlin 0.18.9 and Lotus 0.11.0 drew none of them.
+
+Not exercised: these shapes in the window of KumiUSD, picking them, and materials on them.
 
 ### Hydra Lotus
 

@@ -19,7 +19,7 @@ Merlin is loaded as an ordinary plugin, through `PlugRegistry` and standard Hydr
 
 KumiUSD sets Merlin's `merlin:toneMapping` to `none`, because its viewport expects linear color, and turns `merlin:gaussianSrgbRadiance` on for [the colors of splats](#usd-3dgs-plugins). Merlin's color output has 8 bits per channel and is linear, so dark tones have fewer steps than with Storm.
 
-Found while integrating Merlin, and fixed since. KumiUSD now pins 0.18.9:
+Found while integrating Merlin, and fixed since. KumiUSD now pins 0.18.10:
 
 | Finding | Upstream | Fixed in |
 | --- | --- | --- |
@@ -31,6 +31,7 @@ Found while integrating Merlin, and fixed since. KumiUSD now pins 0.18.9:
 | Normals were not offered as an AOV | [#233](https://github.com/animu-sphere/hydra-merlin/issues/233) | 0.18.7 |
 | Normals were read back to the CPU in every frame that showed them | [#235](https://github.com/animu-sphere/hydra-merlin/issues/235) | 0.18.8 |
 | Trained splats looked washed out, with no way to correct them | [#237](https://github.com/animu-sphere/hydra-merlin/issues/237) | 0.18.9, by [a setting](#usd-3dgs-plugins) that KumiUSD turns on |
+| `Sphere`, `Cube` and the other implicit shapes were not drawn, without a diagnostic | [#239](https://github.com/animu-sphere/hydra-merlin/issues/239) | 0.18.10 |
 
 When a material has both a universal and a MaterialX surface, Merlin uses the universal one.
 
@@ -40,12 +41,13 @@ When a material has both a universal and a MaterialX surface, Merlin uses the un
 
 The image gathers one sample per pixel in each frame and rests after 64, so it is grainy at first. Any change starts it again, so while time passes each frame has one sample. The Hydra Settings of the Renderer menu have the number of samples.
 
+KumiUSD pins 0.11.1, which also draws `Sphere`, `Cube` and the other implicit shapes. Earlier versions left them out without a diagnostic ([hydra-lotus#174](https://github.com/animu-sphere/hydra-lotus/issues/174)).
+
 Known limits:
 
-- **Shapes.** `Sphere`, `Cube` and probably the other implicit shapes are not drawn, and nothing says so ([hydra-lotus#174](https://github.com/animu-sphere/hydra-lotus/issues/174)). Merlin has the same limit ([hydra-merlin#239](https://github.com/animu-sphere/hydra-merlin/issues/239)).
-- **Picking.** A click in the view selects nothing, because Lotus [does not identify prims](https://github.com/animu-sphere/hydra-lotus/blob/f2c215952e23b8803ff93b583c408ebc0beb9546/docs/reference/AOVS.md#channels) in its image. Select them in the tree.
-- **Background.** A stage without lights [gets an image of a beach](https://github.com/animu-sphere/hydra-lotus/blob/f2c215952e23b8803ff93b583c408ebc0beb9546/docs/reference/SCENE.md) around it, which lights it and is the background. Hide it with the Lights menu, where the switch for the dome's visibility applies to it too.
-- **CPU.** Lotus renders on a Vulkan device of its own, and [hands its images over through the CPU](https://github.com/animu-sphere/hydra-lotus/blob/f2c215952e23b8803ff93b583c408ebc0beb9546/docs/reference/AOVS.md#storage-and-binding). The status bar says that it does not report its transfers.
+- **Picking.** A click in the view selects nothing, because Lotus [does not identify prims](https://github.com/animu-sphere/hydra-lotus/blob/aecac45c475130d2cc82111a1506dd9d9fbe718b/docs/reference/AOVS.md#channels) in its image. Select them in the tree.
+- **Background.** A stage without lights [gets an image of a beach](https://github.com/animu-sphere/hydra-lotus/blob/aecac45c475130d2cc82111a1506dd9d9fbe718b/docs/reference/SCENE.md) around it, which lights it and is the background. Hide it with the Lights menu, where the switch for the dome's visibility applies to it too.
+- **CPU.** Lotus renders on a Vulkan device of its own, and [hands its images over through the CPU](https://github.com/animu-sphere/hydra-lotus/blob/aecac45c475130d2cc82111a1506dd9d9fbe718b/docs/reference/AOVS.md#storage-and-binding). The status bar says that it does not report its transfers.
 
 ## USD 3DGS plugins
 
@@ -60,7 +62,7 @@ Four file format plugins, one each for PLY, SPZ, SOG and `.splat`. KumiUSD does 
 
 Known limits:
 
-- **Colors.** Training usually fits splats to sRGB images, but the OpenUSD schema does not say which color space it means, and Merlin by itself takes their colors as linear, which makes captures look washed out. KumiUSD therefore starts Merlin with **Gaussian sRGB radiance** on, which [decodes them](https://github.com/animu-sphere/hydra-merlin/blob/7a692d474000cdeabbf2fe150b2148b3940ab766/docs/design/gaussian-rendering.md#radiance-color-space). It applies to all splats in the view, and leaves meshes as they are. Splats whose colors are linear look too dark with it: turn it off in the Hydra Settings of the Renderer menu.
+- **Colors.** Training usually fits splats to sRGB images, but the OpenUSD schema does not say which color space it means, and Merlin by itself takes their colors as linear, which makes captures look washed out. KumiUSD therefore starts Merlin with **Gaussian sRGB radiance** on, which [decodes them](https://github.com/animu-sphere/hydra-merlin/blob/d0b7b983b4c9075f65dafc098084fdb6d1dde3f6/docs/design/gaussian-rendering.md#radiance-color-space). It applies to all splats in the view, and leaves meshes as they are. Splats whose colors are linear look too dark with it: turn it off in the Hydra Settings of the Renderer menu.
 - **Highlight.** Selected splats are [not highlighted](../reports/2026-12-28-openusd-defects.md#selected-gaussian-splats-are-not-highlighted), because of OpenUSD.
 - **Hints.** OpenUSD 26.08 does not deliver a splat's hints for projection and sorting to a renderer. Merlin says so for each prim on the standard error stream, and uses `perspective` and `zDepth`.
 - **`.json`.** The SOG plugin also claims this extension, for unpacked SOG files, so the file dialog lists it.

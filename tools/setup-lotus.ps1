@@ -5,7 +5,7 @@
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
-$revision = 'f2c215952e23b8803ff93b583c408ebc0beb9546'
+$revision = 'aecac45c475130d2cc82111a1506dd9d9fbe718b'
 
 $root = Split-Path $PSScriptRoot
 $source = Join-Path $root 'build/hydra-lotus/source'
