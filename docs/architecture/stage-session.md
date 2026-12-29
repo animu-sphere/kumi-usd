@@ -161,10 +161,14 @@ The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../
 | Edit | Made by |
 | --- | --- |
 | [Variant](#implemented-variants) | The boxes above the metadata |
-| Visibility of prims, at every time | A press in the [prim tree](#implemented-prim-tree). Edit > Remove Session Visibility removes what the session says about the selected prims, so that the files decide again |
+| Visibility of prims, at every time | A press in the [prim tree](#implemented-prim-tree), and the Edit menu for the selected prims. Remove Session Visibility there removes what the session says about them, so that the files decide again, and Reset All Session Visibility does so for all prims |
 | Visibility of the guides of cameras | A press in the prim tree. As in usdview, it applies the schema `VisibilityAPI`. Only reopening takes it back |
 
-Showing a prim does not show ancestors that are invisible. usdview's menu items Make Visible, Make Invisible and Vis Only, and activating prims, are not there yet.
+- **A press in the tree changes only the prim itself,** so an invisible ancestor still hides it.
+- **Make Visible also shows the ancestors that hide the prim.** Their other children become invisible instead, so that nothing else appears. This is the rule of `UsdGeomImageable::MakeVisible`, which usdview calls. That looks only at the default time; KumiUSD looks at the current one, so that it also shows a prim that an animated ancestor hides.
+- **Vis Only first resets all session visibility,** as in usdview, hides all root prims and then makes the selected ones visible. This hides lights too. Edit > Reset All Session Visibility goes back to what the files say, not to what the session said before.
+
+Activating prims and changing their draw mode are not there yet.
 
 ## Implemented: camera
 

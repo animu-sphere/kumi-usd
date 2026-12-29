@@ -253,10 +253,15 @@ LRESULT Window::handle_message(UINT type, WPARAM w, LPARAM l) {
             }
             break;
         case WM_SYSKEYDOWN:
-            // F10 arrives as a system key, and would open the window's menu instead of the application's.
-            if (w != VK_F10) break;
-            push(KeyDown{Key::f10, modifiers(), (HIWORD(l) & KF_REPEAT) != 0});
+            // F10 arrives as a system key, and would open the window's menu instead of the application's. So do letters
+            // with Alt. Others, such as Alt+F4, are the system's.
+            if (w != VK_F10 && (w < 'A' || w > 'Z')) break;
+            push(KeyDown{w == VK_F10 ? Key::f10 : *key(w), modifiers(), (HIWORD(l) & KF_REPEAT) != 0});
             return 0;
+        case WM_SYSCHAR:
+            // The system would beep, because its menu has no such letter. Alt+Space opens that menu.
+            if (w != L' ') return 0;
+            break;
         case WM_CHAR:
             this->type(wchar_t(w));
             return 0;

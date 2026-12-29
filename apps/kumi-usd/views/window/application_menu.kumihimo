@@ -23,9 +23,14 @@ component ApplicationMenu {
             key: edit
             label: "Edit"
             on activate: menu.edit
-            MenuItem { key: remove_visibility  label: "Remove Session Visibility"  on activate: prims.remove_visibility }
             MenuItem { key: load  label: "Load"  on activate: prims.load }
             MenuItem { key: unload  label: "Unload"  on activate: prims.unload }
+            MenuSeparator { }
+            MenuItem { key: make_visible  label: "Make Visible"  shortcut: "Shift+H"  on activate: prims.make_visible }
+            MenuItem { key: vis_only  label: "Vis Only"  shortcut: "Alt+H"  on activate: prims.vis_only }
+            MenuItem { key: make_invisible  label: "Make Invisible"  shortcut: "Ctrl+H"  on activate: prims.make_invisible }
+            MenuItem { key: remove_visibility  label: "Remove Session Visibility"  shortcut: "Ctrl+U"  on activate: prims.remove_visibility }
+            MenuItem { key: reset_visibility  label: "Reset All Session Visibility"  shortcut: "Shift+U"  on activate: prims.reset_visibility }
         }
         MenuBarMenu {
             key: window

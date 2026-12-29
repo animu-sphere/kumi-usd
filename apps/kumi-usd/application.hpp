@@ -162,6 +162,7 @@ public:
     std::optional<kumihimo::authoring::LoadedView> scene_view;
     Text open_menu, open_prim_menu;                 // The key of each menu bar's open menu; empty while all are closed.
     std::optional<kumihimo::Signal<bool>> loadable; // Whether a selected prim is.
+    std::optional<kumihimo::Signal<bool>> has_visibility; // Whether a selected prim's can be changed.
     std::optional<kumihimo::Signal<bool>> visibility_set; // Whether the session says something about a selected prim's.
     std::array<std::optional<kumihimo::Signal<bool>>, prim_kinds.size()> kinds_shown;
     std::optional<ui::PrimPanel> prims;
@@ -237,8 +238,9 @@ private:
     // What the renderer reports about the frame it just rendered, but nothing if it reused an earlier one.
     std::optional<RendererTimings> new_renderer_timings();
     kumihimo::ExternalTextureRequest viewport_request(float scale) const;
-    // The command that a key requests, as in usdview, or null. window/application_menu.kumihimo shows these keys.
-    static const char* shortcut(const kumihimo::KeyDown& key, const kumihimo::authoring::RuntimeUpdate& update);
+    // The command that a key requests, as in usdview, or null, also if it is disabled now.
+    // window/application_menu.kumihimo shows these keys.
+    const char* shortcut(const kumihimo::KeyDown& key, const kumihimo::authoring::RuntimeUpdate& update) const;
     // Beside the stage, and as usdview names it: by the stage, the camera and the time.
     std::filesystem::path suggested_image() const;
     // Lets the user choose a stage, starting beside the current one.

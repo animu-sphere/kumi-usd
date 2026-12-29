@@ -159,6 +159,37 @@ void check_loading(Application& app, const Options& options) {
     expect(shows(highlighted_color(app, 1, 0.3, 0.02)) && !app.visibility_set->read(),
            "the Edit menu removes the session's visibility");
 
+    // By the menu and its keys. The ground is not in the payload yet, so the orange prim behind it shows.
+    const auto orange = [&] { return shows(highlighted_color(app, 1, 0.3, 0.02)); };
+    const auto nothing = [&] { return shows(fixture_color(0, 0.9, 0)); };
+    choose(app, "menus-edit", "make_invisible");
+    expect(nothing(), "Make Invisible hides the selected prim");
+    choose(app, "menus-edit", "make_visible");
+    expect(orange(), "Make Visible shows it again");
+    press(app, 'H', {VK_CONTROL});
+    expect(nothing(), "Ctrl+H hides the selected prim");
+    press(app, 'H', {VK_SHIFT});
+    expect(orange(), "Shift+H shows it again");
+    press(app, 'H', {VK_CONTROL});
+    expect(nothing(), "Ctrl+H hides it once more");
+    press(app, 'U', {VK_CONTROL});
+    expect(orange() && !app.visibility_set->read(), "Ctrl+U removes the session's visibility");
+    require(app.workbench, workbench::SelectPrims{{pxr::SdfPath("/World/Object")}});
+    app.settle();
+    press(app, 'H', {VK_MENU});
+    expect(nothing(), "Alt+H hides all but the selected prim");
+    app.requested.push_back(workbench::SelectPrims{});
+    app.execute_requested();
+    press(app, 'H', {VK_CONTROL});
+    press(app, 'H', {VK_MENU});
+    press(app, 'H', {VK_SHIFT});
+    press(app, 'U', {VK_CONTROL});
+    expect(nothing() && app.message->read().empty(), "without a selection, these keys do nothing");
+    press(app, 'U', {VK_SHIFT});
+    expect(shows(encode_srgb(1, 0.3, 0.02)), "Shift+U resets all visibility");
+    require(app.workbench, workbench::SelectPrims{{pxr::SdfPath("/World")}});
+    app.settle();
+
     write(world, whole);
     // OpenUSD compares modification times in whole seconds on Windows.
     std::filesystem::last_write_time(world, std::filesystem::last_write_time(world) + std::chrono::seconds(2));

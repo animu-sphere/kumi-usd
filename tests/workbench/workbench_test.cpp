@@ -4,6 +4,7 @@
 #pragma warning(push, 0)
 #include <pxr/base/gf/frustum.h>
 #include <pxr/base/tf/errorMark.h>
+#include <pxr/usd/sdf/attributeSpec.h>
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/sdf/primSpec.h>
 #include <pxr/usd/usd/attribute.h>
@@ -14,6 +15,7 @@
 #include <pxr/usd/usdGeom/camera.h>
 #include <pxr/usd/usdGeom/cube.h>
 #include <pxr/usd/usdGeom/imageable.h>
+#include <pxr/usd/usdGeom/tokens.h>
 #include <pxr/usd/usdGeom/xform.h>
 #pragma warning(pop)
 #include <array>
@@ -78,6 +80,7 @@ void declares_commands() {
     check(id(ReloadLayers{}) == "stage.reload" && kind(ReloadLayers{}) == Kind::external_access);
     check(id(LoadPrims{}) == "prims.load" && kind(LoadPrims{}) == Kind::external_access);
     check(id(SetVisibility{}) == "prims.visibility" && kind(SetVisibility{}) == Kind::edit);
+    check(id(ResetVisibility{}) == "prims.reset_visibility" && kind(ResetVisibility{}) == Kind::edit);
     check(id(ShowGuides{}) == "prims.guides" && kind(ShowGuides{}) == Kind::edit);
     check(id(SetVariant{}) == "variant.set" && kind(SetVariant{}) == Kind::edit);
     check(id(SelectPrims{}) == "selection.set" && kind(SelectPrims{}) == Kind::view_state);
@@ -882,6 +885,108 @@ def Cube "Off" (active = false) {}
     check(workbench.prim_rows()->rows.size() == 5 && row(below).hidden_above);
     check(!layer->IsDirty() || layer->IsAnonymous());
     check(!layer->GetAttributeAtPath(set.AppendProperty(TfToken("visibility"))));
+}
+
+// Shows prims that others hide, or only some, and resets all of it.
+void shows_only_some_prims() {
+    const auto layer = SdfLayer::CreateAnonymous("hidden.usda");
+    check(layer->ImportFromString(R"(#usda 1.0
+def Xform "Source" {
+    def Cube "Part" {}
+}
+def Xform "Set" {
+    token visibility.timeSamples = { 0: "inherited", 10: "invisible" }
+    def Xform "Model" {
+        def Cube "A" {}
+        def Cube "B" {
+            token visibility = "invisible"
+        }
+    }
+    def Xform "Other" {
+        def Cube "C" {}
+    }
+    def Material "Look" {}
+}
+def Cube "Alone" {}
+def Xform "Instance" (instanceable = true; references = </Source>) {}
+def Cube "Off" (active = false) {}
+class Cube "Class" {}
+)"));
+    Workbench workbench;
+    check_refused(workbench, {ResetVisibility{}}); // Without a stage.
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier()}});
+    const auto stage = workbench.stage();
+    const SdfPath set("/Set"), a("/Set/Model/A"), b("/Set/Model/B"), c("/Set/Other/C"), alone("/Alone"),
+        part("/Source/Part"), look("/Set/Look"), proxy("/Instance/Part");
+    // The prims that are drawn at the current time.
+    const auto drawn = [&] {
+        SdfPathVector result;
+        for (const auto& path : {part, a, b, c, alone, proxy})
+            if (UsdGeomImageable(stage->GetPrimAtPath(path)).ComputeVisibility(workbench.time()) !=
+                UsdGeomTokens->invisible)
+                result.push_back(path);
+        return result;
+    };
+    const auto session = [&](const char* path) {
+        return bool(stage->GetSessionLayer()->GetAttributeAtPath(SdfPath(path).AppendProperty(TfToken("visibility"))));
+    };
+    using Paths = SdfPathVector;
+    const Paths at_first{part, a, c, alone, proxy};
+    check(drawn() == at_first);
+
+    // Nothing above hides it, so only the prim itself changes.
+    auto revision = workbench.revision();
+    check_succeeds(workbench, {SetVisibility{{b}, Visibility::visible}});
+    check(drawn() == Paths{part, a, b, c, alone, proxy} && workbench.revision() == revision + 1);
+    check(session("/Set/Model/B") && !session("/Set") && !session("/Set/Model/A"));
+    check_succeeds(workbench, {ResetVisibility{}});
+    check(drawn() == at_first && !session("/Set/Model/B"));
+
+    // An animated ancestor hides it at this time. What else that one hid stays hidden.
+    check_succeeds(workbench, {SetTime{10}});
+    check(drawn() == Paths{part, alone, proxy});
+    check_succeeds(workbench, {SetVisibility{{a}, Visibility::inherited}});
+    check(drawn() == Paths{part, alone, proxy});
+    revision = workbench.revision();
+    check_succeeds(workbench, {SetVisibility{{a}, Visibility::visible}});
+    check(drawn() == Paths{part, a, alone, proxy} && workbench.revision() == revision + 1);
+    check(session("/Set/Other") && !session("/Set/Look"));
+    check_succeeds(workbench, {SetVisibility{{c, b}, Visibility::visible}});
+    check(drawn() == Paths{part, a, b, c, alone, proxy});
+
+    // Only some, whatever the session said before.
+    revision = workbench.revision();
+    check_succeeds(workbench, {SetVisibility{{a, look, proxy}, Visibility::only}});
+    check(drawn() == Paths{a} && workbench.revision() == revision + 1);
+    check(!session("/Off") && !session("/Class"));
+    check_succeeds(workbench, {SetTime{0}});
+    check(drawn() == Paths{a});
+    check_succeeds(workbench, {SetVisibility{{c, alone}, Visibility::only}});
+    check(drawn() == Paths{c, alone});
+    check_succeeds(workbench, {SetVisibility{{a, set}, Visibility::only}}); // One is in the other.
+    check(drawn() == Paths{a, c});
+    check_succeeds(workbench, {SetVisibility{{SdfPath("/Instance")}, Visibility::only}});
+    check(drawn() == Paths{proxy});
+
+    // A refused request keeps what was visible.
+    for (const auto& paths : {Paths{}, Paths{look}, Paths{proxy}, Paths{SdfPath("/Off")}, Paths{a, SdfPath("/None")}})
+        check_refused(workbench, {SetVisibility{paths, Visibility::only}});
+    check(drawn() == Paths{proxy});
+    for (const auto& paths : {Paths{}, Paths{look, proxy}, Paths{SdfPath::AbsoluteRootPath()}}) {
+        check_succeeds(workbench, {SelectPrims{paths}});
+        check(!workbench.selection_has_visibility());
+    }
+    check_succeeds(workbench, {SelectPrims{{look, a}}});
+    check(workbench.selection_has_visibility());
+
+    // Resetting leaves other edits, and changes nothing where there is nothing to reset.
+    const SdfPath kept("/Alone.size");
+    SdfCreatePrimAttributeInLayer(stage->GetSessionLayer(), kept, SdfValueTypeNames->Double);
+    check_succeeds(workbench, {ResetVisibility{}});
+    check(drawn() == at_first && stage->GetSessionLayer()->GetAttributeAtPath(kept));
+    revision = workbench.revision();
+    check_succeeds(workbench, {ResetVisibility{}});
+    check(workbench.revision() == revision && !layer->IsEmpty());
 }
 
 // A change makes the workbench read again only what it can affect.
@@ -2849,6 +2954,7 @@ int main(int argc, char** argv) {
         picks();
         follows_changes(argv[1]);
         shows_and_edits_visibility();
+        shows_only_some_prims();
         keeps_what_did_not_change(argv[1]);
         agrees_with_a_new_reading();
         keeps_bounds_in_parts();

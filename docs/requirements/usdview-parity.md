@@ -19,10 +19,10 @@ The tests `workbench` and `ui` need no window or GPU. The native tests operate t
 | Prim tree | See visibility, guides and draw mode in columns; change visibility and guides there; remove session visibility | M4 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/stage.cpp) |
 | Prim tree | Scroll sideways when the names need more room than the pane has | M4 | Works: [`ui`](../../tests/ui/ui_test.cpp) |
 | Prim tree | Resize the columns | M4 | Works: [`ui`](../../tests/ui/ui_test.cpp) |
-| Prim tree | Activate and deactivate; Make Visible, Make Invisible and Vis Only; change the draw mode | Unscheduled | |
+| Prim tree | Make Visible, Make Invisible and Vis Only; reset all session visibility | M4 | Works, [by the visibility at the current time](../architecture/stage-session.md#implemented-edits): [`workbench`](../../tests/workbench/workbench_test.cpp), [native](../../tests/native/stage.cpp) |
+| Prim tree | Activate and deactivate; change the draw mode | Unscheduled | |
 | Prim tree | Expand to a level, expand or collapse all; show display names | Unscheduled | |
 | Prim tree | Select the stage root, the enclosing model, or a bound material or its binding | Unscheduled | |
-| Prim tree | Reset all session visibility | Unscheduled | |
 | Properties | List attributes and relationships with values at the current time | M1 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/panels.cpp) |
 | Properties | Metadata, layer stack and composition of the selection | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp), [native](../../tests/native/panels.cpp) |
 | Properties | Large array and spline values | M2 | Works: [`workbench`](../../tests/workbench/workbench_test.cpp), [`ui`](../../tests/ui/ui_test.cpp) |

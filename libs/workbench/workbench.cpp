@@ -4,6 +4,7 @@
 #include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usdGeom/camera.h>
+#include <pxr/usd/usdGeom/imageable.h>
 #include <pxr/usd/usdGeom/metrics.h>
 #include <pxr/usd/usdGeom/tokens.h>
 #pragma warning(pop)
@@ -193,6 +194,13 @@ bool Workbench::has_prim(const SdfPath& path) const {
 bool Workbench::selection_loadable() const {
     return std::ranges::any_of(session_.selection,
                                [this](const SdfPath& path) { return loadable(stage()->GetPrimAtPath(path)); });
+}
+
+bool Workbench::selection_has_visibility() const {
+    return std::ranges::any_of(session_.selection, [this](const SdfPath& path) {
+        const auto prim = stage()->GetPrimAtPath(path);
+        return prim && prim.IsActive() && !in_instance(prim) && UsdGeomImageable(prim);
+    });
 }
 
 bool Workbench::selection_has_session_visibility() const {

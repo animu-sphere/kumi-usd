@@ -1,7 +1,10 @@
 #include <workbench/workbench.hpp>
 #include "stage_queries.hpp"
 #pragma warning(push, 0)
+#include <pxr/usd/sdf/attributeSpec.h>
+#include <pxr/usd/sdf/changeBlock.h>
 #include <pxr/usd/sdf/layer.h>
+#include <pxr/usd/sdf/primSpec.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/variantSets.h>
 #include <pxr/usd/usdGeom/camera.h>
@@ -23,7 +26,54 @@ using usd::Diagnostic;
 
 namespace {
 
-bool in_instance(const UsdPrim& prim) { return prim.IsInstanceProxy() || prim.IsInPrototype() || prim.IsPrototype(); }
+// At every time. True for prims that are not imageable, which have no say.
+bool set_visibility(const UsdPrim& prim, const TfToken& wanted) {
+    const UsdGeomImageable imageable(prim);
+    if (!imageable) return true;
+    const auto attribute = imageable.GetVisibilityAttr();
+    TfToken now;
+    if (!attribute.ValueMightBeTimeVarying() && attribute.Get(&now) && now == wanted) return true;
+    return attribute.Set(wanted);
+}
+
+// Hides the children of a prim except one, also those whose payload is not loaded.
+bool hide_children(const UsdPrim& prim, const SdfPath& except = {}) {
+    // Edits can make the stage compose anew, so they wait until the children are known.
+    std::vector<UsdPrim> children;
+    for (const auto& child : prim.GetFilteredChildren(UsdPrimIsActive && UsdPrimIsDefined && !UsdPrimIsAbstract))
+        if (child.GetPath() != except) children.push_back(child);
+    bool done = true;
+    for (const auto& child : children) done = set_visibility(child, UsdGeomTokens->invisible) && done;
+    return done;
+}
+
+// Like UsdGeomImageable::MakeVisible(), which looks only at the default time and so misses animated ancestors.
+bool make_visible(const UsdPrim& prim, UsdTimeCode time) {
+    const auto stage = prim.GetStage();
+    const auto paths = prim.GetPath().GetPrefixes(); // From the root prim to this one.
+    bool done = true, was_hidden = false;
+    for (std::size_t i = 0; i + 1 < paths.size(); ++i) {
+        const auto ancestor = stage->GetPrimAtPath(paths[i]);
+        TfToken now;
+        if (const UsdGeomImageable imageable(ancestor);
+            imageable && imageable.GetVisibilityAttr().Get(&now, time) && now == UsdGeomTokens->invisible) {
+            was_hidden = true;
+            done = set_visibility(ancestor, UsdGeomTokens->inherited) && done;
+        }
+        if (was_hidden) done = hide_children(ancestor, paths[i + 1]) && done;
+    }
+    return set_visibility(stage->GetPrimAtPath(paths.back()), UsdGeomTokens->inherited) && done;
+}
+
+void remove_visibility(const SdfLayerHandle& layer) {
+    SdfPathVector found;
+    layer->Traverse(SdfPath::AbsoluteRootPath(), [&](const SdfPath& path) {
+        if (path.IsPrimPropertyPath() && path.GetNameToken() == UsdGeomTokens->visibility) found.push_back(path);
+    });
+    const SdfChangeBlock block;
+    for (const auto& path : found)
+        layer->GetPrimAtPath(path.GetParentPath())->RemoveProperty(layer->GetPropertyAtPath(path));
+}
 
 } // namespace
 
@@ -118,7 +168,8 @@ Result Workbench::run(const SetVariant& command) {
 }
 
 Result Workbench::edit_prims(const SdfPathVector& paths, const std::function<bool(const UsdPrim&)>& editable,
-                             const std::function<bool(UsdPrim)>& edit, std::string reason) {
+                             const std::function<bool(UsdPrim)>& edit, std::string reason,
+                             const std::function<bool()>& prepare) {
     SdfPathSet accepted;
     for (const auto& path : paths) {
         if (!has_prim(path)) return refused("The stage has no prim at <" + path.GetString() + ">");
@@ -128,7 +179,7 @@ Result Workbench::edit_prims(const SdfPathVector& paths, const std::function<boo
     if (accepted.empty()) return refused(std::move(reason));
     std::vector<Diagnostic> diagnostics;
     const auto edit_all = [&] {
-        bool done = true;
+        bool done = !prepare || prepare();
         for (const auto& path : accepted) done = edit(stage()->GetPrimAtPath(path)) && done;
         return done;
     };
@@ -141,19 +192,40 @@ Result Workbench::edit_prims(const SdfPathVector& paths, const std::function<boo
 
 Result Workbench::run(const SetVisibility& command) {
     const auto edit = [&](UsdPrim prim) {
-        const auto attribute = UsdGeomImageable(prim).GetVisibilityAttr();
-        if (command.visibility == Visibility::from_files)
-            return !stage()->GetSessionLayer()->GetAttributeAtPath(attribute.GetPath()) ||
-                   prim.RemoveProperty(UsdGeomTokens->visibility);
-        const auto& wanted =
-            command.visibility == Visibility::invisible ? UsdGeomTokens->invisible : UsdGeomTokens->inherited;
-        TfToken now;
-        if (!attribute.ValueMightBeTimeVarying() && attribute.Get(&now) && now == wanted) return true;
-        return attribute.Set(wanted);
+        switch (command.visibility) {
+            case Visibility::inherited:
+                return set_visibility(prim, UsdGeomTokens->inherited);
+            case Visibility::invisible:
+                return set_visibility(prim, UsdGeomTokens->invisible);
+            case Visibility::visible:
+            case Visibility::only:
+                return make_visible(prim, session_.time);
+            case Visibility::from_files:
+                break;
+        }
+        const auto attribute = prim.GetPath().AppendProperty(UsdGeomTokens->visibility);
+        return !stage()->GetSessionLayer()->GetAttributeAtPath(attribute) ||
+               prim.RemoveProperty(UsdGeomTokens->visibility);
+    };
+    const auto hide_all = [this] {
+        remove_visibility(stage()->GetSessionLayer());
+        return hide_children(stage()->GetPseudoRoot());
     };
     return edit_prims(
         command.paths, [](const UsdPrim& prim) { return bool(UsdGeomImageable(prim)); }, edit,
-        "No prim to show or hide is active, imageable and outside of instances");
+        "No prim to show or hide is active, imageable and outside of instances",
+        command.visibility == Visibility::only ? std::function<bool()>(hide_all) : nullptr);
+}
+
+Result Workbench::run(const ResetVisibility&) {
+    std::vector<Diagnostic> diagnostics;
+    const auto reset = [this] {
+        remove_visibility(stage()->GetSessionLayer());
+        return true;
+    };
+    session_.opened->edit_session(reset, diagnostics);
+    settle();
+    return succeeded(std::move(diagnostics));
 }
 
 Result Workbench::run(const ShowGuides& command) {

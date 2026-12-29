@@ -55,17 +55,26 @@ void Application::dispatch_input() {
     if (const auto wanted = std::exchange(image_request, std::nullopt)) take_image(*wanted);
 }
 
-const char* Application::shortcut(const kumihimo::KeyDown& key, const authoring::RuntimeUpdate& update) {
+const char* Application::shortcut(const kumihimo::KeyDown& key, const authoring::RuntimeUpdate& update) const {
     using kumihimo::Key;
     if (key.repeat || update.consumed) return nullptr;
-    constexpr kumihimo::Modifiers control{.control = true}, both{.shift = true, .control = true};
+    constexpr kumihimo::Modifiers shift{.shift = true}, control{.control = true}, alt{.alt = true},
+        both{.shift = true, .control = true};
     if (key.modifiers == control && key.key == Key::o) return "stage.open";
     if (key.modifiers == control && key.key == Key::q) return "app.quit";
     if (key.modifiers == control && key.key == Key::r) return "stage.reload";
     if (key.modifiers == both && key.key == Key::r) return "stage.reopen";
     if (key.modifiers == kumihimo::Modifiers{} && key.key == Key::f11) return "window.viewer";
-    // A text field takes it as a letter.
-    if (key.modifiers == kumihimo::Modifiers{.shift = true} && key.key == Key::i && !update.claimed) return "pick.info";
+    if (key.modifiers == control && key.key == Key::h) return has_visibility->read() ? "prims.make_invisible" : nullptr;
+    if (key.modifiers == alt && key.key == Key::h) return has_visibility->read() ? "prims.vis_only" : nullptr;
+    if (key.modifiers == control && key.key == Key::u)
+        return visibility_set->read() ? "prims.remove_visibility" : nullptr;
+    // A text field takes these as letters.
+    if (key.modifiers == shift && !update.claimed) {
+        if (key.key == Key::i) return "pick.info";
+        if (key.key == Key::h) return has_visibility->read() ? "prims.make_visible" : nullptr;
+        if (key.key == Key::u) return "prims.reset_visibility";
+    }
     // A focused control takes Space for itself.
     if (key.modifiers == kumihimo::Modifiers{} && key.key == Key::space && !update.claimed) return "playback.toggle";
     return nullptr;
