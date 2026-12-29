@@ -160,6 +160,7 @@ public:
     using Status = std::array<kumihimo::Signal<std::string>, 3>;
     std::optional<kumihimo::Signal<bool>> viewer_only; // Whether the window leaves out the panels around the scene.
     std::optional<kumihimo::authoring::LoadedView> scene_view;
+    std::optional<kumihimo::Signal<std::vector<std::string>>> open_prim_submenus;
     Text open_menu, open_prim_menu;                 // The key of each menu bar's open menu; empty while all are closed.
     std::optional<kumihimo::Signal<bool>> loadable; // Whether a selected prim is.
     std::optional<kumihimo::Signal<bool>> can_activate, can_deactivate; // Whether that would change a selected prim.
@@ -229,6 +230,8 @@ private:
     // The two steps of the constructor that make the user interface: its panels, and the window's view around them.
     void create_panels();
     void mount_window();
+    // Those of the menu bars for the window and for the prim tree.
+    void close_menus(kumihimo::authoring::Change&);
 
     RendererUse renderer_use(const pxr::VtDictionary& statistics) const;
     static inspection::Observed<inspection::Presentation::Transfers>

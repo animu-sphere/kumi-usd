@@ -89,6 +89,7 @@ void declares_commands() {
     check(id(SetPickMode{}) == "pick.mode" && kind(SetPickMode{}) == Kind::view_state);
     check(id(ShowPrimInfo{}) == "pick.info" && kind(ShowPrimInfo{}) == Kind::view_state);
     check(id(SelectProperty{}) == "property.select" && kind(SelectProperty{}) == Kind::view_state);
+    check(id(ExpandToDepth{}) == "prims.expand_to_depth" && kind(ExpandToDepth{}) == Kind::view_state);
     check(id(ExpandPrim{}) == "prims.expand" && kind(ExpandPrim{}) == Kind::view_state);
     check(id(SearchPrims{}) == "prims.search" && kind(SearchPrims{}) == Kind::view_state);
     check(id(ShowPrimKinds{}) == "prims.show" && kind(ShowPrimKinds{}) == Kind::view_state);
@@ -1100,6 +1101,83 @@ def Xform "Off" (kind = "component"; active = false) {}
     check_refused(workbench, {SetDrawMode{{SdfPath::AbsoluteRootPath()}, cards}});
     check_refused(workbench, {SetDrawMode{{set, SdfPath("/None")}, cards}});
     check_refused(workbench, {SetDrawMode{}});
+}
+
+void expands_to_a_depth() {
+    const auto layer = SdfLayer::CreateAnonymous("deep.usda");
+    check(layer->ImportFromString(R"(#usda 1.0
+def Xform "A" {
+    def Xform "B" {
+        def Xform "C" {
+            def Cube "Leaf" {}
+        }
+    }
+    over "Over" {
+        def Cube "In" {}
+    }
+}
+def Xform "Instance" (instanceable = true; references = </A/B>) {}
+)"));
+    Workbench workbench;
+    check_refused(workbench, {ExpandToDepth{}}); // Without a stage.
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier()}});
+    const auto names = [&] {
+        std::string result;
+        for (const auto& row : workbench.prim_rows()->rows)
+            if (!row.path.IsAbsoluteRootPath()) result += row.path.GetName() + " ";
+        return result;
+    };
+    const auto expand = [&](int depth) {
+        check_succeeds(workbench, {ExpandToDepth{depth}});
+        return names();
+    };
+    check(names() == "A Instance ");
+    check(expand(2) == "A B Instance C ");
+    check(expand(3) == "A B C Instance C Leaf ");
+    const auto all = expand(ExpandToDepth::all);
+    check(all == "A B C Leaf Instance C Leaf " && expand(4) == all);
+    const auto rows = workbench.prim_rows();
+    check(expand(100) == all && workbench.prim_rows() == rows);
+    check(expand(1) == "A Instance "); // Deeper ones are collapsed, and do not come back with their parent.
+    check_succeeds(workbench, {ExpandPrim{SdfPath("/A")}});
+    check(names() == "A B Instance ");
+    check(expand(0).empty() && workbench.prim_rows()->rows.size() == 1);
+    check_refused(workbench, {ExpandToDepth{-1}});
+
+    // The kinds that are shown count.
+    check_succeeds(workbench, {ShowPrimKinds{{.prototypes = true, .undefined = true}}});
+    const auto prototype = workbench.stage()->GetPrototypes().front().GetName().GetString() + " ";
+    check(expand(ExpandToDepth::all) == "A B C Leaf Over In Instance C Leaf " + prototype + "C Leaf ");
+    check(expand(1) == "A Instance " + prototype);
+    check_succeeds(workbench, {ShowPrimKinds{}});
+
+    // A search has its own.
+    check_succeeds(workbench, {SearchPrims{"leaf"}});
+    check(names() == "A B C Leaf Instance C Leaf " && expand(2) == "A B Instance C ");
+    check(expand(ExpandToDepth::all) == "A B C Leaf Instance C Leaf ");
+    check_succeeds(workbench, {SearchPrims{}});
+    check(names() == "A Instance ");
+
+    // Few prims whose instances hold too many rows: 110 * 110 * 110.
+    const auto many = SdfLayer::CreateAnonymous("many.usda");
+    for (int level = 0; level < 3; ++level) {
+        const SdfPath source("/Level" + std::to_string(level));
+        SdfCreatePrimInLayer(many, source)->SetSpecifier(SdfSpecifierClass);
+        for (int i = 0; i < 110; ++i) {
+            const auto prim = SdfCreatePrimInLayer(many, source.AppendChild(TfToken("P" + std::to_string(i))));
+            prim->SetSpecifier(SdfSpecifierDef);
+            if (level == 0) continue;
+            prim->SetInstanceable(true);
+            prim->GetReferenceList().Prepend(SdfReference({}, SdfPath("/Level" + std::to_string(level - 1))));
+        }
+    }
+    const auto top = SdfCreatePrimInLayer(many, SdfPath("/Top"));
+    top->SetSpecifier(SdfSpecifierDef);
+    top->GetReferenceList().Prepend(SdfReference({}, SdfPath("/Level2")));
+    check_succeeds(workbench, {OpenStage{many->GetIdentifier()}});
+    check_refused(workbench, {ExpandToDepth{ExpandToDepth::all}});
+    check_succeeds(workbench, {ExpandToDepth{3}});
+    check(workbench.prim_rows()->rows.size() == 1 + 1 + 110 + 110 * 110);
 }
 
 // A change makes the workbench read again only what it can affect.
@@ -3070,6 +3148,7 @@ int main(int argc, char** argv) {
         shows_only_some_prims();
         activates_prims();
         changes_draw_modes();
+        expands_to_a_depth();
         keeps_what_did_not_change(argv[1]);
         agrees_with_a_new_reading();
         keeps_bounds_in_parts();

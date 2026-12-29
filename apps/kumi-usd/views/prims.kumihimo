@@ -73,7 +73,8 @@ view Prims {
         Menu {
             id: "draw-modes"
             label: "Draw mode"
-            // A name alone would be an ID itself.
+            // A name alone would be an ID itself. Once Kumihimo reports that, this can change to what it suggests:
+            // https://github.com/animu-sphere/kumihimo/issues/741
             anchor: "" + draw_mode_cell
             open: draw_modes_open
             on close: prims.close_draw_modes

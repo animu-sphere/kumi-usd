@@ -56,6 +56,7 @@ template<class V> void fields(ExpandPrim& command, V&& visit) {
     visit("path", command.path);
     visit("expanded", command.expanded);
 }
+template<class V> void fields(ExpandToDepth& command, V&& visit) { visit("depth", command.depth); }
 template<class V> void fields(SearchPrims& command, V&& visit) { visit("text", command.text); }
 template<class V> void fields(ShowPrimKinds& command, V&& visit) { fields(command.kinds, visit); }
 template<class V> void fields(SliceValue& command, V&& visit) {

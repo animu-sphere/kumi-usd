@@ -32,9 +32,18 @@ void Application::dispatch_input() {
         camera_input->handle(event, update, workbench);
         pick_input->handle(event, update, workbench);
         view_menu->handle(event, update, workbench);
-        if (const auto* key = std::get_if<kumihimo::KeyDown>(&event.data))
+        if (const auto* key = std::get_if<kumihimo::KeyDown>(&event.data)) {
             if (const auto* command = shortcut(*key, update))
                 changed |= take(runtime->invoke(command, {}, kumihimo::CommandSource::keyboard)).replaced;
+            using enum kumihimo::Key;
+            // As the submenu Prim View Depth shows them.
+            if (key->modifiers == kumihimo::Modifiers{.alt = true} && key->key >= digit0 && key->key <= digit9 &&
+                !key->repeat && !update.consumed) {
+                const auto level = key->key == digit9 ? "all" : std::to_string(int(key->key) - int(digit0));
+                changed |= take(runtime->invoke("prims.depth", {{"level", level}}, kumihimo::CommandSource::keyboard))
+                               .replaced;
+            }
+        }
         changed |= update.replaced;
         for (const auto& problem : update.diagnostics) std::cerr << problem.message << '\n';
         execute_requested(); // Before the next event, which may depend on the new state.

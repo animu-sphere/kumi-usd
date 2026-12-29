@@ -50,6 +50,7 @@ authoring::LoadedView load_view(const char* file) {
 void Application::create_panels() {
     open_menu = runtime->state("open-menu", std::string());
     open_prim_menu = runtime->state("open-prim-menu", std::string());
+    open_prim_submenus = runtime->state("open-prim-submenus", std::vector<std::string>{});
     for (std::size_t i = 0; i < hud.size(); ++i) hud[i] = runtime->state("hud-" + std::to_string(i), std::string());
     figures.hgi = hgi.hgi().GetAPIName().GetString();
     follow_renderer();
@@ -103,8 +104,7 @@ void Application::mount_window() {
     const auto item = [&](const char* id, const char* label, std::function<void()> run,
                           authoring::Value<bool> enabled = true) {
         const auto close_and_run = [this, run = std::move(run)](authoring::Change& change) {
-            change.set(*open_menu, std::string());
-            change.set(*open_prim_menu, std::string());
+            close_menus(change);
             run();
         };
         command(id, label, close_and_run, std::move(enabled));
@@ -141,7 +141,8 @@ void Application::mount_window() {
         command(id, label, [this, &open, key](authoring::Change& change) {
             const auto next = open->read() == key ? std::string() : std::string(key);
             view_menu->close(change);
-            for (auto* bar : {&open_menu, &open_prim_menu}) change.set(**bar, bar == &open ? next : std::string());
+            close_menus(change);
+            change.set(*open, next);
         });
     };
     menu("menu.file", "File menu", "file", open_menu);
@@ -161,8 +162,7 @@ void Application::mount_window() {
     viewer_only = runtime->state("viewer-only", false);
     view.bind("viewer_only", *viewer_only);
     command("window.viewer", "Toggle Viewer-Only Mode", [this](authoring::Change& change) {
-        change.set(*open_menu, std::string());
-        change.set(*open_prim_menu, std::string());
+        close_menus(change);
         view_menu->close(change);
         change.set(*viewer_only, !viewer_only->read());
     });
@@ -171,6 +171,21 @@ void Application::mount_window() {
     item("agent.listen", "Let Agents Connect", [this] { switch_listening = true; });
     view.bind("listening", *listening);
     menu("menu.show", "Show menu", "show", open_prim_menu);
+    command("menu.depth", "Prim View Depth", [this](authoring::Change& change) {
+        change.set(*open_prim_submenus,
+                   open_prim_submenus->read().empty() ? std::vector<std::string>{"depth"} : std::vector<std::string>{});
+    });
+    view.list("open_prim_submenus", authoring::Value<std::vector<std::string>>(*open_prim_submenus));
+    view.command("prims.depth",
+                 take(runtime->command(authoring::Command("prims.depth", "Prim View Depth")
+                                           .parameter({.name = "level", .type = kumihimo::CommandParameterType::string})
+                                           .run([this](authoring::Change& change) {
+                                               close_menus(change);
+                                               const auto& level =
+                                                   std::get<std::string>(change.arguments().at("level"));
+                                               requested.push_back(workbench::ExpandToDepth{
+                                                   level == "all" ? workbench::ExpandToDepth::all : std::stoi(level)});
+                                           }))));
     view.value("open_menu", *open_menu).value("open_prim_menu", *open_prim_menu);
     // Each shows or hides one kind of prims.
     for (std::size_t i = 0; i < prim_kinds.size(); ++i) {
@@ -209,6 +224,12 @@ void Application::mount_window() {
     timeline->show(workbench);
     view_menu->show(workbench);
     show_prim_kinds();
+}
+
+void Application::close_menus(authoring::Change& change) {
+    change.set(*open_menu, std::string());
+    change.set(*open_prim_menu, std::string());
+    change.set(*open_prim_submenus, std::vector<std::string>{});
 }
 
 void Application::show_title() {

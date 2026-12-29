@@ -70,6 +70,7 @@ The edit kind changes the stage but reaches nothing outside the session, because
 | `selection.set` | Replaces the selected prims, with [point instances](stage-session.md#implemented-picking) if given, and expands their ancestors in the prim tree | View state |
 | `property.select` | Selects a property of the one selected prim, [to inspect it](stage-session.md#implemented-inspector), or none | View state |
 | `prims.expand` | Shows or hides the children of a prim in the prim tree | View state |
+| `prims.expand_to_depth` | Expands the [prim tree](stage-session.md#implemented-prim-tree) to a level and collapses all deeper prims | View state |
 | `prims.search` | Limits the prim tree to prims whose name contains a text | View state |
 | `prims.show` | Chooses the kinds of prims [in the prim tree](stage-session.md#implemented-prim-tree), and deselects those it hides | View state |
 | `value.slice` | Chooses which elements to list of the selected property's array | View state |
@@ -135,6 +136,8 @@ The viewer-only mode leaves out the prim tree, the properties, the inspector, th
 | Window > Debug Flags | | `debug.flag`, at once for each flag in the dialog |
 | Window > Hydra Scene Debugger | | None; shows or hides [the panel](stage-session.md#implemented-hydra-scene-debugger-and-debug-flags), which only looks |
 | Agent > Let Agents Connect | | None; [opens the window to agents](automation.md#implemented-mcp-for-the-open-window). usdview has no such menu |
+| Show > Prim View Depth > Level 1 to Level 8 | Alt+1 to Alt+8 | `prims.expand_to_depth` |
+| Show > Prim View Depth > Expand All, Collapse All | Alt+9, Alt+0 | The same |
 | Show > Inactive Prims, Prototype Prims, Undefined Prims, Abstract Prims | | `prims.show` |
 | Renderer > one of the renderers | | `renderer.use` |
 | Renderer > Hydra Settings | | `renderer.settings`, at once for one that is on or off, and after the dialog for the others |
