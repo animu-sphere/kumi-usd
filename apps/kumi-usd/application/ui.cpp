@@ -5,6 +5,8 @@
 #include <pxr/imaging/hgi/hgi.h>
 #include <pxr/usd/sdf/layer.h>
 #pragma warning(pop)
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <functional>
@@ -114,6 +116,13 @@ void Application::mount_window() {
     const auto load = [this](bool loaded) { requested.push_back(workbench::LoadPrims{workbench.selection(), loaded}); };
     item("prims.load", "Load", [load] { load(true); }, *loadable);
     item("prims.unload", "Unload", [load] { load(false); }, *loadable);
+    can_activate = runtime->state("can-activate", workbench.selection_can_become(true));
+    can_deactivate = runtime->state("can-deactivate", workbench.selection_can_become(false));
+    const auto activate = [this](bool active) {
+        requested.push_back(workbench::ActivatePrims{workbench.selection(), active});
+    };
+    item("prims.activate", "Activate", [activate] { activate(true); }, *can_activate);
+    item("prims.deactivate", "Deactivate", [activate] { activate(false); }, *can_deactivate);
     has_visibility = runtime->state("has-visibility", workbench.selection_has_visibility());
     visibility_set = runtime->state("visibility-set", workbench.selection_has_session_visibility());
     const auto set_visibility = [this](workbench::Visibility visibility) {
@@ -217,15 +226,14 @@ void Application::show_diagnostics(const std::vector<usd::Diagnostic>& diagnosti
 }
 
 void Application::show_editable() {
-    const bool can_load = workbench.selection_loadable();
-    const bool can_change = workbench.selection_has_visibility();
-    const bool can_remove = workbench.selection_has_session_visibility();
-    if (loadable->read() == can_load && has_visibility->read() == can_change && visibility_set->read() == can_remove)
-        return;
+    const std::array shown{std::pair(&*loadable, workbench.selection_loadable()),
+                           std::pair(&*can_activate, workbench.selection_can_become(true)),
+                           std::pair(&*can_deactivate, workbench.selection_can_become(false)),
+                           std::pair(&*has_visibility, workbench.selection_has_visibility()),
+                           std::pair(&*visibility_set, workbench.selection_has_session_visibility())};
+    if (std::ranges::all_of(shown, [](const auto& item) { return item.first->read() == item.second; })) return;
     take(runtime->update([&](authoring::Change& change) {
-        change.set(*loadable, can_load);
-        change.set(*has_visibility, can_change);
-        change.set(*visibility_set, can_remove);
+        for (const auto& [signal, value] : shown) change.set(*signal, value);
     }));
     changed = true;
 }

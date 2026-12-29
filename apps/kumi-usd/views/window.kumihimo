@@ -38,6 +38,8 @@ view Window {
     command stage.reload
     command prims.load
     command prims.unload
+    command prims.activate
+    command prims.deactivate
     command prims.make_visible
     command prims.vis_only
     command prims.make_invisible

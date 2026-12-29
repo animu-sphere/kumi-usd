@@ -80,6 +80,7 @@ void declares_commands() {
     check(id(ReloadLayers{}) == "stage.reload" && kind(ReloadLayers{}) == Kind::external_access);
     check(id(LoadPrims{}) == "prims.load" && kind(LoadPrims{}) == Kind::external_access);
     check(id(SetVisibility{}) == "prims.visibility" && kind(SetVisibility{}) == Kind::edit);
+    check(id(ActivatePrims{}) == "prims.activate" && kind(ActivatePrims{}) == Kind::edit);
     check(id(ResetVisibility{}) == "prims.reset_visibility" && kind(ResetVisibility{}) == Kind::edit);
     check(id(ShowGuides{}) == "prims.guides" && kind(ShowGuides{}) == Kind::edit);
     check(id(SetVariant{}) == "variant.set" && kind(SetVariant{}) == Kind::edit);
@@ -987,6 +988,65 @@ class Cube "Class" {}
     revision = workbench.revision();
     check_succeeds(workbench, {ResetVisibility{}});
     check(workbench.revision() == revision && !layer->IsEmpty());
+}
+
+void activates_prims() {
+    const auto layer = SdfLayer::CreateAnonymous("active.usda");
+    check(layer->ImportFromString(R"(#usda 1.0
+def Xform "Source" {
+    def Cube "Part" {}
+}
+def Xform "Set" {
+    def Camera "Eye" {}
+    def Cube "A" {}
+}
+def Cube "Other" {}
+def Cube "Off" (active = false) {}
+def Xform "Instance" (instanceable = true; references = </Source>) {}
+)"));
+    Workbench workbench;
+    check_succeeds(workbench, {OpenStage{layer->GetIdentifier()}});
+    const auto stage = workbench.stage();
+    const SdfPath set("/Set"), a("/Set/A"), other("/Other"), off("/Off"), instance("/Instance"),
+        proxy("/Instance/Part");
+    const auto active = [&](const SdfPath& path) { return stage->GetPrimAtPath(path).IsActive(); };
+    const auto can = [&](const SdfPathVector& paths) {
+        check_succeeds(workbench, {SelectPrims{paths}});
+        return std::pair(workbench.selection_can_become(true), workbench.selection_can_become(false));
+    };
+    check(can({}) == std::pair(false, false) && can({SdfPath::AbsoluteRootPath(), proxy}) == std::pair(false, false));
+    check(can({a}) == std::pair(false, true) && can({off}) == std::pair(true, false));
+    check(can({a, off}) == std::pair(true, true));
+
+    // A prim and one below it at once. Both leave the selection, which is no news, but others stay in it.
+    check_succeeds(workbench, {UseCamera{SdfPath("/Set/Eye")}});
+    check_succeeds(workbench, {SelectPrims{{a, set, other}}});
+    auto revision = workbench.revision();
+    check_succeeds(workbench, {ActivatePrims{{a, set, proxy}, false}});
+    check(workbench.revision() == revision + 1 && !active(set) && !stage->GetPrimAtPath(a));
+    check(workbench.selection() == SdfPathVector{other} && workbench.scene_camera().IsEmpty());
+    const auto diagnostics = workbench.take_diagnostics();
+    check(diagnostics.size() == 1 && diagnostics[0].message.find("/Set/Eye") != std::string::npos);
+    check(!std::ranges::find(workbench.prim_rows()->rows, set, &PrimRow::path)->active);
+
+    // The prim below kept its own opinion.
+    check_succeeds(workbench, {SelectPrims{{set}}});
+    check_succeeds(workbench, {ActivatePrims{{set}}});
+    check(active(set) && !active(a) && workbench.selection() == SdfPathVector{set});
+    check_succeeds(workbench, {ActivatePrims{{a, off}}});
+    check(active(a) && active(off));
+    revision = workbench.revision();
+    check_succeeds(workbench, {ActivatePrims{{a, off}}}); // The same again.
+    check(workbench.revision() == revision);
+
+    // An instance as a whole, but nothing in it.
+    check_refused(workbench, {ActivatePrims{{proxy}, false}});
+    check_refused(workbench, {ActivatePrims{{SdfPath::AbsoluteRootPath()}, false}});
+    check_refused(workbench, {ActivatePrims{{other, SdfPath("/None")}, false}});
+    check_refused(workbench, {ActivatePrims{}});
+    check_succeeds(workbench, {ActivatePrims{{instance}, false}});
+    check(!active(instance) && active(SdfPath("/Source")));
+    check(!layer->GetPrimAtPath(off)->GetActive() && layer->GetPrimAtPath(set)->GetActive()); // The files' layer.
 }
 
 // A change makes the workbench read again only what it can affect.
@@ -2955,6 +3015,7 @@ int main(int argc, char** argv) {
         follows_changes(argv[1]);
         shows_and_edits_visibility();
         shows_only_some_prims();
+        activates_prims();
         keeps_what_did_not_change(argv[1]);
         agrees_with_a_new_reading();
         keeps_bounds_in_parts();

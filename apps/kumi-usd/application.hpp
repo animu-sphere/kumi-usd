@@ -162,7 +162,8 @@ public:
     std::optional<kumihimo::authoring::LoadedView> scene_view;
     Text open_menu, open_prim_menu;                 // The key of each menu bar's open menu; empty while all are closed.
     std::optional<kumihimo::Signal<bool>> loadable; // Whether a selected prim is.
-    std::optional<kumihimo::Signal<bool>> has_visibility; // Whether a selected prim's can be changed.
+    std::optional<kumihimo::Signal<bool>> can_activate, can_deactivate; // Whether that would change a selected prim.
+    std::optional<kumihimo::Signal<bool>> has_visibility;               // Whether a selected prim's can be changed.
     std::optional<kumihimo::Signal<bool>> visibility_set; // Whether the session says something about a selected prim's.
     std::array<std::optional<kumihimo::Signal<bool>>, prim_kinds.size()> kinds_shown;
     std::optional<ui::PrimPanel> prims;
