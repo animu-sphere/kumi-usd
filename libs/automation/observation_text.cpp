@@ -187,6 +187,7 @@ JsObject write_observation(const Session& session) {
                                {"step", write(session.slice.step)}};
     result["search"] = write(session.search);
     result["kinds"] = write_struct(session.kinds);
+    result["display_names"] = write(session.display_names);
     result["pick_mode"] = write(session.pick_mode);
     result["prim_info"] = write(session.prim_info);
     result["time"] = write(session.time);

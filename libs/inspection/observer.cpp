@@ -160,6 +160,7 @@ Observed<Session> Observer::session() const {
                    .slice = from.value_slice(),
                    .search = from.search(),
                    .kinds = from.prim_kinds(),
+                   .display_names = from.uses_display_names(),
                    .pick_mode = from.pick_mode(),
                    .prim_info = from.prim_info(),
                    .time = from.time(),

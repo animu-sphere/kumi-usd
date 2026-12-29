@@ -99,10 +99,12 @@ Result Workbench::run(const OpenStage& command) {
         return not_opened(command.path, std::move(diagnostics));
     }
     const auto start = opened->stage()->GetStartTimeCode();
+    const auto display_names = session_.browsing.display_names;
     const auto kinds = session_.browsing.kinds; // How a person looks at any stage.
     session_ = {
         .opened = std::move(opened), .first_camera = command.camera, .scene_camera = command.camera, .time = start};
     session_.browsing.kinds = kinds;
+    session_.browsing.display_names = display_names;
     ++revision_;
     prim_rows_.reset(); // Even if the other stage has the same ones.
     drop_selected();

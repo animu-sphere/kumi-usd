@@ -121,6 +121,11 @@ Result Workbench::run(const ShowPrimKinds& command) {
     return succeeded();
 }
 
+Result Workbench::run(const UseDisplayNames& command) {
+    if (std::exchange(session_.browsing.display_names, command.on) != command.on) prim_rows_outdated_ = true;
+    return succeeded();
+}
+
 Result Workbench::run(const ExpandPrim& command) {
     if (!has_prim(command.path)) return refused("The stage has no prim at <" + command.path.GetString() + ">");
     auto& browsing = session_.browsing;
@@ -137,7 +142,8 @@ Result Workbench::run(const ExpandToDepth& command) {
     auto& browsing = session_.browsing;
     SdfPathSet paths;
     if (!browsing.search.empty()) {
-        const PrimBrowsing whole{.search = browsing.search, .kinds = browsing.kinds};
+        const PrimBrowsing whole{
+            .search = browsing.search, .kinds = browsing.kinds, .display_names = browsing.display_names};
         for (const auto& row : read_prim_rows(stage(), whole, session_.time, revision_).rows)
             if (row.branch && row.depth > depth) paths.insert(row.path);
         if (paths != browsing.collapsed) prim_rows_outdated_ = true;

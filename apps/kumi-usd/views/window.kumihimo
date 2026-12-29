@@ -64,10 +64,12 @@ view Window {
     input prototypes_shown: bool
     input undefined_shown: bool
     input abstract_shown: bool
+    input display_names_used: bool
     command prims.show_inactive
     command prims.show_prototypes
     command prims.show_undefined
     command prims.show_abstract
+    command prims.use_display_names
     binding top_height: float
     binding prims_width: float
     binding properties_width: float
@@ -104,6 +106,7 @@ view Window {
                     prototypes_shown: prototypes_shown
                     undefined_shown: undefined_shown
                     abstract_shown: abstract_shown
+                    display_names_used: display_names_used
                 }
                 HostElement { element: prims }
             }

@@ -155,7 +155,7 @@ void Application::show_executed(bool any) {
     changed |= camera_panel->show(workbench);
     if (any) {
         show_editable();
-        show_prim_kinds();
+        show_prim_browsing();
         show_time();
         show_heads_up();
     } else {

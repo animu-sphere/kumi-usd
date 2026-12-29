@@ -769,6 +769,13 @@ over "Over" {}
     host.requested.push_back(workbench::ShowPrimKinds{{.undefined = true, .abstract = true}});
     host.settle();
     check(host.rows() == "Shown\nClass (abstract)\nOver (undefined)\n");
+    // A display name replaces the name while they are used.
+    host.workbench.stage()->GetPrimAtPath(SdfPath("/Over")).SetDisplayName("\u6249 1");
+    host.settle();
+    check(host.rows() == "Shown\nClass (abstract)\n\u6249 1 (undefined)\n");
+    host.requested.push_back(workbench::UseDisplayNames{false});
+    host.settle();
+    check(host.rows() == "Shown\nClass (abstract)\nOver (undefined)\n");
 }
 
 // The columns after the type are usdview's. A press on V or I changes it, and does not select the prim.

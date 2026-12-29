@@ -135,6 +135,14 @@ void check_menus(Application& app) {
         expect(app.frame(), "the prim tree presents");
     }
 
+    for (const bool used : {false, true}) {
+        choose(app, "prim-menus-show", "display_names");
+        app.settle();
+        expect(app.workbench.uses_display_names() == used && app.display_names_used->read() == used &&
+                   app.open_prim_menu->read().empty(),
+               "the Show menu says whether display names are used");
+    }
+
     // It also expands the prim tree to a level, and so do Alt and a digit.
     const auto rows = [&] {
         app.settle();

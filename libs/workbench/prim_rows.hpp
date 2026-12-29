@@ -38,6 +38,7 @@ struct PrimBrowsing {
     std::string search;        // Empty to browse.
     pxr::SdfPathSet collapsed; // While searching, whose results start out expanded.
     PrimKinds kinds;
+    bool display_names = true; // Prims go by these where they have one, also in a search. As in usdview at first.
 };
 
 // What a prim says about whether it shows something.
@@ -49,8 +50,9 @@ enum class Shown {
 
 struct PrimRow {
     pxr::SdfPath path;
-    std::size_t depth = 1; // 1 for the stage's root, which is the first row.
-    std::string type;      // Of the schema, such as "Mesh". Empty for none.
+    std::size_t depth = 1;    // 1 for the stage's root, which is the first row.
+    std::string display_name; // Empty for none, and while they are not used.
+    std::string type;         // Of the schema, such as "Mesh". Empty for none.
     bool active = true;
     bool defined = true;
     bool abstract = false;
@@ -78,7 +80,7 @@ struct PrimRows {
     Revision revision = 0; // Of the stage when they were read. Later changes that leave them as they are keep them.
     std::string search;
     std::vector<PrimRow> rows;
-    std::size_t matches = 0; // Prims whose name contains the search; 0 while browsing.
+    std::size_t matches = 0; // Prims that the search found; 0 while browsing.
     bool complete = true;    // False when there are more matches than the limit.
     bool animated = false;   // Some of it may depend on the time.
 
@@ -89,7 +91,7 @@ struct PrimRows {
 };
 
 // Reads the stage's root and the prims of the chosen kinds, also those in instances. Browsing reads only the children of expanded prims. A search visits the stage, and
-// lists the prims whose name contains the text, ignoring the case of ASCII letters, with their ancestors.
+// lists the prims whose name, or display name if they go by it, contains the text, ignoring the case of ASCII letters, with their ancestors.
 PrimRows read_prim_rows(const pxr::UsdStageRefPtr&, const PrimBrowsing&, double time, Revision);
 // The same rows at another time, or nothing if they stay as they are. Reads only what is animated.
 std::optional<PrimRows> at_time(const PrimRows&, const pxr::UsdStageRefPtr&, double time);

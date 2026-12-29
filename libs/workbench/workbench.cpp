@@ -122,6 +122,10 @@ void Workbench::drop_outdated(const usd::StageChanges& changes) {
 
     prim_rows_outdated_ = prim_rows_outdated_ || std::ranges::any_of(changes.resynced, has_column) ||
                           std::ranges::any_of(changes.changed, has_column);
+    // A display name is metadata of a prim, and the paths do not tell which metadata changed.
+    if (session_.browsing.display_names &&
+        std::ranges::any_of(changes.changed, [](const SdfPath& path) { return path.IsPrimPath(); }))
+        prim_rows_outdated_ = true;
     // Changes of the root can place animated values at other times.
     if (prim_rows_ && prim_rows_->animated &&
         std::ranges::find(changes.changed, SdfPath::AbsoluteRootPath()) != changes.changed.end())

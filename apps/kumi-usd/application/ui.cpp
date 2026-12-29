@@ -198,6 +198,10 @@ void Application::mount_window() {
             requested.push_back(workbench::ShowPrimKinds{kinds});
         });
     }
+    display_names_used = runtime->state("display-names-used", workbench.uses_display_names());
+    view.bind("display_names_used", *display_names_used);
+    item("prims.use_display_names", "Use Display Name",
+         [this] { requested.push_back(workbench::UseDisplayNames{!workbench.uses_display_names()}); });
     prim_info = runtime->state("prim-info", std::string());
     view.value("message", *message);
     scene_view.emplace(load_view("viewport.kumihimo"));
@@ -223,7 +227,7 @@ void Application::mount_window() {
     inspector->show(workbench);
     timeline->show(workbench);
     view_menu->show(workbench);
-    show_prim_kinds();
+    show_prim_browsing();
 }
 
 void Application::close_menus(authoring::Change& change) {
@@ -259,13 +263,14 @@ void Application::show_editable() {
     changed = true;
 }
 
-void Application::show_prim_kinds() {
+void Application::show_prim_browsing() {
     const auto shown = [&](std::size_t i) { return workbench.prim_kinds().*prim_kinds[i].shown; };
-    bool same = true;
+    bool same = display_names_used->read() == workbench.uses_display_names();
     for (std::size_t i = 0; i < prim_kinds.size(); ++i) same &= kinds_shown[i]->read() == shown(i);
     if (same) return;
     take(runtime->update([&](authoring::Change& change) {
         for (std::size_t i = 0; i < prim_kinds.size(); ++i) change.set(*kinds_shown[i], shown(i));
+        change.set(*display_names_used, workbench.uses_display_names());
     }));
     changed = true;
 }

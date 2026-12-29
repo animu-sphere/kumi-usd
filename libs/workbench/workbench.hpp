@@ -174,7 +174,7 @@ struct ExpandToDepth {
     static constexpr int all = std::numeric_limits<int>::max();
     int depth = 1; // 0 collapses the root too.
 };
-// Limits the prim tree to the prims whose name contains the text, with their ancestors. An empty text ends the search.
+// Limits the prim tree to the prims whose name, or display name while these are used, contains the text, with their ancestors. An empty text ends the search.
 struct SearchPrims {
     static constexpr std::string_view id = "prims.search";
     static constexpr Kind kind = Kind::view_state;
@@ -186,6 +186,13 @@ struct ShowPrimKinds {
     static constexpr std::string_view id = "prims.show";
     static constexpr Kind kind = Kind::view_state;
     PrimKinds kinds;
+};
+// Whether the prim tree and its search go by the display names of the prims that have one. Lasts for stages that are
+// opened later.
+struct UseDisplayNames {
+    static constexpr std::string_view id = "prims.use_display_names";
+    static constexpr Kind kind = Kind::view_state;
+    bool on = true;
 };
 // Chooses the elements to list of the selected property's array. Lasts until another property is selected.
 struct SliceValue {
@@ -366,11 +373,11 @@ struct SetDebugFlag {
 using Command =
     std::variant<OpenStage, ReopenStage, ReloadLayers, LoadPrims, SetVariant, SetVisibility, ResetVisibility,
                  ActivatePrims, SetDrawMode, ShowGuides, SelectPrims, SetPickMode, ShowPrimInfo, SelectProperty,
-                 ExpandPrim, ExpandToDepth, SearchPrims, ShowPrimKinds, SliceValue, SetTime, SetPlaying, StepTime,
-                 SetPlaybackRange, UseCamera, OrbitCamera, PanCamera, ZoomCamera, FrameSelection, ToggleFramedView,
-                 ResetCamera, SetFieldOfView, SetClipping, LockAspect, ShowCameraGuides, SetShading, SetComplexity,
-                 ShowPurposes, SetLights, ShowBoundingBoxes, SetBackground, ShowHeadsUp, ShowOutput, UseRenderer,
-                 SetRendererSettings, PauseRenderer, StopRenderer, SetDebugFlag>;
+                 ExpandPrim, ExpandToDepth, SearchPrims, ShowPrimKinds, UseDisplayNames, SliceValue, SetTime,
+                 SetPlaying, StepTime, SetPlaybackRange, UseCamera, OrbitCamera, PanCamera, ZoomCamera, FrameSelection,
+                 ToggleFramedView, ResetCamera, SetFieldOfView, SetClipping, LockAspect, ShowCameraGuides, SetShading,
+                 SetComplexity, ShowPurposes, SetLights, ShowBoundingBoxes, SetBackground, ShowHeadsUp, ShowOutput,
+                 UseRenderer, SetRendererSettings, PauseRenderer, StopRenderer, SetDebugFlag>;
 
 std::string_view id(const Command&);
 Kind kind(const Command&);
@@ -465,6 +472,7 @@ public:
     const ValueSlice& value_slice() const { return session_.slice; }
     const std::string& search() const { return session_.browsing.search; } // In the prim tree.
     const PrimKinds& prim_kinds() const { return session_.browsing.kinds; }
+    bool uses_display_names() const { return session_.browsing.display_names; } // In the prim tree.
     // Whether LoadPrims would accept the selected prims.
     bool selection_loadable() const;
     // Whether ActivatePrims would activate a selected prim, or deactivate one.
@@ -566,6 +574,7 @@ private:
     Result run(const ExpandToDepth&);
     Result run(const SearchPrims&);
     Result run(const ShowPrimKinds&);
+    Result run(const UseDisplayNames&);
     Result run(const SliceValue&);
     Result run(const SetTime&);
     Result run(const SetPlaying&);

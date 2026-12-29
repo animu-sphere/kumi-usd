@@ -51,6 +51,7 @@ struct Session {
     workbench::ValueSlice slice;     // Of its value.
     std::string search;              // In the prim tree.
     workbench::PrimKinds kinds;      // There.
+    bool display_names = true;       // Whether prims go by them there.
     workbench::PickMode pick_mode = workbench::PickMode::prims;
     bool prim_info = false;
     double time = 0;
@@ -83,9 +84,10 @@ struct PrimQuery {
 
     pxr::SdfPath root = pxr::SdfPath::AbsoluteRootPath();
     std::optional<std::size_t> levels = {}; // Below it: 1 for its children. All without a number.
-    std::string name = {};                  // Lists only prims whose name contains this, by the rule of the prim tree.
-    workbench::PrimKinds kinds = {};        // Those to look at below the root.
-    std::size_t count = 100;                // At most.
+    std::string name =
+        {}; // Lists only prims whose name contains this. Ignores the case of ASCII letters, and display names.
+    workbench::PrimKinds kinds = {}; // Those to look at below the root.
+    std::size_t count = 100;         // At most.
     // Continues after this prim, with the revision of the pages before. A page gives the query for the next one.
     pxr::SdfPath after = {};
     std::optional<Revision> revision = {}; // Refused if the stage is not at this one.
