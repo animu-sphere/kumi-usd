@@ -65,6 +65,7 @@ The edit kind changes the stage but reaches nothing outside the session, because
 | `prims.visibility` | Makes prims invisible, as visible as their parent, visible whatever hides them, or the only visible ones [in the session layer](stage-session.md#implemented-edits), or removes what the session says about it | Edit |
 | `prims.reset_visibility` | Removes all that the session layer says about visibility | Edit |
 | `prims.activate` | Activates or deactivates prims [in the session layer](stage-session.md#implemented-edits), and deselects those it deactivates | Edit |
+| `prims.draw_mode` | Chooses what [stands in for models](stage-session.md#implemented-edits) in the session layer, or removes what the session says about it | Edit |
 | `prims.guides` | Shows or hides the guides of cameras in the session layer | Edit |
 | `selection.set` | Replaces the selected prims, with [point instances](stage-session.md#implemented-picking) if given, and expands their ancestors in the prim tree | View state |
 | `property.select` | Selects a property of the one selected prim, [to inspect it](stage-session.md#implemented-inspector), or none | View state |

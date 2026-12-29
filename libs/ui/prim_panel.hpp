@@ -34,6 +34,10 @@ private:
     // Shows or hides the prim of a cell, or its guides, and with it the other selected prims if it is one of them.
     void toggle_visibility(const kumihimo::authoring::Change&);
     void toggle_guides(const kumihimo::authoring::Change&);
+    // Opens the menu of a cell with a draw mode, and carries out its choice for the same prims as those above.
+    void open_draw_modes(kumihimo::authoring::Change&);
+    void choose_draw_mode(kumihimo::authoring::Change&);
+    void offer_draw_modes(kumihimo::authoring::Change&, const workbench::PrimRow&);
     pxr::SdfPathVector with_selection(const pxr::SdfPath&) const;
 
     kumihimo::authoring::Runtime& runtime_;
@@ -47,7 +51,12 @@ private:
     kumihimo::Signal<kumihimo::authoring::SharedRows<kumihimo::authoring::TreeTableRow>> items_;
     kumihimo::Signal<std::vector<std::string>> selected_; // Only keys of `items_`.
     kumihimo::Signal<kumihimo::TextEditState> search_;
-    kumihimo::Signal<std::string> summary_;                      // Of a search; empty without one.
+    kumihimo::Signal<std::string> summary_; // Of a search; empty without one.
+    pxr::SdfPath draw_mode_prim_;           // Whose menu was opened last.
+    kumihimo::Signal<bool> draw_modes_open_;
+    kumihimo::Signal<std::string> draw_mode_cell_; // Of that prim.
+    kumihimo::Signal<std::string> draw_mode_;
+    kumihimo::Signal<bool> draw_mode_edited_;
     float names_;                                                // The width that the names need.
     kumihimo::Signal<kumihimo::authoring::ColumnWidths> widths_; // Of the columns that a person resized.
     kumihimo::Signal<float> width_;                              // What the table needs for all columns.

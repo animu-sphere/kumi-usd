@@ -89,7 +89,8 @@ The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../
 - **Browsing reads only the children of expanded prims,** and whether each of those has children. The rows are read again only after [a change that can affect them](#implemented-following-stage-changes).
 - **The Show menu chooses the kinds of prims,** with the items and the defaults of usdview: inactive prims are shown, and undefined prims, abstract prims and prototypes are not. Prims in instances always are. What it hides is not selected any more. The choice lasts for stages that are opened later. A row says if its prim is of one of these kinds, where usdview uses colors.
 - **The columns are usdview's:** the type, the visibility, the guides of cameras and the draw mode of models, by the rules of its `UsdviewqUtils::PrimInfo` in the pinned revision. V is visible and I invisible at the current time, by the prim's own opinion. If an ancestor hides the prim, its V is dimmed.
-- **A press on V or I [changes it](#implemented-edits),** and does not select the prim. If the prim is selected, all selected prims become the same, where usdview flips each of them. In an instance the letters are only shown. The draw mode cannot be changed yet, and usdview shows an inherited one in italics, which KumiUSD does not.
+- **A press on V or I [changes it](#implemented-edits),** and does not select the prim. If the prim is selected, all selected prims become the same, where usdview flips each of them. In an instance the letters are only shown. usdview shows an inherited draw mode in italics, which KumiUSD does not.
+- **A press on a draw mode opens a menu** with usdview's choices, default, cards, bounds and origin, and Clear in place of its X button. It applies to the same prims as a press on V or I.
 - **The tree scrolls sideways** by a horizontal wheel or the scrollbar below it, and its header goes along. The width of the names is estimated from the longest one in the rows and its depth, so it changes as prims are expanded. Cells stay on one line, so all rows have one height.
 - **A person resizes the columns** by the borders between the headers, here and in the tables of the properties, the inspector, the scene debugger and the debug flags. A width chosen for the names replaces the estimate, and the table grows with the other columns instead of taking room from the names. The widths last until the window closes. The pointer shows where a border can be dragged. By key, one Tab stop holds the borders of a table: Control with Left or Right goes to the next one, and Left and Right resize.
 - **The columns are read from several threads,** because their values take most of the time. The first row is the root of the stage, which holds its metadata and layers. The search is below the tree, as in usdview.
@@ -163,6 +164,7 @@ The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../
 | [Variant](#implemented-variants) | The boxes above the metadata |
 | Visibility of prims, at every time | A press in the [prim tree](#implemented-prim-tree), and the Edit menu for the selected prims. Remove Session Visibility there removes what the session says about them, so that the files decide again, and Reset All Session Visibility does so for all prims |
 | Whether prims are active | Edit > Activate and Edit > Deactivate, for the selected prims. Only reopening removes what the session says about it |
+| Draw mode of models | The menu in the prim tree. As in usdview, it applies the schema `GeomModelAPI`. Clear removes the mode but not the schema |
 | Visibility of the guides of cameras | A press in the prim tree. As in usdview, it applies the schema `VisibilityAPI`. Only reopening takes it back |
 
 - **A press in the tree changes only the prim itself,** so an invisible ancestor still hides it.
@@ -170,8 +172,7 @@ The tests [`workbench`](../../tests/workbench/workbench_test.cpp) and [`ui`](../
 - **Vis Only first resets all session visibility,** as in usdview, hides all root prims and then makes the selected ones visible. This hides lights too. Edit > Reset All Session Visibility goes back to what the files say, not to what the session said before.
 
 - **Deactivated prims are deselected,** with those below them, as in usdview. usdview clears the whole selection; KumiUSD keeps selected prims that could not be deactivated. The tree still shows an inactive prim, unless the Show menu hides that kind, so it can be selected and activated again.
-
-Changing the draw mode is not there yet.
+- **Not every model shows its draw mode.** By [OpenUSD's rules](https://github.com/PixarAnimationStudios/OpenUSD/blob/v26.08/pxr/usd/usdGeom/modelAPI.h), a mode replaces components, and other models only if the files set `model:applyDrawMode` for them. So a mode chosen for an assembly replaces the components in it that have none of their own.
 
 ## Implemented: camera
 

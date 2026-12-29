@@ -9,6 +9,7 @@
 #include <pxr/usd/usd/variantSets.h>
 #include <pxr/usd/usdGeom/camera.h>
 #include <pxr/usd/usdGeom/imageable.h>
+#include <pxr/usd/usdGeom/modelAPI.h>
 #include <pxr/usd/usdGeom/tokens.h>
 #include <pxr/usd/usdGeom/visibilityAPI.h>
 #pragma warning(pop)
@@ -265,6 +266,26 @@ Result Workbench::run(const ActivatePrims& command) {
     }
     settle();
     return succeeded(std::move(diagnostics));
+}
+
+Result Workbench::run(const SetDrawMode& command) {
+    const auto edit = [&](UsdPrim prim) {
+        const auto& name = UsdGeomTokens->modelDrawMode;
+        if (command.mode == ModelDrawMode::from_files)
+            return !stage()->GetSessionLayer()->GetAttributeAtPath(prim.GetPath().AppendProperty(name)) ||
+                   prim.RemoveProperty(name);
+        const auto& wanted = command.mode == ModelDrawMode::cards    ? UsdGeomTokens->cards
+                             : command.mode == ModelDrawMode::bounds ? UsdGeomTokens->bounds
+                             : command.mode == ModelDrawMode::origin ? UsdGeomTokens->origin
+                                                                     : UsdGeomTokens->default_;
+        // As in usdview, it stays inherited if it is.
+        if (UsdGeomModelAPI(prim).ComputeModelDrawMode() == wanted) return true;
+        const auto api = prim.HasAPI<UsdGeomModelAPI>() ? UsdGeomModelAPI(prim) : UsdGeomModelAPI::Apply(prim);
+        return api && api.CreateModelDrawModeAttr().Set(wanted);
+    };
+    return edit_prims(
+        command.paths, [](const UsdPrim& prim) { return prim.IsDefined() && prim.IsModel() && !prim.IsPseudoRoot(); },
+        edit, "No prim to draw in another mode is an active model outside of instances");
 }
 
 Result Workbench::run(const ShowGuides& command) {

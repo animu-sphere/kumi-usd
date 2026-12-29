@@ -3,6 +3,8 @@
 #pragma warning(push, 0)
 #include <pxr/base/tf/stringUtils.h>
 #include <pxr/base/work/loops.h>
+#include <pxr/usd/sdf/attributeSpec.h>
+#include <pxr/usd/sdf/layer.h>
 #include <pxr/usd/usd/attributeQuery.h>
 #include <pxr/usd/usd/prim.h>
 #include <pxr/usd/usd/primRange.h>
@@ -54,6 +56,8 @@ void read_columns(const UsdPrim& prim, double time, PrimRow& row) {
     }
     if (row.defined && !row.in_instance && !prim.IsPseudoRoot() && prim.IsModel()) {
         row.draw_mode = one_line(UsdGeomModelAPI(prim).ComputeModelDrawMode().GetString());
+        row.draw_mode_edited = bool(prim.GetStage()->GetSessionLayer()->GetAttributeAtPath(
+            prim.GetPath().AppendProperty(UsdGeomTokens->modelDrawMode)));
         if (!has_draw_mode(prim))
             for (auto above = prim.GetParent(); above && !row.draw_mode_inherited; above = above.GetParent())
                 row.draw_mode_inherited = has_draw_mode(above);

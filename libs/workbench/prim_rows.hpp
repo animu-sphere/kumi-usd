@@ -64,6 +64,7 @@ struct PrimRow {
     Shown guides = Shown::no_say;     // Only cameras have guides here, as in usdview.
     std::string draw_mode;            // Of a model, such as "default" or "cards". Empty for other prims.
     bool draw_mode_inherited = false; // It is an ancestor's.
+    bool draw_mode_edited = false;    // The session layer has one for the prim itself.
     bool operator==(const PrimRow&) const = default;
 };
 

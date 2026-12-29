@@ -15,6 +15,13 @@ view Prims {
     command prims.select
     command prims.toggle
     command prims.scroll
+    // The menu of a cell with a draw mode: whether it is open, the cell, its mode, and whether that can be cleared.
+    input draw_modes_open: bool
+    input draw_mode_cell: string
+    input draw_mode: string
+    input draw_mode_edited: bool
+    command prims.draw_mode(mode: string)
+    command prims.close_draw_modes
     Column {
         id: "prim-panel"
         grow: 1
@@ -62,6 +69,20 @@ view Prims {
             label: "Scroll prim columns"
             target: "prims-columns"
             on activate: prims.scroll
+        }
+        Menu {
+            id: "draw-modes"
+            label: "Draw mode"
+            // A name alone would be an ID itself.
+            anchor: "" + draw_mode_cell
+            open: draw_modes_open
+            on close: prims.close_draw_modes
+            MenuItem { key: default  label: "default"  checked: draw_mode == "default"  radio: true  on activate: prims.draw_mode(mode: "default") }
+            MenuItem { key: cards  label: "cards"  checked: draw_mode == "cards"  radio: true  on activate: prims.draw_mode(mode: "cards") }
+            MenuItem { key: bounds  label: "bounds"  checked: draw_mode == "bounds"  radio: true  on activate: prims.draw_mode(mode: "bounds") }
+            MenuItem { key: origin  label: "origin"  checked: draw_mode == "origin"  radio: true  on activate: prims.draw_mode(mode: "origin") }
+            MenuSeparator { }
+            MenuItem { key: clear  label: "Clear"  disabled: !draw_mode_edited  on activate: prims.draw_mode(mode: "from_files") }
         }
         SearchBox {
             id: "prim-search"

@@ -107,6 +107,22 @@ struct ActivatePrims {
     pxr::SdfPathVector paths;
     bool active = true;
 };
+// Chooses what stands in for models, in the session layer. Leaves out other prims, and is refused if there is no active
+// model, or only ones in an instance. The models below take it over, unless they have a mode of their own. By OpenUSD's
+// rules, it replaces components and the models that the files choose with model:applyDrawMode.
+enum class ModelDrawMode {
+    standard, // Nothing: the model itself is drawn.
+    cards,
+    bounds,
+    origin,
+    from_files, // Removes what the session says, so that the files decide again.
+};
+struct SetDrawMode {
+    static constexpr std::string_view id = "prims.draw_mode";
+    static constexpr Kind kind = Kind::edit;
+    pxr::SdfPathVector paths;
+    ModelDrawMode mode = ModelDrawMode::standard;
+};
 // Shows or hides the guides of cameras, in the session layer. Leaves out other prims, and is refused if there is no
 // active camera, or only ones in an instance.
 struct ShowGuides {
@@ -340,11 +356,11 @@ struct SetDebugFlag {
 };
 using Command =
     std::variant<OpenStage, ReopenStage, ReloadLayers, LoadPrims, SetVariant, SetVisibility, ResetVisibility,
-                 ActivatePrims, ShowGuides, SelectPrims, SetPickMode, ShowPrimInfo, SelectProperty, ExpandPrim,
-                 SearchPrims, ShowPrimKinds, SliceValue, SetTime, SetPlaying, StepTime, SetPlaybackRange, UseCamera,
-                 OrbitCamera, PanCamera, ZoomCamera, FrameSelection, ToggleFramedView, ResetCamera, SetFieldOfView,
-                 SetClipping, LockAspect, ShowCameraGuides, SetShading, SetComplexity, ShowPurposes, SetLights,
-                 ShowBoundingBoxes, SetBackground, ShowHeadsUp, ShowOutput, UseRenderer, SetRendererSettings,
+                 ActivatePrims, SetDrawMode, ShowGuides, SelectPrims, SetPickMode, ShowPrimInfo, SelectProperty,
+                 ExpandPrim, SearchPrims, ShowPrimKinds, SliceValue, SetTime, SetPlaying, StepTime, SetPlaybackRange,
+                 UseCamera, OrbitCamera, PanCamera, ZoomCamera, FrameSelection, ToggleFramedView, ResetCamera,
+                 SetFieldOfView, SetClipping, LockAspect, ShowCameraGuides, SetShading, SetComplexity, ShowPurposes,
+                 SetLights, ShowBoundingBoxes, SetBackground, ShowHeadsUp, ShowOutput, UseRenderer, SetRendererSettings,
                  PauseRenderer, StopRenderer, SetDebugFlag>;
 
 std::string_view id(const Command&);
@@ -531,6 +547,7 @@ private:
     Result run(const SetVisibility&);
     Result run(const ResetVisibility&);
     Result run(const ActivatePrims&);
+    Result run(const SetDrawMode&);
     Result run(const ShowGuides&);
     Result run(const SelectPrims&);
     Result run(const SetPickMode&);
