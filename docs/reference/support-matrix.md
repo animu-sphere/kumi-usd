@@ -9,7 +9,7 @@ This page is the answer to "what works now?". Plans are in the [roadmap](../road
 | Unvalidated | Intended or possible. Not implemented or tried; no claim is made |
 | Out of scope | Not planned |
 
-KumiUSD opens a USD stage from the command line or a file dialog, or again from disk, and shows it, rendered by Storm or Merlin, inside a Kumihimo UI. It can play, scrub and step through the stage's time range or a part of it, and it reports the presentation path, waits and GPU times. Prims can be browsed, searched by name and selected in a tree, and the properties of the selected prim are listed with their values at the current time. The value, metadata, layer stack and composition of the selected prim or property are shown. The camera can orbit, pan, zoom, frame the selection and return to the first view. A click in the view selects prims, models, instances or prototypes, and the selection is highlighted. The stage can be viewed through its cameras, with other shading modes, complexities, purposes, lights and backgrounds, and the image can be saved or copied. A heads-up display names the renderer, the camera and the measured frame times, and on request the GPU memory and what the selection contains. The renderer's other outputs, such as depth and IDs, can be shown, and its settings edited. Another renderer can take over in the open window. With optional plugins, files with Gaussian splats open too, and Merlin draws them.
+KumiUSD opens a USD stage from the command line or a file dialog, or again from disk, and shows it, rendered by Storm, Merlin or Lotus, inside a Kumihimo UI. It can play, scrub and step through the stage's time range or a part of it, and it reports the presentation path, waits and GPU times. Prims can be browsed, searched by name and selected in a tree, and the properties of the selected prim are listed with their values at the current time. The value, metadata, layer stack and composition of the selected prim or property are shown. The camera can orbit, pan, zoom, frame the selection and return to the first view. A click in the view selects prims, models, instances or prototypes, and the selection is highlighted. The stage can be viewed through its cameras, with other shading modes, complexities, purposes, lights and backgrounds, and the image can be saved or copied. A heads-up display names the renderer, the camera and the measured frame times, and on request the GPU memory and what the selection contains. The renderer's other outputs, such as depth and IDs, can be shown, and its settings edited. Another renderer can take over in the open window. With optional plugins, files with Gaussian splats open too, and Merlin draws them.
 
 ## Platforms
 
@@ -243,7 +243,16 @@ Not exercised: a real mouse and keyboard, production stages, and how smooth scru
 | --- | --- | --- |
 | Storm | Validated, with the [known defects](#window-with-a-usd-scene) | Draws no splats, and says nothing about it |
 | [Hydra Merlin](../integrations/openusd-plugins.md#hydra-merlin) 0.18.9 | Validated | [Validated](#gaussian-splats) |
+| [Hydra Lotus](../integrations/openusd-plugins.md#hydra-lotus) 0.11.0 | Validated for [what is listed below](#hydra-lotus), with its [known limits](../integrations/openusd-plugins.md#hydra-lotus) | Not tried |
 
 This is for the configuration above, within its limits. All other renderers and plugins are Unvalidated. What happens when a plugin is missing or does not fit is told [with the plugins](../integrations/openusd-plugins.md#usd-3dgs-plugins). The candidates, and what must be checked before claiming support, are in [OpenUSD plugins and renderers](../integrations/openusd-plugins.md).
+
+### Hydra Lotus
+
+Exercised by the test `native.lotus_scene_window` on 2026-12-29, in the [configuration above](#window-with-a-usd-scene) and with the same fixture. A still view came to rest after 64 samples, and after 16 once that was set. The pixels of shapes that only emit light were compared with calculated colors: at two times, in the frame after playing, at two more window sizes, and after Storm had taken over for a moment. The image that lights a stage without lights was hidden. A click selected nothing.
+
+A stage with a rectangular light, a dome and rough and metallic meshes was looked at once, and not compared with a reference.
+
+Not exercised: textures and MaterialX, published scenes, the other outputs, the settings besides the number of samples, performance, and other GPUs. Lotus needs a device that traces rays.
 
 usdview workflows are tracked in [usdview parity](../requirements/usdview-parity.md).

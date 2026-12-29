@@ -34,6 +34,19 @@ Found while integrating Merlin, and fixed since. KumiUSD now pins 0.18.9:
 
 When a material has both a universal and a MaterialX surface, Merlin uses the universal one.
 
+## Hydra Lotus
+
+[`hydra-lotus`](https://github.com/animu-sphere/hydra-lotus) is a path tracer. It is loaded like Merlin, without code for it in KumiUSD. [Build and run](../guides/build.md#lotus) describes the setup, and the [support matrix](../reference/support-matrix.md#renderers-and-plugins) what was exercised. The [package](../reference/support-matrix.md#package) does not contain it.
+
+The image gathers one sample per pixel in each frame and rests after 64, so it is grainy at first. Any change starts it again, so while time passes each frame has one sample. The Hydra Settings of the Renderer menu have the number of samples.
+
+Known limits:
+
+- **Shapes.** `Sphere`, `Cube` and probably the other implicit shapes are not drawn, and nothing says so ([hydra-lotus#174](https://github.com/animu-sphere/hydra-lotus/issues/174)). Merlin has the same limit ([hydra-merlin#239](https://github.com/animu-sphere/hydra-merlin/issues/239)).
+- **Picking.** A click in the view selects nothing, because Lotus [does not identify prims](https://github.com/animu-sphere/hydra-lotus/blob/f2c215952e23b8803ff93b583c408ebc0beb9546/docs/reference/AOVS.md#channels) in its image. Select them in the tree.
+- **Background.** A stage without lights [gets an image of a beach](https://github.com/animu-sphere/hydra-lotus/blob/f2c215952e23b8803ff93b583c408ebc0beb9546/docs/reference/SCENE.md) around it, which lights it and is the background. Hide it with the Lights menu, where the switch for the dome's visibility applies to it too.
+- **CPU.** Lotus renders on a Vulkan device of its own, and [hands its images over through the CPU](https://github.com/animu-sphere/hydra-lotus/blob/f2c215952e23b8803ff93b583c408ebc0beb9546/docs/reference/AOVS.md#storage-and-binding). The status bar says that it does not report its transfers.
+
 ## USD 3DGS plugins
 
 Four file format plugins, one each for PLY, SPZ, SOG and `.splat`. KumiUSD does not link them. A splat file opens as a stage or is referenced by one, and becomes a prim of the type `ParticleField3DGaussianSplat`, which Merlin draws among meshes. [Build and run](../guides/build.md#gaussian-splats) describes the setup, and the [support matrix](../reference/support-matrix.md#gaussian-splats) what was exercised.
@@ -104,7 +117,7 @@ Listing a project here is not a claim of support.
 | Avatar and motion | `usd-vrm-plugins`, `usd-mmd-plugins`, `usd-avatar-runtime`, `usd-motion-plugins`, `motion-connectors` |
 | Geospatial | `usd-geospatial-runtime`, `usd-roadnetwork-plugins`, `usd-raster-plugins`, `usd-vector-plugins` |
 | Other | `usd-physics-plugins`, `usd-http-resolver`, `usd-stage-runner` |
-| Renderers | `hydra-merlin`, `hydra-toon`, `hydra-lotus`, and standard or third-party OpenUSD renderers |
+| Renderers | `hydra-merlin`, `hydra-lotus`, `hydra-toon`, and standard or third-party OpenUSD renderers |
 
 The projects are in the [animu-sphere organization](https://github.com/animu-sphere).
 

@@ -1,6 +1,6 @@
 # GPU presentation
 
-**Status:** intended design, except for the section marked as implemented. Storm and Merlin are connected, both through standard Hydra. Statements about upstream projects were read at the revisions pinned in [dependencies](../reference/dependencies.md#reference-revisions).
+**Status:** intended design, except for the section marked as implemented. Storm, Merlin and [Lotus](../integrations/openusd-plugins.md#hydra-lotus) are connected, all through standard Hydra. What this page says about renderers was found with Storm and Merlin. Statements about upstream projects were read at the revisions pinned in [dependencies](../reference/dependencies.md#reference-revisions).
 
 ## Core invariants
 
