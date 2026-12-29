@@ -116,7 +116,7 @@ ost plugin package --workspace --product --profile lookdev   # The product is in
 ctest --preset windows-release
 ```
 
-`workbench`, `inspection`, `automation`, `agent` and `ui` need no window or GPU; run them alone with `ctest --preset windows-release-headless`. Add `-j 4` to the command above to run all tests at the same time. The [CI workflow](../../.github/workflows/ci.yml) builds pull requests and runs these five. It has no GPU, so run the native tests yourself.
+`workbench`, `inspection`, `automation`, `agent` and `ui` need no window or GPU; run them alone with `ctest --preset windows-release-headless`. Add `-j 4` to the command above to run all tests at the same time. The [CI workflow](../../.github/workflows/ci.yml) builds pull requests and runs these five, unless only documentation, `VERSION` and `openstrata.toml` change. It has no GPU, so run the native tests yourself.
 
 To build without any tests, configure with `-DBUILD_TESTING=OFF`.
 
