@@ -50,6 +50,9 @@ jobs:
       - name: Build Merlin
         run: tools/setup-merlin.ps1
 
+      - name: Build Lotus
+        run: tools/setup-lotus.ps1
+
       - name: Build the USD 3DGS plugins
         run: tools/setup-3dgs.ps1
 

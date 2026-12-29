@@ -78,14 +78,14 @@ To start `kumi-usd.exe` another way, also add the four directories in `install/u
 
 ## Package
 
-After installing Merlin and the USD 3DGS plugins as above:
+After installing Merlin, Lotus and the USD 3DGS plugins as above:
 
 ```powershell
 cmake --build --preset windows-release --target package      # Writes dist/KumiUSD-<version>-windows-x64.zip.
 python packaging/check.py <empty directory>                  # With the Python listed above. Opens windows.
 ```
 
-The zip has KumiUSD, the OpenUSD SDK's libraries, Merlin, the plugins and the Visual C++ runtime, and [their licenses](../reference/dependencies.md#licensing). It runs from any directory. Its `REVISION.txt` names the commit, with `-dirty` if there were other changes. [`check.py`](../../packaging/check.py) starts it as if on another computer, and compares its images with those of the build. Packages for others are made by the [release workflow](release.md).
+The zip has KumiUSD, the OpenUSD SDK's libraries, Merlin, Lotus, the plugins and the Visual C++ runtime, and [their licenses](../reference/dependencies.md#licensing). It runs from any directory. Its `REVISION.txt` names the commit, with `-dirty` if there were other changes. [`check.py`](../../packaging/check.py) starts it as if on another computer, and compares its images with those of the build. Packages for others are made by the [release workflow](release.md).
 
 ## OpenStrata component
 

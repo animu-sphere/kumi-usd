@@ -9,6 +9,9 @@ Start bin\kumi-usd.exe and choose a stage, or drop a file on it. It opens
 it in the Renderer menu. If they look too dark, turn off "Gaussian sRGB
 radiance" there.
 
+The renderer Lotus in the same menu is a path tracer. It needs a graphics
+card that traces rays.
+
 It needs 64-bit Windows and a graphics driver with Vulkan 1.3. Nothing is
 installed: delete the directory to remove it. Keep its files together.
 

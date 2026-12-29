@@ -22,3 +22,9 @@ cmake -S $source -B $build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPI
     -DLOTUS_ENABLE_VULKAN=ON -DLOTUS_ENABLE_HYDRA2=ON -DLOTUS_ENABLE_VIEWPORT=OFF -DLOTUS_BUILD_TESTS=OFF
 cmake --build $build
 cmake --install $build
+
+# Lotus does not install these, and the package has to pass them on.
+$licenses = Join-Path $root 'install/hydra-lotus/share/licenses'
+New-Item -ItemType Directory -Force $licenses | Out-Null
+Copy-Item "$source/LICENSE", "$source/THIRD_PARTY_NOTICES.md" $licenses
+Copy-Item "$source/third_party/*" $licenses -Recurse -Force
