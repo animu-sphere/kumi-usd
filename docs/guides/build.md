@@ -36,6 +36,8 @@ kumi-usd --version
 
 Without a stage, a dialog asks for one. Without `--camera`, a free camera frames the whole stage. `--unloaded` leaves out payloads, and `--mask` all prims but these, their ancestors and their descendants ([loading](../architecture/stage-session.md#implemented-loading)). The File menu opens another stage, and reopens or reloads the current one from disk; the Edit menu loads and unloads the payloads of the selected prims ([menus and shortcuts](../architecture/commands.md#menus-and-shortcuts)). Space plays and stops, and Left and Right [step through the frames](../architecture/stage-session.md#implemented-timeline). `--agent` [lets agents connect](agents.md) from the start. `--trace` records the commands of the session, and `--repeat` [repeats them](../architecture/automation.md#implemented-command-trace). Click to [select in the view](../architecture/stage-session.md#implemented-picking), and move the camera with [Alt and the mouse](../architecture/stage-session.md#implemented-camera). The menus over the viewport choose [how it shows the stage](../architecture/stage-session.md#implemented-display). The default renderer is Storm, `HdStormRendererPlugin`, and the Renderer menu [switches to others](../architecture/stage-session.md#implemented-renderer-controls). The `run` target sets up the environment. Git Bash rewrites arguments that start with `/`, such as prim paths, unless `MSYS_NO_PATHCONV=1` is set. To start `kumi-usd.exe` another way, first add the SDK's `bin` and `lib` directories and the Python directory to `PATH`.
 
+After fetching OpenUSD again because its pin moved, build once with `--clean-first`, and clean the builds of Merlin and the USD 3DGS plugins under `build/` too. All files of the SDK have the same old date, so Ninja does not notice that they changed.
+
 To build against a local Kumihimo checkout, configure with `-DFETCHCONTENT_SOURCE_DIR_KUMIHIMO=<path>`.
 
 ## Merlin
@@ -71,7 +73,7 @@ cmake --build --preset windows-release --target package      # Writes dist/KumiU
 python packaging/check.py <empty directory>                  # With the Python listed above. Opens windows.
 ```
 
-The zip has KumiUSD, the OpenUSD SDK's libraries, Merlin, the plugins and the Visual C++ runtime, and [their licenses](../reference/dependencies.md#licensing), some of which are downloaded for it and kept in the build directory. Set `KUMIUSD_LICENSE_CACHE` to keep them elsewhere, for example to make a package offline from a new build directory. It runs from any directory. Its `REVISION.txt` names the commit, with `-dirty` if there were other changes. [`check.py`](../../packaging/check.py) starts it as if on another computer, and compares its images with those of the build. Packages for others are made by the [release workflow](release.md).
+The zip has KumiUSD, the OpenUSD SDK's libraries, Merlin, the plugins and the Visual C++ runtime, and [their licenses](../reference/dependencies.md#licensing), one of which is downloaded for it and kept in the build directory. Set `KUMIUSD_LICENSE_CACHE` to keep it elsewhere, for example to make a package offline from a new build directory. It runs from any directory. Its `REVISION.txt` names the commit, with `-dirty` if there were other changes. [`check.py`](../../packaging/check.py) starts it as if on another computer, and compares its images with those of the build. Packages for others are made by the [release workflow](release.md).
 
 ## OpenStrata component
 

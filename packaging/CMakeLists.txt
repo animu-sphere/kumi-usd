@@ -14,7 +14,7 @@ include(InstallRequiredSystemLibraries) # Visual C++'s, of the toolset in use.
 # the package is made, because Merlin and the plugins can be installed after configuring.
 set(required
     "${sdk}/lib/usd_hgiVulkan.dll" "${sdk}/lib/usd/plugInfo.json" "${sdk}/plugin/usd/plugInfo.json"
-    "${sdk}/LICENSE" "${sdk}/THIRD-PARTY.md" "${python_library}" "${python}/LICENSE.txt"
+    "${sdk}/share/licenses/OpenUSD/LICENSE.txt" "${python_library}" "${python}/LICENSE.txt"
     "${merlin}/lib/usd/hdMerlin/hdMerlin.dll" "${merlin}/lib/usd/hdMerlin/resources/plugInfo.json"
     "${merlin}/share/merlin/licenses" "${splats}/share/doc/usd-3dgs-plugins")
 foreach(format IN LISTS KUMIUSD_SPLAT_FORMATS)
@@ -61,10 +61,9 @@ foreach(format IN LISTS KUMIUSD_SPLAT_FORMATS)
         DESTINATION plugin/usd/gaussian-${format}/resources ${portable})
 endforeach()
 
-# Licenses of what is above. Those that no part brings along are fetched.
+# Licenses of what is above. One that no part brings along is fetched.
 install(FILES README.txt DESTINATION . ${portable})
-install(FILES "${sdk}/LICENSE" DESTINATION licenses/MaterialX ${portable})
-install(FILES "${sdk}/THIRD-PARTY.md" DESTINATION licenses/MaterialX ${portable})
+install(DIRECTORY "${sdk}/share/licenses/" DESTINATION licenses ${portable})
 install(DIRECTORY "${merlin}/share/merlin/licenses/" DESTINATION licenses/HydraMerlin ${portable})
 install(DIRECTORY "${splats}/share/doc/usd-3dgs-plugins/" DESTINATION licenses/USD3DGSPlugins ${portable})
 install(FILES "${kumihimo_SOURCE_DIR}/LICENSE" "${kumihimo_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
@@ -75,7 +74,7 @@ foreach(font IN ITEMS inter jetbrains-mono)
 endforeach()
 install(FILES "${python}/LICENSE.txt" DESTINATION licenses/Python ${portable})
 set(KUMIUSD_LICENSE_CACHE "${CMAKE_CURRENT_BINARY_DIR}/licenses" CACHE PATH
-    "Where the package's downloaded licenses are kept. Once they are there, the package is made without a network")
+    "Where the package's downloaded license is kept. Once it is there, the package is made without a network")
 configure_file(licenses.cmake.in licenses.cmake @ONLY)
 install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/licenses.cmake" ${portable})
 

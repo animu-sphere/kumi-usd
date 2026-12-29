@@ -1,5 +1,5 @@
-# Runs when the package is made. Fetches license texts that neither the OpenUSD SDK nor another part contains, for what
-# is linked into the SDK's libraries, and records which source the package was made from.
+# Runs when the package is made. Fetches a license text that neither the OpenUSD SDK nor another part contains, and
+# records which source the package was made from.
 set(output "${CMAKE_INSTALL_PREFIX}")
 
 function(fetch name url hash)
@@ -25,27 +25,10 @@ function(fetch name url hash)
     file(COPY_FILE "${cached}" "${output}/licenses/${name}")
 endfunction()
 
-fetch(OpenUSD/LICENSE.txt PixarAnimationStudios/OpenUSD/v26.08/LICENSE.txt
-    4d6e8e3a9bd0104e10c48e3bc6af2f0976448a70a377d20cef674740f96f4452)
-fetch(OpenUSD/NOTICE.txt PixarAnimationStudios/OpenUSD/v26.08/NOTICE.txt
-    f6ad9d41f77b1bd8edaecd64bd1e13f4224876b010e2415e308267a84862bc14)
-fetch(OpenSubdiv/LICENSE.txt PixarAnimationStudios/OpenSubdiv/v3_6_1/LICENSE.txt
-    c52718780b46e8c7ea48b9ae0406061d4918761e385b6e024571a37c6d02dd95)
-fetch(OpenSubdiv/NOTICE.txt PixarAnimationStudios/OpenSubdiv/v3_6_1/NOTICE.txt
-    c9a283f0d3752b74d348a57e1d45e71cf69651ce6cbdce866983e459f6422c7c)
-fetch(oneTBB/LICENSE.txt oneapi-src/oneTBB/v2022.1.0/LICENSE.txt
-    c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4)
+# The notices of what oneTBB contains. The SDK has only its license. This can go when it has
+# both: https://github.com/animu-sphere/open-strata/issues/322
 fetch(oneTBB/third-party-programs.txt oneapi-src/oneTBB/v2022.1.0/third-party-programs.txt
     1634857eb058dce5278c57a832b8974190785145f4be9acdbdb511f3a0c4091c)
-# HgiVulkan contains shaderc from a Vulkan SDK, and with it the next three.
-fetch(shaderc/LICENSE google/shaderc/v2026.2/LICENSE
-    c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4)
-fetch(glslang/LICENSE.txt KhronosGroup/glslang/vulkan-sdk-1.4.350.0/LICENSE.txt
-    17e70c676e1521ff3e4686f04a2053d93a7e28a33be8de7ec37ab0ff72feb677)
-fetch(SPIRV-Tools/LICENSE KhronosGroup/SPIRV-Tools/vulkan-sdk-1.4.350.0/LICENSE
-    cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30)
-fetch(SPIRV-Headers/LICENSE KhronosGroup/SPIRV-Headers/vulkan-sdk-1.4.350.0/LICENSE
-    ea43b1de38a6f90c488800d66dec1ed671e68cda530266bc96951fb5b6307613)
 
 execute_process(COMMAND git -C "@PROJECT_SOURCE_DIR@" describe --always --dirty --abbrev=40 --match=
     OUTPUT_VARIABLE revision OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)

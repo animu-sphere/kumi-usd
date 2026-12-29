@@ -9,7 +9,7 @@ The versions marked *in the build* are used together by the current build. [Buil
 | [OpenUSD](https://github.com/PixarAnimationStudios/OpenUSD) | Stage, composition, Hydra, plugins | In the build: 26.08, from the [SDK package below](#openusd-sdk), [adopted](#decision-openusd-2608-and-its-abi) |
 | [Hydra Merlin](https://github.com/animu-sphere/hydra-merlin) | First renderer besides Storm, through [standard Hydra](../architecture/gpu-presentation.md#decision-standard-hydra-only) | Loaded at run time, optional: 0.18.9, built by [`tools/setup-merlin.ps1`](../../tools/setup-merlin.ps1) at the [pinned revision](#reference-revisions) |
 | [USD 3DGS plugins](https://github.com/animu-sphere/usd-3dgs-plugins) | [File formats for Gaussian splats](../integrations/openusd-plugins.md#usd-3dgs-plugins) | Loaded at run time, optional: 0.13.0, built by [`tools/setup-3dgs.ps1`](../../tools/setup-3dgs.ps1) at the [pinned revision](#reference-revisions) |
-| [OpenStrata](https://github.com/animu-sphere/open-strata) | Fetches the OpenUSD SDK, and [combines KumiUSD with other components](../architecture/overview.md#decision-the-role-of-openstrata) | Tool only, not linked: `ost` 0.23.22 was used, and the [release workflow](../guides/release.md) pins it |
+| [OpenStrata](https://github.com/animu-sphere/open-strata) | Fetches the OpenUSD SDK, and [combines KumiUSD with other components](../architecture/overview.md#decision-the-role-of-openstrata) | Tool only, not linked: `ost` 0.23.23 was used, and the [release workflow](../guides/release.md) pins it |
 | Vulkan | Graphics API of the first host | In the build: SDK 1.4.350.0. HgiVulkan creates a Vulkan 1.3 instance |
 | OpenGL | Named by the link interface of OpenUSD's `usdImagingGL` | From the Windows SDK. KumiUSD does not render with it |
 
@@ -18,9 +18,9 @@ The versions marked *in the build* are used together by the current build. [Buil
 KumiUSD needs an OpenUSD built with Vulkan, that is, one with `hgiVulkan`. [`tools/setup-openusd.ps1`](../../tools/setup-openusd.ps1) fetches this one, by digest:
 
 - OpenStrata runtime `cy2026`, profile `lookdev`, OpenUSD 26.08, Windows x64, MSVC v143, Python 3.13.14
-- artifact `sha256:03c5a8edcf9f362bebf9d84afd53f4e8e84b24edfa333ad375b0871a1feae463`
+- artifact `sha256:6d1516cb06529dbe6de70c84553df5fb06ac2237f89df4ea01b73d26201ac91d`
 
-It is the package Merlin's GPU capability workflow uses. It was chosen because it also contains usdview, which the [comparison](../performance/baselines.md) needs. OpenStrata packages built for OpenGL only lack `hgiVulkan`, and the build rejects them.
+It was chosen because it also contains usdview, which the [comparison](../performance/baselines.md) needs. On 2026-12-29 it replaced `sha256:03c5a8ed…`, an earlier build of the same versions without the licenses. Its headers are identical, but the [baselines](../performance/baselines.md) were recorded with the earlier one, which Merlin's GPU capability workflow still uses. OpenStrata packages built for OpenGL only lack `hgiVulkan`, and the build rejects them.
 
 ### Decision: OpenUSD 26.08 and its ABI
 
@@ -63,15 +63,15 @@ When a pin moves, recheck the statements that rely on it, and the OpenUSD badge 
 
 KumiUSD is licensed under the [Apache License 2.0](../../LICENSE), as are Kumihimo, Merlin and the USD 3DGS plugins.
 
-The [package](../guides/build.md#package) distributes the following, and has the texts of these licenses in `licenses/`. They were checked on 2026-12-28 by reading what each project declares, not by a lawyer.
+The [package](../guides/build.md#package) distributes the following, and has the texts of these licenses in `licenses/`. They were checked on 2026-12-28, and again on 2026-12-29 when the SDK began to bring its own, by reading what each project declares, not by a lawyer.
 
 | Part | License | Where the text comes from |
 | --- | --- | --- |
-| OpenUSD, with what it bundles, such as libavif, libaom and OpenEXR | Tomorrow Open Source Technology License 1.0, and those that its file lists | Fetched from the tag, because the pinned SDK lacks it. Runtimes built with OpenStrata 0.23.22 or newer [include it](https://github.com/animu-sphere/open-strata/issues/312), but on 2026-12-29 none with Vulkan for Windows was published ([open-strata#319](https://github.com/animu-sphere/open-strata/issues/319)). When the pin moves to one, the downloads can go |
-| OpenSubdiv, in OpenUSD and Merlin | Its own `LICENSE.txt` and `NOTICE.txt` | Fetched from the tag |
-| oneTBB | Apache 2.0 | Fetched from the tag |
+| OpenUSD, with what it bundles, such as libavif, libaom and OpenEXR | Tomorrow Open Source Technology License 1.0, and those that its file lists | The SDK |
+| OpenSubdiv, in OpenUSD and Merlin | Its own `LICENSE.txt` and `NOTICE.txt` | The SDK |
+| oneTBB | Apache 2.0, and those in its `third-party-programs.txt` | The SDK. It lacks `third-party-programs.txt`, which is fetched from the tag until the SDK has it ([open-strata#322](https://github.com/animu-sphere/open-strata/issues/322)) |
 | MaterialX | Apache 2.0, and those in its `THIRD-PARTY.md` | The SDK |
-| shaderc, glslang, SPIRV-Tools and SPIRV-Headers, in `usd_hgiVulkan.dll` | Apache 2.0, and those in glslang's file and that of SPIRV-Headers | Fetched from tags. The SDK does not say which version it contains |
+| shaderc, glslang, SPIRV-Tools and SPIRV-Headers, in `usd_hgiVulkan.dll` | Apache 2.0, and those in glslang's file and that of SPIRV-Headers | The SDK, whose SBOM records their revisions |
 | Python, only `python313.dll` | Python Software Foundation License | The Python installation |
 | Kumihimo, with stb_truetype and the fonts Inter and JetBrains Mono | Apache 2.0, MIT, and the SIL Open Font License 1.1 | Its source |
 | Merlin, with an environment image of OpenUSD | Apache 2.0, and OpenUSD's | Its installation |

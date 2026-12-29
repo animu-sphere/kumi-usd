@@ -3,8 +3,8 @@
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 
-$artifact = 'sha256:03c5a8edcf9f362bebf9d84afd53f4e8e84b24edfa333ad375b0871a1feae463'
-$remote = 'oci://ghcr.io/animu-sphere/openstrata-runtime-cy2026-lookdev@sha256:21cb5fe4c725c9918f6b18fe79b957cfec9d6032e3a40e2e8290ed2dcb70331f'
+$artifact = 'sha256:6d1516cb06529dbe6de70c84553df5fb06ac2237f89df4ea01b73d26201ac91d'
+$remote = 'oci://ghcr.io/animu-sphere/openstrata-runtime-cy2026-lookdev@sha256:bb0a3e632555ad482131527a3f6013a848c12e499e5320ddc92251c3f7935f5f'
 
 $previousHome = $env:OST_HOME
 $env:OST_HOME = Join-Path (Split-Path $PSScriptRoot) '.ost'
