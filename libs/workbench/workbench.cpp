@@ -196,6 +196,13 @@ bool Workbench::selection_loadable() const {
                                [this](const SdfPath& path) { return loadable(stage()->GetPrimAtPath(path)); });
 }
 
+bool Workbench::selection_can_become(bool active) const {
+    return std::ranges::any_of(session_.selection, [&](const SdfPath& path) {
+        const auto prim = stage()->GetPrimAtPath(path);
+        return activatable(prim) && prim.IsActive() != active;
+    });
+}
+
 bool Workbench::selection_has_visibility() const {
     return std::ranges::any_of(session_.selection, [this](const SdfPath& path) {
         const auto prim = stage()->GetPrimAtPath(path);

@@ -18,6 +18,8 @@ inline bool in_instance(const pxr::UsdPrim& prim) {
     return prim.IsInstanceProxy() || prim.IsInPrototype() || prim.IsPrototype();
 }
 
+inline bool activatable(const pxr::UsdPrim& prim) { return prim && !prim.IsPseudoRoot() && !in_instance(prim); }
+
 // By usdview's rule.
 inline bool loadable(const pxr::UsdPrim& prim) {
     return prim && prim.IsActive() && !prim.IsPrototype() && !prim.IsInPrototype() &&

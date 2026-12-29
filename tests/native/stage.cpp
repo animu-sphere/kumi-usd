@@ -187,6 +187,21 @@ void check_loading(Application& app, const Options& options) {
     expect(nothing() && app.message->read().empty(), "without a selection, these keys do nothing");
     press(app, 'U', {VK_SHIFT});
     expect(shows(encode_srgb(1, 0.3, 0.02)), "Shift+U resets all visibility");
+
+    const auto select_world = [&] {
+        click(app, "prims-item-/World");
+        app.dispatch_input();
+        app.settle();
+        expect(app.frame(), "a selected prim presents");
+    };
+    select_world();
+    expect(app.can_deactivate->read() && !app.can_activate->read(), "an active prim can only be deactivated");
+    choose(app, "menus-edit", "deactivate");
+    expect(nothing() && app.workbench.selection().empty(), "a deactivated prim disappears and is deselected");
+    select_world();
+    expect(app.can_activate->read() && !app.can_deactivate->read(), "an inactive prim can only be activated");
+    choose(app, "menus-edit", "activate");
+    expect(orange() && app.message->read().empty(), "an activated prim appears, still selected");
     require(app.workbench, workbench::SelectPrims{{pxr::SdfPath("/World")}});
     app.settle();
 

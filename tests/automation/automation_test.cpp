@@ -50,6 +50,7 @@ std::vector<Command> commands() {
             SetVariant{a, "set", "choice\n\u2028"},
             SetVisibility{{a}, Visibility::from_files},
             ResetVisibility{},
+            ActivatePrims{{a}, false},
             ShowGuides{{a}, false},
             SelectPrims{{a, SdfPath("/B")}, {{a, {0, 7, 2147483647}}}},
             SetPickMode{PickMode::prototypes},

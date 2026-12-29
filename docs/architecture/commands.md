@@ -64,6 +64,7 @@ The edit kind changes the stage but reaches nothing outside the session, because
 | `variant.set` | Selects a variant of a prim [in the session layer](stage-session.md#implemented-edits), or removes the selection there | Edit |
 | `prims.visibility` | Makes prims invisible, as visible as their parent, visible whatever hides them, or the only visible ones [in the session layer](stage-session.md#implemented-edits), or removes what the session says about it | Edit |
 | `prims.reset_visibility` | Removes all that the session layer says about visibility | Edit |
+| `prims.activate` | Activates or deactivates prims [in the session layer](stage-session.md#implemented-edits), and deselects those it deactivates | Edit |
 | `prims.guides` | Shows or hides the guides of cameras in the session layer | Edit |
 | `selection.set` | Replaces the selected prims, with [point instances](stage-session.md#implemented-picking) if given, and expands their ancestors in the prim tree | View state |
 | `property.select` | Selects a property of the one selected prim, [to inspect it](stage-session.md#implemented-inspector), or none | View state |
@@ -123,6 +124,7 @@ The viewer-only mode leaves out the prim tree, the properties, the inspector, th
 | File > Reload All Layers | Ctrl+R | `stage.reload` |
 | File > Quit | Ctrl+Q | None; closes the window |
 | Edit > Load, Edit > Unload | | `prims.load`, for the selected prims |
+| Edit > Activate, Edit > Deactivate | | `prims.activate`, for the selected prims |
 | Edit > Make Visible | Shift+H | `prims.visibility`, for the selected prims |
 | Edit > Vis Only | Alt+H | The same |
 | Edit > Make Invisible | Ctrl+H | The same |

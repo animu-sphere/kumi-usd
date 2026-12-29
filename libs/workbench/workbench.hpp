@@ -98,6 +98,15 @@ struct ResetVisibility {
     static constexpr std::string_view id = "prims.reset_visibility";
     static constexpr Kind kind = Kind::edit;
 };
+// Activates or deactivates prims in the session layer. An inactive prim is not drawn, and has no children on the stage.
+// Deactivated prims and those below them are not selected any more, as in usdview. Leaves out the stage's root and prims
+// in an instance, and is refused if there are no others.
+struct ActivatePrims {
+    static constexpr std::string_view id = "prims.activate";
+    static constexpr Kind kind = Kind::edit;
+    pxr::SdfPathVector paths;
+    bool active = true;
+};
 // Shows or hides the guides of cameras, in the session layer. Leaves out other prims, and is refused if there is no
 // active camera, or only ones in an instance.
 struct ShowGuides {
@@ -331,12 +340,12 @@ struct SetDebugFlag {
 };
 using Command =
     std::variant<OpenStage, ReopenStage, ReloadLayers, LoadPrims, SetVariant, SetVisibility, ResetVisibility,
-                 ShowGuides, SelectPrims, SetPickMode, ShowPrimInfo, SelectProperty, ExpandPrim, SearchPrims,
-                 ShowPrimKinds, SliceValue, SetTime, SetPlaying, StepTime, SetPlaybackRange, UseCamera, OrbitCamera,
-                 PanCamera, ZoomCamera, FrameSelection, ToggleFramedView, ResetCamera, SetFieldOfView, SetClipping,
-                 LockAspect, ShowCameraGuides, SetShading, SetComplexity, ShowPurposes, SetLights, ShowBoundingBoxes,
-                 SetBackground, ShowHeadsUp, ShowOutput, UseRenderer, SetRendererSettings, PauseRenderer, StopRenderer,
-                 SetDebugFlag>;
+                 ActivatePrims, ShowGuides, SelectPrims, SetPickMode, ShowPrimInfo, SelectProperty, ExpandPrim,
+                 SearchPrims, ShowPrimKinds, SliceValue, SetTime, SetPlaying, StepTime, SetPlaybackRange, UseCamera,
+                 OrbitCamera, PanCamera, ZoomCamera, FrameSelection, ToggleFramedView, ResetCamera, SetFieldOfView,
+                 SetClipping, LockAspect, ShowCameraGuides, SetShading, SetComplexity, ShowPurposes, SetLights,
+                 ShowBoundingBoxes, SetBackground, ShowHeadsUp, ShowOutput, UseRenderer, SetRendererSettings,
+                 PauseRenderer, StopRenderer, SetDebugFlag>;
 
 std::string_view id(const Command&);
 Kind kind(const Command&);
@@ -433,6 +442,8 @@ public:
     const PrimKinds& prim_kinds() const { return session_.browsing.kinds; }
     // Whether LoadPrims would accept the selected prims.
     bool selection_loadable() const;
+    // Whether ActivatePrims would activate a selected prim, or deactivate one.
+    bool selection_can_become(bool active) const;
     // Whether SetVisibility would accept the selected prims.
     bool selection_has_visibility() const;
     // Whether the session layer says something about the visibility of a selected prim, which SetVisibility can remove.
@@ -519,6 +530,7 @@ private:
     Result run(const SetVariant&);
     Result run(const SetVisibility&);
     Result run(const ResetVisibility&);
+    Result run(const ActivatePrims&);
     Result run(const ShowGuides&);
     Result run(const SelectPrims&);
     Result run(const SetPickMode&);

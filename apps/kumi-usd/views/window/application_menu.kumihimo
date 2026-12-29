@@ -26,6 +26,9 @@ component ApplicationMenu {
             MenuItem { key: load  label: "Load"  on activate: prims.load }
             MenuItem { key: unload  label: "Unload"  on activate: prims.unload }
             MenuSeparator { }
+            MenuItem { key: activate  label: "Activate"  on activate: prims.activate }
+            MenuItem { key: deactivate  label: "Deactivate"  on activate: prims.deactivate }
+            MenuSeparator { }
             MenuItem { key: make_visible  label: "Make Visible"  shortcut: "Shift+H"  on activate: prims.make_visible }
             MenuItem { key: vis_only  label: "Vis Only"  shortcut: "Alt+H"  on activate: prims.vis_only }
             MenuItem { key: make_invisible  label: "Make Invisible"  shortcut: "Ctrl+H"  on activate: prims.make_invisible }

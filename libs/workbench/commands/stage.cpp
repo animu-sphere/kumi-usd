@@ -228,6 +228,45 @@ Result Workbench::run(const ResetVisibility&) {
     return succeeded(std::move(diagnostics));
 }
 
+Result Workbench::run(const ActivatePrims& command) {
+    SdfPathVector accepted, differing;
+    for (const auto& path : command.paths) {
+        if (!has_prim(path)) return refused("The stage has no prim at <" + path.GetString() + ">");
+        const auto prim = stage()->GetPrimAtPath(path);
+        if (!activatable(prim)) continue;
+        accepted.push_back(path);
+        if (prim.IsActive() != command.active) differing.push_back(path);
+    }
+    if (accepted.empty()) return refused("No prim to activate or deactivate is outside of instances");
+    std::vector<Diagnostic> diagnostics;
+    // All at once, because deactivating a prim removes those below it from the stage.
+    const auto edit = [&] {
+        const SdfChangeBlock block;
+        return std::ranges::all_of(differing, [&](const SdfPath& path) {
+            const auto prim = SdfCreatePrimInLayer(stage()->GetSessionLayer(), path);
+            if (prim) prim->SetActive(command.active);
+            return bool(prim);
+        });
+    };
+    if (!session_.opened->edit_session(edit, diagnostics)) {
+        settle();
+        diagnostics.push_back({Diagnostic::Severity::error, "Cannot edit all of the prims"});
+        return {Outcome::failed, std::move(diagnostics), revision_};
+    }
+    if (!command.active) {
+        const auto below_one = [&](const SdfPath& path) {
+            return std::ranges::any_of(accepted, [&](const SdfPath& prim) { return path.HasPrefix(prim); });
+        };
+        if (std::erase_if(session_.selection, below_one) > 0) {
+            forget_instances();
+            drop_selected();
+            select_property({});
+        }
+    }
+    settle();
+    return succeeded(std::move(diagnostics));
+}
+
 Result Workbench::run(const ShowGuides& command) {
     const auto edit = [&](UsdPrim prim) {
         // Applying it again would only make OpenUSD compose the prim anew.
