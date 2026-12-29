@@ -1,9 +1,15 @@
-// The menu over the prim tree, which says what kinds of prims it shows. The names are those of the view.
+// The menu over the prim tree, which says what kinds of prims it shows. The commands are those of the view.
 component PrimTreeMenu {
+    // The key of the open menu; empty while it is closed.
+    prop open_menu: string
+    prop inactive_shown: bool
+    prop prototypes_shown: bool
+    prop undefined_shown: bool
+    prop abstract_shown: bool
     MenuBar {
         id: "prim-menus"
         label: "Prim tree menu"
-        open: open_prim_menu
+        open: open_menu
         MenuBarMenu {
             key: show
             label: "Show"

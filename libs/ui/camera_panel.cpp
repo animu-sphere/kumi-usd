@@ -44,10 +44,7 @@ CameraPanel::CameraPanel(authoring::Runtime& runtime, authoring::LoadedView view
     command("camera.lock_aspect", "Aspect Ratio", [this](authoring::Change&) {
         submit_(workbench::LockAspect{aspect_locked_.read() ? std::nullopt : std::optional(aspect_shown_)});
     });
-    command("camera.close_panel", "Close", [this](authoring::Change& change) {
-        change.set(open_, false);
-        for (const auto* field : {&fov_, &near_, &far_, &aspect_}) field->revert(change);
-    });
+    command("camera.close_panel", "Close", [this](authoring::Change& change) { change.set(open_, false); });
     view_.bind("open", open_).bind("perspective", perspective_);
     view_.bind("near_given", near_given_).bind("far_given", far_given_).bind("aspect_locked", aspect_locked_);
 }

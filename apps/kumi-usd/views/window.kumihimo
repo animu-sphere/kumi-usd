@@ -1,5 +1,6 @@
 import "window/application_menu.kumihimo"
 import "window/panes.kumihimo"
+import "window/prim_tree_menu.kumihimo"
 import "window/status_bar.kumihimo"
 
 view Window {
@@ -68,7 +69,7 @@ view Window {
         background: #1F1F1F
         color: #D9DEE6
         pointer_through: true
-        ApplicationMenu { }
+        ApplicationMenu { open_menu: open_menu  viewer_only: viewer_only  scene_open: scene_open  listening: listening }
         if viewer_only {
             Row {
                 id: "only-view"
@@ -78,11 +79,28 @@ view Window {
                 HostElement { element: view }
             }
         } else {
-            Panes { }
+            Panes {
+                view: view
+                properties: properties
+                inspector: inspector
+                scene: scene
+                scene_open: scene_open
+                top_height: bind(top_height)
+                prims_width: bind(prims_width)
+                properties_width: bind(properties_width)
+                PrimTreeMenu {
+                    open_menu: open_prim_menu
+                    inactive_shown: inactive_shown
+                    prototypes_shown: prototypes_shown
+                    undefined_shown: undefined_shown
+                    abstract_shown: abstract_shown
+                }
+                HostElement { element: prims }
+            }
         }
         HostElement { element: timeline }
         HostElement { element: agent }
-        StatusBar { }
+        StatusBar { message: message  detailed: !viewer_only  path: path  cpu: cpu  gpu: gpu }
         HostElement { element: renderer_dialog }
         HostElement { element: debug_flags }
     }

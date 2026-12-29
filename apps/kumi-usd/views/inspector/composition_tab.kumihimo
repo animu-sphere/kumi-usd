@@ -1,0 +1,37 @@
+import "../components/table.kumihimo"
+
+// The composition arcs of the selected prim. The command is that of the view.
+component CompositionTab {
+    prop rows: data
+    prop widths: binding<column_widths>
+    Tab {
+        key: composition
+        label: "Composition"
+        Row {
+            id: "composition-area"
+            height: 0
+            grow: 1
+            Table {
+                id: composition
+                label: "Composition"
+                style: StickyHeader
+                rows: rows
+                virtual_rows: true
+                striped: true
+                widths: bind(widths)
+                width: 0
+                grow: 1
+                TableColumn { key: layer  label: "Layer"  width: 4fr }
+                TableColumn { key: arc  label: "Arc Type"  width: 2fr }
+                TableColumn { key: path  label: "Arc Path"  width: 3fr }
+                TableColumn { key: opinion  label: "Has Spec"  width: 2fr }
+            }
+            VerticalScrollbar {
+                id: "composition-scrollbar"
+                label: "Scroll composition"
+                target: composition
+                on activate: inspector.scroll
+            }
+        }
+    }
+}

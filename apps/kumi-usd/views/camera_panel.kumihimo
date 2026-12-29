@@ -28,97 +28,94 @@ view CameraPanel {
     Column {
         id: "camera-panel-area"
         pointer_through: true
-        // Not only hidden, so that closing it by Escape does not apply what is typed.
-        if open {
-            FloatingPanel {
-                id: "camera-panel"
-                title: "Adjust Free Camera"
-                open: true
-                on close: camera.close_panel
-                width: 320
-                Row {
-                    gap: 8
-                    align: center
-                    Checkbox {
-                        id: "camera-near-given"
-                        label: "Override Near"
-                        checked: near_given
-                        on activate: camera.give_near
-                        width: 130
-                    }
-                    NumberInput {
-                        id: "camera-near"
-                        label: "Near"
-                        style: Beside
-                        draft: bind(near_draft)
-                        value: bind(near)
-                        apply_on_blur: true
-                        min: 0.000001
-                        max: 1000000000000
-                        disabled: !near_given
-                        width: 0
-                        grow: 1
-                    }
+        FloatingPanel {
+            id: "camera-panel"
+            title: "Adjust Free Camera"
+            open: open
+            on close: camera.close_panel
+            width: 320
+            Row {
+                gap: 8
+                align: center
+                Checkbox {
+                    id: "camera-near-given"
+                    label: "Override Near"
+                    checked: near_given
+                    on activate: camera.give_near
+                    width: 130
                 }
-                Row {
-                    gap: 8
-                    align: center
-                    Checkbox {
-                        id: "camera-far-given"
-                        label: "Override Far"
-                        checked: far_given
-                        on activate: camera.give_far
-                        width: 130
-                    }
-                    NumberInput {
-                        id: "camera-far"
-                        label: "Far"
-                        style: Beside
-                        draft: bind(far_draft)
-                        value: bind(far)
-                        apply_on_blur: true
-                        min: 0.000001
-                        max: 1000000000000
-                        disabled: !far_given
-                        width: 0
-                        grow: 1
-                    }
+                NumberInput {
+                    id: "camera-near"
+                    label: "Near"
+                    style: Beside
+                    draft: bind(near_draft)
+                    value: bind(near)
+                    apply_on_blur: true
+                    min: 0.000001
+                    max: 1000000000000
+                    disabled: !near_given
+                    width: 0
+                    grow: 1
                 }
-                Row {
-                    gap: 8
-                    align: center
-                    Checkbox {
-                        id: "camera-aspect-locked"
-                        label: "Aspect Ratio"
-                        checked: aspect_locked
-                        on activate: camera.lock_aspect
-                        width: 130
-                    }
-                    NumberInput {
-                        id: "camera-aspect"
-                        label: "Locked aspect ratio"
-                        style: Beside
-                        draft: bind(aspect_draft)
-                        value: bind(aspect)
-                        apply_on_blur: true
-                        min: 0.01
-                        max: 100
-                        step: 0.1
-                        disabled: !aspect_locked
-                        width: 0
-                        grow: 1
-                    }
+            }
+            Row {
+                gap: 8
+                align: center
+                Checkbox {
+                    id: "camera-far-given"
+                    label: "Override Far"
+                    checked: far_given
+                    on activate: camera.give_far
+                    width: 130
                 }
-                if perspective {
-                    NumberInput {
-                        id: "camera-fov"
-                        label: "FOV (degrees)"
-                        draft: bind(fov_draft)
-                        value: bind(fov)
-                        apply_on_blur: true
-                        min: 0.1
-                        max: 179
-                    }
+                NumberInput {
+                    id: "camera-far"
+                    label: "Far"
+                    style: Beside
+                    draft: bind(far_draft)
+                    value: bind(far)
+                    apply_on_blur: true
+                    min: 0.000001
+                    max: 1000000000000
+                    disabled: !far_given
+                    width: 0
+                    grow: 1
+                }
+            }
+            Row {
+                gap: 8
+                align: center
+                Checkbox {
+                    id: "camera-aspect-locked"
+                    label: "Aspect Ratio"
+                    checked: aspect_locked
+                    on activate: camera.lock_aspect
+                    width: 130
+                }
+                NumberInput {
+                    id: "camera-aspect"
+                    label: "Locked aspect ratio"
+                    style: Beside
+                    draft: bind(aspect_draft)
+                    value: bind(aspect)
+                    apply_on_blur: true
+                    min: 0.01
+                    max: 100
+                    step: 0.1
+                    disabled: !aspect_locked
+                    width: 0
+                    grow: 1
+                }
+            }
+            if perspective {
+                NumberInput {
+                    id: "camera-fov"
+                    label: "FOV (degrees)"
+                    draft: bind(fov_draft)
+                    value: bind(fov)
+                    apply_on_blur: true
+                    min: 0.1
+                    max: 179
                 }
             }
         }

@@ -1,0 +1,46 @@
+import "../components/table.kumihimo"
+
+// The layer stack of the selected prim or property. The command is that of the view.
+component LayerTab {
+    prop rows: data
+    // Whether a layer's time differs from the stage's.
+    prop has_offset: bool
+    // Whether the layers have an opinion each, and what it is.
+    prop has_opinion: bool
+    prop opinion: string
+    prop widths: binding<column_widths>
+    Tab {
+        key: layers
+        label: "Layer Stack"
+        Row {
+            id: "layers-area"
+            height: 0
+            grow: 1
+            Table {
+                id: layers
+                label: "Layer Stack"
+                style: StickyHeader
+                rows: rows
+                virtual_rows: true
+                striped: true
+                widths: bind(widths)
+                width: 0
+                grow: 1
+                TableColumn { key: layer  label: "Layer"  width: 3fr }
+                if has_offset {
+                    TableColumn { key: offset  label: "Layer Offset"  width: 2fr }
+                }
+                if has_opinion {
+                    TableColumn { key: path  label: "Path"  width: 3fr }
+                    TableColumn { key: value  label: opinion  width: 4fr }
+                }
+            }
+            VerticalScrollbar {
+                id: "layers-scrollbar"
+                label: "Scroll layers"
+                target: layers
+                on activate: inspector.scroll
+            }
+        }
+    }
+}
